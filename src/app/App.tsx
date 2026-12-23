@@ -3,6 +3,7 @@ import { onLaunchFiles } from "../persistence/windows.ts";
 import { BenchSpike } from "../spike/BenchSpike.tsx";
 import { FileSpike } from "../spike/FileSpike.tsx";
 import { GeometrySpike } from "../spike/GeometrySpike.tsx";
+import { MeasureSpike } from "../spike/MeasureSpike.tsx";
 import { ViewportSpike } from "../spike/ViewportSpike.tsx";
 import { Workbench } from "../ui/Workbench.tsx";
 import { type Session, SessionContext } from "./session.ts";
@@ -33,6 +34,9 @@ export function App(props: { session: Session }) {
         </Match>
         <Match when={spike === "file" || launched()}>
           <FileSpike launched={launched()} />
+        </Match>
+        <Match when={spike === "measure"}>
+          <MeasureSpike />
         </Match>
         <Match when={spike === "viewport"}>
           <ViewportSpike />

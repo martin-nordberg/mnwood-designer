@@ -9,6 +9,8 @@
   --c-gray-200: #d9dee5;
   --c-white: #ffffff;
   --c-accent: #6fa8dc;
+  --c-danger: #e06c6c;
+  --c-warning: #e0b44c;
   --font-ui: system-ui, "Segoe UI", Roboto, sans-serif;
   color-scheme: dark;
 }
