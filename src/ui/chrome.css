@@ -128,7 +128,9 @@
   background: var(--c-accent);
   color: var(--c-white);
 }
-.tb-stock {
+.tb-stock,
+.tb-material,
+.tb-joint-type {
   height: 32px;
   margin-left: 0.25rem;
   background: var(--c-navy-900);

@@ -10,8 +10,10 @@ import { SessionContext } from "../../app/session.ts";
 import { stockSizes } from "../../app/ui.ts";
 import { setSettings } from "../../commands/modelCommands.ts";
 import { NONWOOD, SHEET_MATERIALS } from "../../data/index.ts";
+import { JOINT_TYPE_IDS, JOINT_TYPES } from "../../joints/registry.ts";
 import { formatForSettings } from "../../model/format.ts";
 import { parseLength } from "../../model/parse.ts";
+import type { JointTypeId } from "../../model/types.ts";
 import { Icon } from "../icons.tsx";
 import { useEdit } from "../properties/fields.tsx";
 
@@ -175,6 +177,24 @@ function OpacitySlider() {
   );
 }
 
+/** The type the Joint tool makes; choosing one starts the tool [JOIN-01]. */
+function JointTypePicker() {
+  const { ui } = useContext(SessionContext);
+  return (
+    <select
+      class="tb-joint-type"
+      aria-label="Joint type"
+      value={ui.jointType()}
+      onChange={(e) => {
+        ui.setJointType(e.currentTarget.value as JointTypeId);
+        ui.setTool("joint");
+      }}
+    >
+      <For each={JOINT_TYPE_IDS}>{(id) => <option value={id}>{JOINT_TYPES[id].label}</option>}</For>
+    </select>
+  );
+}
+
 export function Toolbar() {
   return (
     <div class="toolbar" role="toolbar" aria-label="Tools">
@@ -210,6 +230,7 @@ export function Toolbar() {
       </Group>
       <Group label="Joinery and shaping">
         <ToolButton action="tool.joint" icon="joint" />
+        <JointTypePicker />
         <ToolButton action="tool.shape" icon="shape" />
       </Group>
       <Group label="Dimension and measure">

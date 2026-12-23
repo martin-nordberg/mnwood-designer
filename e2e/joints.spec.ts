@@ -1,0 +1,64 @@
+import { expect, type Page, test } from "@playwright/test";
+
+test.use({ viewport: { width: 1400, height: 1000 } });
+
+async function ready(page: Page) {
+  await page.waitForFunction(() => {
+    const w = window as unknown as {
+      __mnwd?: { scene?: { objects: Map<string, { geometryKey: string }> } };
+    };
+    const objs = w.__mnwd?.scene ? [...w.__mnwd.scene.objects.values()] : [];
+    return objs.length === 8 && objs.every((o) => !o.geometryKey.startsWith("blank:"));
+  });
+}
+
+/** Page coordinates of a world point in the Front view. */
+export async function frontPoint(page: Page, p: [number, number, number]) {
+  const canvas = await page.locator(".viewport-canvas").boundingBox();
+  const s = await page.evaluate((p) => {
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    const r = (window as any).__mnwd.renderer;
+    const vp = r.getViewports().find((v: { kind: string }) => v.kind === "front");
+    const V = r.world.position.constructor;
+    return r.toScreen(vp, new V(...p));
+  }, p);
+  return { x: (canvas?.x ?? 0) + s.x, y: (canvas?.y ?? 0) + s.y };
+}
+
+const joints = (page: Page) =>
+  page.evaluate(() => {
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    const m = (window as any).__mnwd.session.store.current();
+    return Object.values(m.joints) as {
+      type: string;
+      host: { inst: string };
+      guest: { inst: string };
+    }[];
+  });
+
+test("the Joint tool: type, host, guest; a bad spot says why [JOIN-01]", async ({ page }) => {
+  await page.goto("/?demo=table&e2e");
+  await ready(page);
+  await page.getByRole("combobox", { name: "Joint type" }).selectOption("mortiseTenon");
+  await expect(page.locator(".status-prompt")).toContainText(
+    "Mortise and tenon: click the part with the mortise",
+  );
+  const leg = await frontPoint(page, [19, 0, 15]);
+  await page.mouse.click(leg.x, leg.y);
+  await expect(page.locator(".status-prompt")).toContainText("touching Leg 2");
+  // The top doesn't take a tenon into the leg's top: wrong face (its end isn't on the leg).
+  const top = await frontPoint(page, [10, 0, 27.6]);
+  await page.mouse.click(top.x, top.y);
+  await expect(page.locator(".status-prompt")).toContainText("end");
+  expect(await joints(page)).toHaveLength(0);
+  const apron = await frontPoint(page, [10, 0, 25]);
+  await page.mouse.click(apron.x, apron.y);
+  await expect.poll(async () => (await joints(page)).length).toBe(1);
+  expect((await joints(page))[0]?.type).toBe("mortiseTenon");
+  // The new joint is selected and shown in the properties.
+  await expect(page.locator(".shell-right")).toContainText("Mortise and tenon");
+  // One undo step.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+z");
+  await expect.poll(async () => (await joints(page)).length).toBe(0);
+});

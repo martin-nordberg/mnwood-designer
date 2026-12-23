@@ -10,7 +10,7 @@ import {
   sheetThicknesses,
   solidThicknesses,
 } from "../data/index.ts";
-import type { InstId, MaterialRef, PartKind, Units } from "../model/types.ts";
+import type { InstId, JointTypeId, MaterialRef, PartKind, Units } from "../model/types.ts";
 import type { SelItem } from "./selection.ts";
 
 export type ToolId =
@@ -65,6 +65,9 @@ export interface UiState {
   setXray(v: boolean): void;
   jointHighlight: Accessor<boolean>;
   setJointHighlight(v: boolean): void;
+  /** The joint type the Joint tool makes [JOIN-01]. */
+  jointType: Accessor<JointTypeId>;
+  setJointType(t: JointTypeId): void;
   /** Requests to the active viewport (standard views, zoom). */
   viewRequests: Emitter<ViewRequest>;
   /** Text for the status bar while a tool runs [UI-05]. */
@@ -149,6 +152,7 @@ export function createUiState(units: Units): UiState {
   const [dimensionsVisible, setDimensionsVisible] = createSignal(true);
   const [xray, setXray] = createSignal(false);
   const [jointHighlight, setJointHighlight] = createSignal(false);
+  const [jointType, setJointType] = createSignal<JointTypeId>("mortiseTenon");
   const [prompt, setPrompt] = createSignal("");
   const [notices, setNotices] = createSignal<Notice[]>([]);
   const [hover, setHover] = createSignal<SelItem | undefined>(undefined);
@@ -168,6 +172,8 @@ export function createUiState(units: Units): UiState {
     setXray: (v) => setXray(v),
     jointHighlight,
     setJointHighlight: (v) => setJointHighlight(v),
+    jointType,
+    setJointType: (t) => setJointType(t),
     viewRequests: createEmitter<ViewRequest>(),
     prompt,
     setPrompt: (t) => setPrompt(t),

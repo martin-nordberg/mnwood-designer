@@ -1,0 +1,129 @@
+/**
+ * Joint types (design §7.5). Each type says where it can go [JOIN-01]; later tasks add the rules of
+ * thumb, the parameters and the geometry.
+ */
+
+import type { JointTypeId, Model } from "../model/types.ts";
+import { eps } from "../model/units.ts";
+import type { Contact } from "./contact.ts";
+
+export type PlacementCheck = { ok: true } | { ok: false; reason: string };
+
+export interface JointTypeInfo {
+  id: JointTypeId;
+  label: string;
+  category: "wood" | "hardware";
+  /** One line for the tool's prompt: what the host and guest are. */
+  roles: { host: string; guest: string };
+  validPlacement(c: Contact, model: Model): PlacementCheck;
+}
+
+/** The long and short directions of the contact (a dado or groove runs along the long one). */
+export function contactDirs(c: Contact): { long: "u" | "v"; short: "u" | "v" } {
+  return c.size.u >= c.size.v ? { long: "u", short: "v" } : { long: "v", short: "u" };
+}
+
+/** Whether the contact meets an edge of the host's face across `dir`. */
+export function atHostEdge(c: Contact, dir: "u" | "v", tol: number): boolean {
+  const lo = dir === "u" ? c.host.u0 : c.host.v0;
+  const hi = dir === "u" ? c.host.u1 : c.host.v1;
+  const size = dir === "u" ? c.size.u : c.size.v;
+  return Math.abs(lo) <= tol || Math.abs(hi - size) <= tol;
+}
+
+/** The guest's cross-section lies inside the host's face. */
+function guestInsideHost(c: Contact, tol: number): boolean {
+  return (
+    c.guest.u0 >= c.host.u0 - tol &&
+    c.guest.u1 <= c.host.u1 + tol &&
+    c.guest.v0 >= c.host.v0 - tol &&
+    c.guest.v1 <= c.host.v1 + tol
+  );
+}
+
+const ok: PlacementCheck = { ok: true };
+const no = (reason: string): PlacementCheck => ({ ok: false, reason });
+const onEnd = (c: Contact) => c.guestFace[0] === "L";
+
+function channel(kind: "dado" | "groove") {
+  return (c: Contact, m: Model): PlacementCheck => {
+    const tol = eps(m.settings.units);
+    const { long, short } = contactDirs(c);
+    const alongGrain = c.hostAxes[long] === 0;
+    if (kind === "dado" && alongGrain)
+      return no("A dado runs across the host's length; this runs along it (use a groove).");
+    if (kind === "groove" && !alongGrain)
+      return no("A groove runs along the host's length; this runs across it (use a dado).");
+    if (atHostEdge(c, short, tol))
+      return no(`The ${kind} would be at the host's edge (use a rabbet).`);
+    return ok;
+  };
+}
+
+export const JOINT_TYPES: Record<JointTypeId, JointTypeInfo> = {
+  butt: {
+    id: "butt",
+    label: "Butt",
+    category: "wood",
+    roles: { host: "the part being butted against", guest: "the part that butts into it" },
+    validPlacement: () => ok,
+  },
+  dowel: {
+    id: "dowel",
+    label: "Dowel",
+    category: "wood",
+    roles: { host: "the part with the face", guest: "the part whose end or edge meets it" },
+    validPlacement: () => ok,
+  },
+  mortiseTenon: {
+    id: "mortiseTenon",
+    label: "Mortise and tenon",
+    category: "wood",
+    roles: {
+      host: "the part with the mortise (a leg or stile)",
+      guest: "the part with the tenon (a rail or apron)",
+    },
+    validPlacement(c, m) {
+      if (!onEnd(c)) return no("A tenon goes on the end of a part: its end must meet the host.");
+      if (!guestInsideHost(c, eps(m.settings.units)))
+        return no("The tenoned part's end must lie within the host's face.");
+      return ok;
+    },
+  },
+  dado: {
+    id: "dado",
+    label: "Dado",
+    category: "wood",
+    roles: {
+      host: "the part with the dado (a case side)",
+      guest: "the part that sits in it (a shelf)",
+    },
+    validPlacement: channel("dado"),
+  },
+  groove: {
+    id: "groove",
+    label: "Groove",
+    category: "wood",
+    roles: {
+      host: "the part with the groove (a rail or side)",
+      guest: "the part that sits in it (a panel or bottom)",
+    },
+    validPlacement: channel("groove"),
+  },
+  rabbet: {
+    id: "rabbet",
+    label: "Rabbet",
+    category: "wood",
+    roles: { host: "the part with the rabbet", guest: "the part that sits in it (a back or top)" },
+    validPlacement(c, m) {
+      const tol = eps(m.settings.units);
+      if (!atHostEdge(c, contactDirs(c).short, tol) && !atHostEdge(c, contactDirs(c).long, tol))
+        return no(
+          "A rabbet is at the host's edge: the part must be flush with an edge of the host.",
+        );
+      return ok;
+    },
+  },
+};
+
+export const JOINT_TYPE_IDS = Object.keys(JOINT_TYPES) as JointTypeId[];
