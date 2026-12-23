@@ -19,7 +19,7 @@ import { SceneSync } from "../../render/sceneSync.ts";
 import type { ViewKind } from "../../render/views.ts";
 import { ToolHost } from "../../tools/host.ts";
 import { toolFactories } from "../../tools/index.ts";
-import { selectTool } from "../../tools/select.ts";
+import { selectTool } from "../../tools/select.tsx";
 import type { ToolContext, ToolPointer } from "../../tools/tool.ts";
 import { registerOverlay, ViewportOverlay } from "../overlay/overlays.tsx";
 import { InlineEntry } from "./InlineEntry.tsx";

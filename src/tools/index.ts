@@ -2,7 +2,7 @@
 
 import type { ToolId } from "../app/ui.ts";
 import { createTool } from "./create.tsx";
-import { selectTool } from "./select.ts";
+import { selectTool } from "./select.tsx";
 import type { Tool, ToolContext } from "./tool.ts";
 
 export function toolFactories(ctx: ToolContext): Partial<Record<ToolId, () => Tool>> {

@@ -107,3 +107,47 @@ test("faces come from the triangle tags and edges from the screen distance [SEL-
   );
   expect(edge?.edge).toMatch(/^W[-+]T\+$/);
 });
+
+test("box selection: window to the right, crossing to the left; Shift adds [SEL-11]", async ({
+  page,
+}) => {
+  // Around the legs' and aprons' left ends in the Front view.
+  const a = await frontPoint(page, [-0.5, 0, 29]);
+  const b = await frontPoint(page, [2.5, 0, 22]);
+  // Right to left: crossing.
+  await page.mouse.move(b.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(a.x + 5, b.y, { steps: 3 });
+  await page.mouse.move(a.x, b.y, { steps: 2 });
+  await expect(
+    page.locator('.viewport-frame[data-view="front"] .select-box.crossing'),
+  ).toBeVisible();
+  await expect(page.locator(".status-prompt")).toContainText("Crossing");
+  await page.mouse.up();
+  await expect(page.locator(".select-box")).toHaveCount(0);
+  await expect(page.locator(".tree-name[aria-pressed=true]")).toHaveCount(5);
+  // Left to right over the same area (from the lower corner, clear of the view picker):
+  // nothing is entirely inside.
+  await page.mouse.move(a.x, b.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, a.y, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator(".tree-name[aria-pressed=true]")).toHaveCount(0);
+  // A window around the shelf, then Shift adds a leg by a window around it.
+  const s0 = await frontPoint(page, [1, 0, 8]);
+  const s1 = await frontPoint(page, [19, 0, 5]);
+  await page.mouse.move(s0.x, s0.y);
+  await page.mouse.down();
+  await page.mouse.move(s1.x, s1.y, { steps: 4 });
+  await page.mouse.up();
+  await expect(selectedName(page)).toHaveValue("Shelf");
+  const l0 = await frontPoint(page, [18, 0, 28.5]);
+  const l1 = await frontPoint(page, [22.5, 0, -0.5]);
+  await page.keyboard.down("Shift");
+  await page.mouse.move(l0.x, l0.y);
+  await page.mouse.down();
+  await page.mouse.move(l1.x, l1.y, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await expect(page.getByText("3 parts selected")).toBeVisible();
+});
