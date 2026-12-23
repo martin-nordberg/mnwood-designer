@@ -17,6 +17,8 @@
     "comlink": "^4.4.2",
     "manifold-3d": "^4.0.0",
     "solid-js": "^2.0.6",
+    "three": "^0.188.0",
+    "three-mesh-bvh": "^0.10.1",
     "workbox-window": "^7.4.1"
   },
   "devDependencies": {
@@ -24,6 +26,7 @@
     "@playwright/test": "^1.66.1",
     "@solidjs/vite-plugin": "^3.0.1",
     "@types/bun": "^1.5.0",
+    "@types/three": "^0.188.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vite-plugin-pwa": "^2.0.0"

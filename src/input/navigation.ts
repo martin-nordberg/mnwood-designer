@@ -1,0 +1,275 @@
+/**
+ * Viewport pointer and keyboard handling [INPUT-01..07, INPUT-11, INPUT-13]. See docs/design.md §11.
+ *
+ *   middle-drag            pan
+ *   Ctrl + middle-drag     zoom about the press point (drag up = zoom out, down = zoom in)
+ *   Alt + middle-drag      orbit around the selection, or the whole model
+ *   wheel                  zoom toward the cursor
+ *   left click             select (a press that moves less than the jitter threshold)
+ *   right click            context menu
+ *
+ * The Wacom Intuos pen sends the same events: tip = left, side switches = middle / right.
+ */
+
+import type { Hit, Viewport, ViewportHost } from "../render/viewportHost.ts";
+import type { ViewKind } from "../render/views.ts";
+
+export type Gesture = "pan" | "zoom" | "orbit";
+
+export interface PointerInfo {
+  type: string;
+  pressure: number;
+  buttons: number;
+  x: number;
+  y: number;
+  gesture: Gesture | undefined;
+}
+
+export interface NavigationCallbacks {
+  onPointer?(info: PointerInfo): void;
+  onHover?(hit: Hit | undefined): void;
+  onSelect?(hit: Hit | undefined): void;
+  onContextMenu?(hit: Hit | undefined, x: number, y: number): void;
+  onActiveViewport?(vp: Viewport): void;
+}
+
+export interface NavigationOptions {
+  /** Movement (CSS px) below which a press counts as a click [INPUT-13]. */
+  jitterPen: number;
+  jitterMouse: number;
+}
+
+const DEFAULTS: NavigationOptions = { jitterPen: 4, jitterMouse: 2 };
+const ORBIT_RADIANS_PER_PX = 0.008;
+const ZOOM_PER_PX = 0.006;
+const WHEEL_ZOOM = 0.0015;
+
+const VIEW_KEYS: Record<string, Exclude<ViewKind, "free">> = {
+  f: "front",
+  b: "back",
+  l: "left",
+  r: "right",
+  t: "top",
+  u: "bottom", // underside
+  i: "iso",
+};
+
+/** Attach navigation to the host's canvas. Returns a function that detaches everything. */
+export function attachNavigation(
+  host: ViewportHost,
+  callbacks: NavigationCallbacks = {},
+  options: Partial<NavigationOptions> = {},
+): () => void {
+  const opts = { ...DEFAULTS, ...options };
+  const canvas = host.canvas;
+  canvas.style.touchAction = "none"; // no browser pan/zoom gestures over the canvas
+
+  let gesture:
+    | {
+        kind: Gesture;
+        vp: Viewport;
+        lastX: number;
+        lastY: number;
+        anchor: { x: number; y: number };
+      }
+    | undefined;
+  let press: { x: number; y: number; type: string; moved: boolean } | undefined;
+  let pointerInside = false;
+  let altUsed = false;
+  let active: Viewport | undefined;
+  let hoverQueued = false;
+  let lastMove: PointerEvent | undefined;
+
+  const local = (e: { clientX: number; clientY: number }) => {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+
+  const report = (e: PointerEvent) => {
+    const p = local(e);
+    callbacks.onPointer?.({
+      type: e.pointerType,
+      pressure: e.pressure,
+      buttons: e.buttons,
+      x: p.x,
+      y: p.y,
+      gesture: gesture?.kind,
+    });
+  };
+
+  const setActive = (vp: Viewport | undefined) => {
+    if (vp && vp !== active) {
+      active = vp;
+      callbacks.onActiveViewport?.(vp);
+    }
+  };
+
+  const onPointerDown = (e: PointerEvent) => {
+    const p = local(e);
+    const vp = host.viewportAt(p.x, p.y);
+    if (!vp) return;
+    setActive(vp);
+    if (e.button === 1) {
+      e.preventDefault(); // no autoscroll (Windows) or paste (Linux) [INPUT-07]
+      const kind: Gesture = e.altKey ? "orbit" : e.ctrlKey ? "zoom" : "pan";
+      if (e.altKey) altUsed = true;
+      const anchor = {
+        x: p.x - vp.rect.x - vp.rect.width / 2,
+        y: p.y - vp.rect.y - vp.rect.height / 2,
+      };
+      gesture = { kind, vp, lastX: e.clientX, lastY: e.clientY, anchor };
+      canvas.setPointerCapture(e.pointerId);
+      host.renderContinuously(250);
+    } else if (e.button === 0) {
+      press = { x: e.clientX, y: e.clientY, type: e.pointerType, moved: false };
+      canvas.setPointerCapture(e.pointerId);
+    }
+    report(e);
+  };
+
+  const onPointerMove = (e: PointerEvent) => {
+    report(e);
+    if (gesture) {
+      const dx = e.clientX - gesture.lastX;
+      const dy = e.clientY - gesture.lastY;
+      gesture.lastX = e.clientX;
+      gesture.lastY = e.clientY;
+      if (gesture.kind === "pan") host.pan(gesture.vp, dx, dy);
+      else if (gesture.kind === "zoom")
+        host.zoom(gesture.vp, Math.exp(-dy * ZOOM_PER_PX), gesture.anchor);
+      else host.orbit(gesture.vp, -dx * ORBIT_RADIANS_PER_PX, dy * ORBIT_RADIANS_PER_PX);
+      host.renderContinuously(250);
+      return;
+    }
+    if (press) {
+      const threshold = press.type === "pen" ? opts.jitterPen : opts.jitterMouse;
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > threshold) press.moved = true;
+    }
+    // Hover pick, at most once per frame; works for a hovering pen (no buttons) [INPUT-11].
+    lastMove = e;
+    if (!hoverQueued) {
+      hoverQueued = true;
+      requestAnimationFrame(() => {
+        hoverQueued = false;
+        if (!lastMove || gesture) return;
+        const p = local(lastMove);
+        setActive(host.viewportAt(p.x, p.y));
+        const hit = host.pick(p.x, p.y);
+        host.setHovered(hit?.partId);
+        callbacks.onHover?.(hit);
+      });
+    }
+  };
+
+  const onPointerUp = (e: PointerEvent) => {
+    if (gesture && e.button === 1) {
+      gesture = undefined;
+    } else if (press && e.button === 0) {
+      if (!press.moved) {
+        const p = local(e);
+        const hit = host.pick(p.x, p.y);
+        host.setSelected(hit?.partId);
+        callbacks.onSelect?.(hit);
+      }
+      press = undefined;
+    }
+    if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+    report(e);
+  };
+
+  const onPointerCancel = () => {
+    gesture = undefined;
+    press = undefined;
+  };
+
+  const onWheel = (e: WheelEvent) => {
+    const p = local(e);
+    const vp = host.viewportAt(p.x, p.y);
+    if (!vp) return;
+    e.preventDefault();
+    setActive(vp);
+    const anchor = {
+      x: p.x - vp.rect.x - vp.rect.width / 2,
+      y: p.y - vp.rect.y - vp.rect.height / 2,
+    };
+    host.zoom(vp, Math.exp(e.deltaY * WHEEL_ZOOM), anchor); // scroll down = zoom out [INPUT-05]
+  };
+
+  const onContextMenu = (e: MouseEvent) => {
+    e.preventDefault(); // our own menu instead of the browser's [INPUT-06, INPUT-07]
+    const p = local(e);
+    callbacks.onContextMenu?.(host.pick(p.x, p.y), p.x, p.y);
+  };
+
+  // Middle-button defaults are tied to mousedown/auxclick, not only pointer events.
+  const onMouseDown = (e: MouseEvent) => {
+    if (e.button === 1) e.preventDefault();
+  };
+  const onAuxClick = (e: MouseEvent) => {
+    if (e.button === 1) e.preventDefault();
+  };
+
+  // On Windows, releasing Alt focuses the browser's menu; stop that for Alt used in navigation.
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Alt" && (pointerInside || gesture)) {
+      e.preventDefault();
+      return;
+    }
+    if (!pointerInside || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    const key = e.key.toLowerCase();
+    const view = VIEW_KEYS[key];
+    if (view && active) {
+      host.setView(active, view);
+      e.preventDefault();
+    } else if (key === "z") {
+      host.zoomToFit();
+      e.preventDefault();
+    }
+  };
+  const onKeyUp = (e: KeyboardEvent) => {
+    if (e.key === "Alt" && (altUsed || pointerInside)) {
+      e.preventDefault();
+      altUsed = false;
+    }
+  };
+
+  const onEnter = () => {
+    pointerInside = true;
+  };
+  const onLeave = () => {
+    pointerInside = false;
+    if (!gesture) {
+      host.setHovered(undefined);
+      callbacks.onHover?.(undefined);
+    }
+  };
+
+  canvas.addEventListener("pointerdown", onPointerDown);
+  canvas.addEventListener("pointermove", onPointerMove);
+  canvas.addEventListener("pointerup", onPointerUp);
+  canvas.addEventListener("pointercancel", onPointerCancel);
+  canvas.addEventListener("pointerenter", onEnter);
+  canvas.addEventListener("pointerleave", onLeave);
+  canvas.addEventListener("wheel", onWheel, { passive: false });
+  canvas.addEventListener("contextmenu", onContextMenu);
+  canvas.addEventListener("mousedown", onMouseDown);
+  canvas.addEventListener("auxclick", onAuxClick);
+  window.addEventListener("keydown", onKeyDown);
+  window.addEventListener("keyup", onKeyUp);
+
+  return () => {
+    canvas.removeEventListener("pointerdown", onPointerDown);
+    canvas.removeEventListener("pointermove", onPointerMove);
+    canvas.removeEventListener("pointerup", onPointerUp);
+    canvas.removeEventListener("pointercancel", onPointerCancel);
+    canvas.removeEventListener("pointerenter", onEnter);
+    canvas.removeEventListener("pointerleave", onLeave);
+    canvas.removeEventListener("wheel", onWheel);
+    canvas.removeEventListener("contextmenu", onContextMenu);
+    canvas.removeEventListener("mousedown", onMouseDown);
+    canvas.removeEventListener("auxclick", onAuxClick);
+    window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("keyup", onKeyUp);
+  };
+}
