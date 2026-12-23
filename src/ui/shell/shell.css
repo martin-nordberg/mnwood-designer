@@ -1,0 +1,106 @@
+/* Shell layout (design §12.1) [UI-01, UI-07, UI-10]. */
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  overflow: auto; /* below the minimum size, the window scrolls instead of squeezing */
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: var(--left) 5px minmax(0, 1fr) 5px var(--right);
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "menu menu menu menu menu"
+    "tool tool tool tool tool"
+    "left lsplit center rsplit right"
+    "bottom bottom bottom bottom bottom"
+    "status status status status status";
+  min-width: 1280px;
+  min-height: 800px;
+  height: 100vh;
+  background: var(--c-navy-900);
+  color: var(--c-gray-200);
+}
+
+.shell-menubar {
+  grid-area: menu;
+  background: var(--c-navy-800);
+  border-bottom: 1px solid var(--c-navy-600);
+}
+.shell-toolbar {
+  grid-area: tool;
+  background: var(--c-navy-800);
+  border-bottom: 1px solid var(--c-navy-600);
+}
+.shell-left {
+  grid-area: left;
+  overflow: auto;
+  background: var(--c-navy-850);
+}
+.shell-center {
+  grid-area: center;
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+}
+.shell-right {
+  grid-area: right;
+  overflow: auto;
+  background: var(--c-navy-850);
+}
+.shell-left.closed,
+.shell-right.closed {
+  visibility: hidden;
+}
+
+.shell-bottom {
+  grid-area: bottom;
+  display: grid;
+  grid-template-rows: 5px auto var(--bottom);
+  background: var(--c-navy-850);
+  border-top: 1px solid var(--c-navy-600);
+}
+.shell-bottom-body {
+  overflow: auto;
+}
+.shell-bottom.closed .shell-bottom-body {
+  display: none;
+}
+.drawer-tab {
+  justify-self: start;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.2rem 0.75rem;
+  font-size: 0.85rem;
+  color: var(--c-gray-200);
+}
+
+.shell-status {
+  grid-area: status;
+  background: var(--c-navy-800);
+  border-top: 1px solid var(--c-navy-600);
+  font-size: 0.8rem;
+  min-height: 1.6rem;
+}
+
+.splitter {
+  background: var(--c-navy-700);
+  touch-action: none;
+}
+.splitter:hover,
+.splitter:focus-visible {
+  background: var(--c-accent);
+  outline: none;
+}
+.splitter-col {
+  cursor: col-resize;
+}
+.splitter-row {
+  cursor: row-resize;
+}

@@ -30,5 +30,5 @@ test("app starts offline after the first load", async ({ page, context }) => {
 
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Emmenwood Designer" })).toBeVisible();
+  await expect(page.locator(".shell")).toBeVisible();
 });
