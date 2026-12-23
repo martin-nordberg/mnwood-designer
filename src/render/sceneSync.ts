@@ -64,12 +64,25 @@ export interface PartObject {
 }
 
 export const EDGE_COLOR = new Color("#121a26");
+const BLACK = new Color(0, 0, 0);
 /** In X-ray the faces are faint, so visible edges are light against the background. */
 export const XRAY_EDGE_COLOR = new Color("#e4ebf5");
 
 /** A unit box at the local origin, scaled to the body size for the stand-in. */
 const UNIT_BOX = new BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0.5);
 const UNIT_BOX_EDGES = new EdgesGeometry(UNIT_BOX);
+
+export interface HighlightState {
+  selected: ReadonlySet<InstId>;
+  hovered?: InstId;
+  /** Linked copies of a selected part [DUP-10]. */
+  siblings: ReadonlySet<InstId>;
+}
+
+const SELECTED_EMISSIVE = new Color("#1d4f80");
+const HOVER_EMISSIVE = new Color("#24405f");
+const SELECTED_EDGE = new Color("#8fc3f5");
+const SIBLING_EDGE = new Color("#5d86b0");
 
 export class SceneSync {
   readonly objects = new Map<InstId, PartObject>();
@@ -91,8 +104,11 @@ export class SceneSync {
     depthFunc: GreaterDepth,
     depthWrite: false,
   });
+  private readonly selectedEdgeMaterial = new LineBasicMaterial({ color: SELECTED_EDGE });
+  private readonly siblingEdgeMaterial = new LineBasicMaterial({ color: SIBLING_EDGE });
   private highlightJoints = false;
   private xray = false;
+  private highlight: HighlightState = { selected: new Set(), siblings: new Set() };
 
   constructor(
     private readonly renderer: Renderer,
@@ -106,6 +122,30 @@ export class SceneSync {
     this.edgeMaterial.dispose();
     this.xrayEdgeMaterial.dispose();
     this.hiddenEdgeMaterial.dispose();
+    this.selectedEdgeMaterial.dispose();
+    this.siblingEdgeMaterial.dispose();
+  }
+
+  /** Show the selection, hover and linked siblings [SEL-10, DUP-10]. */
+  setHighlight(state: HighlightState): void {
+    this.highlight = state;
+    for (const obj of this.objects.values()) this.applyHighlight(obj);
+    this.renderer.requestRender();
+  }
+
+  private applyHighlight(obj: PartObject): void {
+    const { selected, hovered, siblings } = this.highlight;
+    const isSelected = selected.has(obj.instId);
+    obj.material.emissive.copy(
+      isSelected ? SELECTED_EMISSIVE : hovered === obj.instId ? HOVER_EMISSIVE : BLACK,
+    );
+    obj.edges.material = isSelected
+      ? this.selectedEdgeMaterial
+      : siblings.has(obj.instId)
+        ? this.siblingEdgeMaterial
+        : this.xray
+          ? this.xrayEdgeMaterial
+          : this.edgeMaterial;
   }
 
   /** Dash size in model units: about 6 px on screen at the given scale. */

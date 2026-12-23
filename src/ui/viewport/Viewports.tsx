@@ -1,14 +1,18 @@
 /**
  * The drawing area [UI-06, UI-12, VIEW-01, VIEW-02]: one canvas with single, side-by-side or quad
  * viewports. Each viewport has a view picker; the active one (last pressed or hovered) takes the
- * standard-view buttons and keys.
+ * standard-view buttons and keys. Parts are kept in step with the model by SceneSync; clicks
+ * select (cycling through stacked parts), hover highlights [SEL-10, SEL-20, DUP-10].
  */
 
 import { createEffect, createSignal, For, onSettled, useContext } from "solid-js";
 import { Box3, Vector3 } from "three";
+import { selKey } from "../../app/selection.ts";
 import { SessionContext } from "../../app/session.ts";
-import { attachNavigation } from "../../input/navigation.ts";
+import { attachNavigation, type NavHost } from "../../input/navigation.ts";
 import { modelBox } from "../../model/transforms.ts";
+import { Highlights } from "../../render/highlight.ts";
+import { type PartHit, Picker } from "../../render/picking.ts";
 import { Renderer, type Viewport } from "../../render/renderer.ts";
 import { SceneSync } from "../../render/sceneSync.ts";
 import type { ViewKind } from "../../render/views.ts";
@@ -33,10 +37,21 @@ const PICKABLE: Exclude<ViewKind, "free">[] = [
   "iso",
 ];
 
-/** The renderer, for features that draw into the viewports (scene sync, tools, overlays). */
-export const [currentRenderer, setCurrentRenderer] = createSignal<Renderer | undefined>(undefined, {
-  ownedWrite: true,
-});
+/** What tools and overlays need from the drawing area. */
+export interface ViewportServices {
+  renderer: Renderer;
+  scene?: SceneSync;
+  picker?: Picker;
+  highlights?: Highlights;
+}
+
+/** The live services, for tools and overlays (one drawing area per window). */
+export const [viewportServices, setViewportServices] = createSignal<ViewportServices | undefined>(
+  undefined,
+  {
+    ownedWrite: true,
+  },
+);
 
 export function Viewports() {
   const session = useContext(SessionContext);
@@ -47,8 +62,6 @@ export function Viewports() {
   const [active, setActive] = createSignal(0);
   let container: HTMLDivElement | undefined;
   let canvas: HTMLCanvasElement | undefined;
-  let renderer: Renderer | undefined;
-  const [scene, setScene] = createSignal<SceneSync | undefined>(undefined, { ownedWrite: true });
 
   /** Bounds of what is shown: visible (and isolated) parts, or a default box. */
   const visibleBox = (ids?: string[]) => {
@@ -58,37 +71,83 @@ export function Viewports() {
       (id) => m.instances[id]?.visible && (!iso || iso.has(id)),
     );
     const box = shown.length ? modelBox(m, shown) : new Box3();
-    if (box.isEmpty()) {
-      const inch = m.settings.units === "in";
-      return new Box3(
-        new Vector3(0, 0, 0),
-        new Vector3(...((inch ? [24, 24, 24] : [600, 600, 600]) as [number, number, number])),
-      );
-    }
-    return box;
+    if (!box.isEmpty()) return box;
+    const s = m.settings.units === "in" ? 24 : 600;
+    return new Box3(new Vector3(0, 0, 0), new Vector3(s, s, s));
   };
-
-  const jitter = () => ({
-    jitterPen: prefs.current().jitter.pen,
-    jitterMouse: prefs.current().jitter.mouse,
-  });
+  const jitterFor = (pointerType: string) =>
+    pointerType === "pen" ? prefs.current().jitter.pen : prefs.current().jitter.mouse;
 
   onSettled(() => {
     if (!container || !canvas) return;
     const r = new Renderer(canvas, container, { layout: prefs.current().layout.viewports });
-    renderer = r;
     r.bounds = () => visibleBox();
-    const inch = store.current().settings.units === "in";
-    r.setGrid(inch ? 96 : 2400, 96);
-    const sync = (vps: readonly Viewport[]) =>
+    r.setGrid(store.current().settings.units === "in" ? 96 : 2400, 96);
+    const syncViews = (vps: readonly Viewport[]) =>
       setViews(vps.map((v) => ({ id: v.id, kind: v.kind, rect: { ...v.rect } })));
-    const offViews = r.onViewsChange(sync);
-    sync(r.getViewports());
+    const offViews = r.onViewsChange(syncViews);
+    syncViews(r.getViewports());
     r.zoomToFit();
+
+    const scene = session.geometry ? new SceneSync(r, session.geometry) : undefined;
+    const picker = scene
+      ? new Picker(r, scene, session.geometry, () => store.current())
+      : undefined;
+    const highlights = scene
+      ? new Highlights(scene, session.geometry, () => store.current())
+      : undefined;
+    if (highlights) r.overlay.add(highlights.group);
+    // Hidden-line dashes stay about the same size on screen as the views zoom.
+    const offCamera = r.onCameraChange(() => {
+      const vp = r.getViewports()[0];
+      if (vp) scene?.setDashScale(r.frameOf(vp).unitsPerPx);
+    });
+
+    /** Orbit around the selection, or the visible model [INPUT-04]. */
+    const pivot = () => {
+      const ids = selection.instances();
+      return visibleBox(ids.length ? ids : undefined).getCenter(new Vector3());
+    };
+    const host: NavHost<PartHit> = {
+      canvas: r.canvas,
+      viewportAt: (x, y) => r.viewportAt(x, y),
+      pan: (vp, dx, dy) => r.pan(vp, dx, dy),
+      zoom: (vp, f, a) => r.zoom(vp, f, a),
+      orbit: (vp, yaw, pitch) => r.orbit(vp, yaw, pitch, pivot()),
+      setView: (vp, kind) => r.setView(vp, kind),
+      zoomToFit: () => r.zoomToFit(),
+      renderContinuously: (ms) => r.renderContinuously(ms),
+      pick: (x, y) => picker?.pick(x, y),
+    };
     const detach = attachNavigation(
-      r,
-      { onActiveViewport: (vp) => setActive(vp.id) },
-      { viewKeys: false, ...jitter() },
+      host,
+      {
+        onActiveViewport: (vp) => setActive(vp.id),
+        onPointer: (p) => {
+          const vp = r.viewportAt(p.x, p.y);
+          ui.setCursor(
+            vp ? (r.worldAt(vp, p.x, p.y).toArray() as [number, number, number]) : undefined,
+          );
+        },
+        onHover: (hit) => ui.setHover(hit ? { kind: "inst", id: hit.instId } : undefined),
+        onSelect: (_hit, x, y, e) => {
+          // Repeated clicks on one spot step through stacked parts [SEL-20].
+          const hit = picker?.click(x, y, jitterFor(e.pointerType));
+          const toggle = e.shiftKey || e.ctrlKey || e.metaKey;
+          if (!hit) {
+            if (!toggle) selection.clear();
+            return;
+          }
+          const item = { kind: "inst" as const, id: hit.instId };
+          if (toggle) selection.toggle(item);
+          else selection.set([item]);
+        },
+      },
+      {
+        viewKeys: false,
+        jitterPen: prefs.current().jitter.pen,
+        jitterMouse: prefs.current().jitter.mouse,
+      },
     );
     const offRequests = ui.viewRequests.on((req) => {
       const vp = r.getViewports()[active()] ?? r.getViewports()[0];
@@ -96,31 +155,22 @@ export function Viewports() {
       else if (req.kind === "fit") r.zoomToFit();
       else if (req.kind === "fitSelection") {
         const ids = selection.instances();
-        r.fitBox(ids.length ? visibleBox(ids) : visibleBox());
+        r.fitBox(visibleBox(ids.length ? ids : undefined));
       }
     });
-    setCurrentRenderer(r);
-    const sceneSync = session.geometry ? new SceneSync(r, session.geometry) : undefined;
-    setScene(sceneSync);
-    // Dashes of hidden lines stay about the same size on screen as the views zoom.
-    const offCamera = r.onCameraChange(() => {
-      const vp = r.getViewports()[0];
-      if (vp) sceneSync?.setDashScale(r.frameOf(vp).unitsPerPx);
-    });
+
+    setViewportServices({ renderer: r, scene, picker, highlights });
     if (new URLSearchParams(location.search).has("e2e"))
-      (window as unknown as { __mnwd: unknown }).__mnwd = {
-        renderer: r,
-        session,
-        scene: sceneSync,
-      };
+      (window as unknown as { __mnwd: unknown }).__mnwd = { renderer: r, session, scene, picker };
     return () => {
       offRequests();
       offCamera();
       offViews();
       detach();
-      setCurrentRenderer(undefined);
-      setScene(undefined);
-      sceneSync?.dispose();
+      ui.setCursor(undefined);
+      setViewportServices(undefined);
+      highlights?.dispose();
+      scene?.dispose();
       r.dispose();
     };
   });
@@ -128,7 +178,7 @@ export function Viewports() {
   // Keep the scene in step with the model, the evaluated geometry and the display options.
   createEffect(
     () => ({
-      scene: scene(),
+      scene: viewportServices()?.scene,
       model: store.model(),
       evaluated: session.geometry?.instances(),
       isolated: ui.isolated(),
@@ -143,12 +193,46 @@ export function Viewports() {
       }),
   );
 
+  // Selection and hover display: tinted parts, outlined linked siblings, face overlays.
+  createEffect(
+    () => {
+      const m = store.model();
+      const items = selection.items();
+      const selected = new Set(selection.instances());
+      const groups = new Set([...selected].flatMap((id) => m.instances[id]?.link?.groupId ?? []));
+      const siblings = new Set(
+        Object.values(m.instances)
+          .filter((i) => i.link && groups.has(i.link.groupId) && !selected.has(i.id))
+          .map((i) => i.id),
+      );
+      const hover = ui.hover();
+      const hoverFace =
+        hover?.kind === "face" && !items.some((s) => selKey(s) === selKey(hover))
+          ? [{ instId: hover.inst, face: hover.face, hover: true }]
+          : [];
+      return {
+        services: viewportServices(),
+        evaluated: session.geometry?.instances(),
+        state: { selected, siblings, hovered: hover?.kind === "inst" ? hover.id : undefined },
+        faces: [
+          ...items.flatMap((s) => (s.kind === "face" ? [{ instId: s.inst, face: s.face }] : [])),
+          ...hoverFace,
+        ],
+      };
+    },
+    (h) => {
+      h.services?.scene?.setHighlight(h.state);
+      h.services?.highlights?.set(h.faces, []);
+      h.services?.renderer.requestRender();
+    },
+  );
+
   // Layout changes from the toolbar, menu or preferences.
   createEffect(
-    () => prefs.prefs().layout.viewports,
-    (layout) => {
-      if (renderer && renderer.getLayout() !== layout) {
-        renderer.setLayout(layout);
+    () => ({ layout: prefs.prefs().layout.viewports, r: viewportServices()?.renderer }),
+    ({ layout, r }) => {
+      if (r && r.getLayout() !== layout) {
+        r.setLayout(layout);
         setActive(0);
       }
     },
@@ -174,8 +258,12 @@ export function Viewports() {
               aria-label={`View ${v.id + 1}`}
               title="Change this view"
               onChange={(e) => {
-                const vp = renderer?.getViewports()[v.id];
-                if (vp) renderer?.setView(vp, e.currentTarget.value as Exclude<ViewKind, "free">);
+                const vp = viewportServices()?.renderer.getViewports()[v.id];
+                if (vp)
+                  viewportServices()?.renderer.setView(
+                    vp,
+                    e.currentTarget.value as Exclude<ViewKind, "free">,
+                  );
                 setActive(v.id);
               }}
             >

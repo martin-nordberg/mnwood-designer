@@ -43,7 +43,8 @@ export interface PointerInfo {
 export interface NavigationCallbacks<H> {
   onPointer?(info: PointerInfo): void;
   onHover?(hit: H | undefined): void;
-  onSelect?(hit: H | undefined): void;
+  /** A click (a press that moved less than the jitter threshold), with its position. */
+  onSelect?(hit: H | undefined, x: number, y: number, e: PointerEvent): void;
   onContextMenu?(hit: H | undefined, x: number, y: number): void;
   onActiveViewport?(vp: Viewport): void;
 }
@@ -186,7 +187,7 @@ export function attachNavigation<H>(
         const p = local(e);
         const hit = host.pick?.(p.x, p.y);
         host.setSelected?.(hit);
-        callbacks.onSelect?.(hit);
+        callbacks.onSelect?.(hit, p.x, p.y, e);
       }
       press = undefined;
     }
