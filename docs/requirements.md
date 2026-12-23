@@ -2,17 +2,28 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.2: first round of answers folded in |
-| **Source** | `docs/concept.md`, answers to the v0.1 open questions, plus common practice in woodworking-design software |
+| **Status** | Draft v0.3: second round of answers folded in; no open questions remain |
+| **Source** | `docs/concept.md`, answers to the v0.1 and v0.2 open questions, plus common practice in woodworking-design software |
 | **Last updated** | 2026-12-23 |
 
 ## How to use this document
 
 - Each requirement has an ID (e.g. `PART-03`), a **priority** and a **source**:
-  - Priority: **M** = Must (v1), **S** = Should, **C** = Could (nice to have), **W** = Won't (for now; recorded so it isn't forgotten)
-  - Source: **[C]** = concept doc, **[A]** = decided in your answers to v0.1, **[D]** = drawn from domain practice and suggested here
-- Each section ends with a **Decisions** table recording the v0.1 questions and your answers, followed by any **new open questions** (with `> **Answer:**` blocks to fill in).
-- Where an answer overrides the concept doc, the requirement says so ("supersedes concept").
+  - Priority: **M** = Must (v1, which is the end of Phase 4; see §28), **S** = Should, **C** = Could (nice to have), **W** = Won't (for now; recorded so it isn't forgotten)
+  - Source: **[C]** = concept doc, **[A]** = decided in your answers, **[D]** = drawn from domain practice and suggested here
+- Each section ends with a **Decisions** table recording the questions asked and your answers.
+- `docs/concept.md` is kept unchanged as the **original record** [A]. Where this document differs from it, **this document governs**, and the requirement says so ("supersedes concept").
+
+### Changes from v0.2
+
+- **Reference projects** are now tied to phases. Each becomes an acceptance test once the phase that delivers its features is done. The bread box has a **drop front**. The trivet is a **mitered hexagonal frame around a plywood panel** with the tile glued on.
+- **v1 = the end of Phase 4.** Cutting diagrams stay in Phase 4.
+- Several open models: **separate app windows**.
+- Multi-viewport: default **Top / Front / Right / Iso**, with **linked** views.
+- Keyboard shortcuts **don't follow Solid Edge**. The recommended pen mapping now matches yours (lower switch = right click, upper switch = middle click).
+- New parts go **flush against the face under the start of the drag**, can be created **in any view** on a part's face, and the stock lists are filled in.
+- The rules for moving joined parts are confirmed. Dimensions appear only in the **six standard views** (and on drawing sheets).
+- Slider ranges settled. Sherwin-Williams colors are **preloaded** as a palette that's easy to remove.
 
 ### Changes from v0.1
 
@@ -21,7 +32,6 @@
 - **Part creation**: pick the shape and stock thickness on the toolbar, then click-drag in the screen plane.
 - Scope: single user, personal use, Chromium only, purely static, no telemetry. Chairs and compound angles are out. Sheet goods are equal to solid wood.
 - Many [D] items re-prioritized; several dropped to **W**.
-- 15 new follow-up questions.
 
 ---
 
@@ -47,14 +57,14 @@ Emmenwood Designer is a browser-based, parametric, part-centric 3-D design tool 
 
 ### 1.4 Reference projects (acceptance tests)
 
-The MVP must be able to model each of these end to end, including joinery, dimensions and shop outputs:
+Emmenwood Designer must be able to model each of these end to end, including joinery, dimensions and shop outputs. A project only becomes an acceptance test once the phase that delivers its features is complete [A]. That phase is shown in brackets.
 
-1. **Shaker end table**: tapered legs, aprons joined to the legs with mortise and tenon, a drawer, a top.
-2. **Dovetailed box**: through dovetails or half-blind dovetails, a lid.
-3. **Plywood bookcase**: sheet-good sides, shelves in dadoes, a back in rabbets.
-4. **Simple cabinet with two raised-panel doors**: carcase, face frame or frameless, frame-and-panel doors, hinges, pulls.
-5. **Bread box**: see Q-OVR-7.
-6. **Hexagonal trivet with an inlaid tile**: six frame pieces with 60° miters (needs a **polar array**) around a recess holding a non-wood tile.
+1. **Plywood bookcase** *(Phase 1)*: sheet-good sides, shelves in dadoes, a back in rabbets.
+2. **Shaker end table** *(Phase 2)*: tapered legs, aprons joined to the legs with mortise and tenon, a drawer with half-blind dovetails, a top.
+3. **Dovetailed box** *(Phase 2)*: through dovetails or half-blind dovetails, a lid.
+4. **Simple cabinet with two raised-panel doors** *(Phase 3)*: carcase, face frame or frameless, frame-and-panel doors with raised panels, hinges, pulls.
+5. **Bread box with a drop front** *(Phase 3)*: a box with a front that hinges down, hinges and a pull.
+6. **Hexagonal trivet with a tile** *(Phase 3)*: six frame pieces with 60° miters (a **polar array**) enclosing a **plywood panel** in a groove, like a paneled door with mitered corners. A **non-wood tile** is glued to the panel.
 
 ### 1.5 Out of scope
 
@@ -94,20 +104,8 @@ The MVP must be able to model each of these end to end, including joinery, dimen
 | Q-OVR-4 Sheet goods | Equal importance to solid wood |
 | Q-OVR-5 Chairs | Out for now (OS-06) |
 | Q-OVR-6 Shared with ProvisionLens | Only the host domain name |
-
-### New open questions: overview
-
-**Q-OVR-7.** What kind of **bread box** do you have in mind: a **tambour** (roll-top) door, a hinged or curved lift-up lid, or a drop-front? A tambour needs slat parts, a curved track groove and a canvas backing. It's a good stress test, but it adds a "curved groove" joint and a slat array that follows a path.
-
-> **Answer:**
->
-> Drop-front is fine
-
-**Q-OVR-8.** For the **hexagonal trivet**: is the tile set in a rabbet around the inside of the hexagonal frame, or in a pocket in a solid base? Is the tile a standard size (e.g. 4″ or 6″ square), or a hexagonal tile?
-
-> **Answer:**
->
-> Hexagonal frame encloses a plywood panel (like a paneled door with mitered corners) that the tile is glued to.
+| Q-OVR-7 Bread box style | Drop-front |
+| Q-OVR-8 Trivet construction | Mitered hexagonal frame enclosing a plywood panel (like a paneled door); the tile is glued to the panel |
 
 ---
 
@@ -162,7 +160,7 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 - **FILE-08** [M][D] **Autosave / crash recovery** to the Origin Private File System, with recovery offered on next launch.
 - **FILE-09** [M][D] The format is **versioned**. Older files are migrated on open. Newer files are refused with a clear message.
 - **FILE-10** [C][D] An embedded **thumbnail** (base64 PNG inside the JSON) for the recent-files list.
-- **FILE-11** [M][A] **Several models open at once**, with **copy/paste of parts and assemblies between models**. See Q-FILE-7.
+- **FILE-11** [M][A] **Several models open at once**, each in its **own app window** (one model per window). **Copy/paste of parts and assemblies between models** works through the system clipboard. Tabs inside one window aren't planned.
 - **FILE-12** [C][D] Detect when the file changed on disk before saving over it.
 - **FILE-13** [W][A] Undo history is **not** saved in the file.
 - **FILE-14** [W][A] No named snapshots inside a file. Save As is enough.
@@ -178,14 +176,7 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 | Q-FILE-4 Browsers | Chromium only |
 | Q-FILE-5 Import | None initially (OS-07) |
 | Q-FILE-6 Several models open | Yes, with copy/paste between them |
-
-### New open questions: files
-
-**Q-FILE-7.** How should several open models be presented? (a) **Separate app windows**, one model per window, which is the simplest fit for an installed PWA. Copy/paste between windows uses the system clipboard. (b) **Tabs inside one app window**. *Recommendation: (a) first, (b) later if wanted.*
-
-> **Answer:**
->
-> option a
+| Q-FILE-7 How presented | Separate app windows (option a) |
 
 ---
 
@@ -227,7 +218,8 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 - **UI-03** [M][A] Toolbar groups (proposed): **Standard views** (Front, Back, Left, Right, Top, Bottom, Iso; one click each) · **Create** (part shape + stock thickness/diameter drop-down) · Select/Move/Rotate · Duplicate/Mirror/Array · Joinery · Shaping · Dimension/Measure · Display (opacity, X-ray, exploded).
 - **UI-04** [M][A] The **problems drawer** at the bottom lists intersections, invalid joints and warnings (grain, movement) with click-to-select. It shows a count badge and can be collapsed.
 - **UI-05** [S][D] **Status bar**: current tool, prompt, cursor coordinates (in UCS), selection count.
-- **UI-06** [M][A] **Multi-viewport** layouts: single, two side-by-side and quad (e.g. Top / Front / Right / Iso). Each viewport can be set to any standard view, and all are editable. See Q-UI-6.
+- **UI-06** [M][A] **Multi-viewport** layouts: single, two side-by-side and quad. The quad layout defaults to **Top / Front / Right / Iso** (third-angle). Each viewport can be set to any view, and all are editable.
+- **UI-12** [M][A] Viewports are **linked**: zooming or panning one keeps the others aligned along shared axes, like a drafting board (e.g. Front and Top share the horizontal axis, Front and Right share the vertical one). The Iso viewport follows zoom-to-fit but is otherwise independent.
 - **UI-07** [S][D] Resizable, collapsible left, right and bottom panes. The layout is remembered.
 - **UI-08** [M][D] Pen-friendly hit targets (≥ 32 px toolbar buttons) and tooltips on hover.
 - **UI-09** [M][A] Theme: **dark blue / gray / white** palette. No other branding requirements.
@@ -243,14 +235,7 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 | Q-UI-3 Multi-viewport | Include it |
 | Q-UI-4 Style | Dark blue / gray / white theme |
 | Q-UI-5 Errors and warnings | Bottom drawer |
-
-### New open questions: UI
-
-**Q-UI-6.** Multi-viewport details: should the quad layout default to **Top / Front / Right / Iso** (the usual CAD third-angle layout, as used in the US)? Should the views be **linked** (zoom and pan in one keeps the others aligned along shared axes, like a drafting board), or independent?
-
-> **Answer:**
->
-> default as suggested; views linked 
+| Q-UI-6 Multi-viewport details | Default Top / Front / Right / Iso; views linked |
 
 ---
 
@@ -265,14 +250,14 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 - **INPUT-05** [M][A] **Scroll wheel** zooms as well (toward the cursor).
 - **INPUT-06** [M][C] **Right click**: context-sensitive menu.
 - **INPUT-07** [M][D] Suppress browser defaults in the viewport: middle-click autoscroll or paste, the context menu, and on Windows **the Alt key activating the browser menu** after an Alt + middle-drag.
-- **INPUT-08** [M][C] Keyboard-only accessibility isn't a priority. Common shortcuts are provided (Undo/Redo, Delete, Escape to cancel, number entry while drawing, standard-view shortcuts; see Q-INPUT-7).
-- **INPUT-09** [S][A] Optional binding presets are **not required**. The user is used to Solid Edge, so defaults and shortcuts should feel familiar to a Solid Edge user where practical.
+- **INPUT-08** [M][C] Keyboard-only accessibility isn't a priority. Common shortcuts are provided: Undo/Redo, Delete, Escape to cancel, number entry while drawing.
+- **INPUT-09** [M][A] Shortcuts **don't need to follow Solid Edge**, and binding presets aren't required. Standard views get **single-key shortcuts** while the viewport has focus (proposed: F front, B back, L left, R right, T top, U bottom (from "underside"), I iso, Z zoom to fit). These avoid clashing with Chrome's Ctrl shortcuts.
 
 ### 7.2 Wacom Intuos pen
 
-- **INPUT-10** [M][D] Everything works **pen-only**. Middle-button actions are reached through a pen side switch mapped to middle click, combined with the Ctrl/Alt keys under the other hand.
+- **INPUT-10** [M][D] Everything works **pen-only** on the user's **Wacom Intuos Medium**. Middle-button actions are reached through the pen side switch mapped to middle click, combined with the Ctrl/Alt keys under the other hand.
 - **INPUT-11** [M][D] **Hover feedback**: pre-highlight the face, edge or part under the pen before it touches.
-- **INPUT-12** [M][D] Documented **recommended Intuos driver mapping**: lower side switch = middle click, upper side switch = right click. See Q-INPUT-8.
+- **INPUT-12** [M][A] Documented **Intuos driver mapping**, matching the user's current setup: **lower side switch = right click** (context menu), **upper side switch = middle click** (pan, and zoom/orbit with Ctrl/Alt). The app works with any mapping that provides middle and right click.
 - **INPUT-13** [M][D] **Jitter tolerance**: a pen tap with a few pixels of movement registers as a click, not a drag. The threshold is configurable.
 - **INPUT-14** [S][D] **Press-and-hold** with the pen tip opens the context menu.
 - **INPUT-15** [S][D] On-screen **view cube** with standard-view faces, usable with the pen tip alone.
@@ -294,20 +279,8 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 | Q-INPUT-4 Device | Wacom Intuos |
 | Q-INPUT-5 Familiar program | Solid Edge |
 | Q-INPUT-6 Optional pen features | Express Keys (17), pressure (20), pie menus (21) only |
-
-### New open questions: input
-
-**Q-INPUT-7.** Should **standard-view keyboard shortcuts** follow Solid Edge? As I recall, Solid Edge uses Ctrl+F (front), Ctrl+T (top), Ctrl+R (right), Ctrl+L (left), Ctrl+I (isometric). Note that Ctrl+F, Ctrl+T, Ctrl+R and Ctrl+L are also Chrome shortcuts. Inside the installed PWA window most of them can be taken over, but Ctrl+T (new tab) can't. Do you want Solid Edge shortcuts, or plain single keys (F, T, R, L, I…) while the viewport has focus?
-
-> **Answer:**
->
-> No need to follow Solid Edge keyboard shortcuts
-
-**Q-INPUT-8.** Which **Intuos model** do you have (e.g. Intuos S/M, Intuos Pro), and how are its two side switches mapped today? Is "lower switch = middle click, upper switch = right click" workable with holding Ctrl/Alt on the keyboard to zoom and orbit?
-
-> **Answer:**
->
-> Intuos Medium. I have lower switch = right click and upper switch = middle click, if that matters. 
+| Q-INPUT-7 Solid Edge shortcuts | Not needed |
+| Q-INPUT-8 Intuos model and mapping | Intuos Medium; lower switch = right click, upper switch = middle click |
 
 ---
 
@@ -342,11 +315,17 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 ### 9.1 Creating parts (stock-first)
 
 - **SEL-01** [M][A] Creating a part: (1) choose the **part shape** on the toolbar (board, cylinder, sheet panel, …), (2) choose the **stock thickness** (boards/panels) or **diameter** (cylinders) from a toolbar drop-down, (3) **click-drag in the plane of the screen** to set the length and width. Thickness lies along the view direction. There is no separate "pull up thickness" step.
-- **SEL-02** [M][A] Standard board thicknesses in the drop-down (inches): **1/4, 3/8, 1/2, 3/4, 1, 1-1/4, 1-1/2, 2**. A custom value can also be typed. Metric list: see Q-SEL-5.
-- **SEL-03** [M][A] Cylinders work the same way: diameter from the drop-down, length dragged. See Q-SEL-5.
+- **SEL-02** [M][A] Standard thicknesses in the drop-down. A custom value can always be typed.
+  - **Boards, inches**: 1/4, 3/8, 1/2, 3/4, 1, 1-1/4, 1-1/2, 2
+  - **Boards, metric**: 6, 9, 12, 15, 18, 19, 25, 32, 38, 50 mm
+  - **Sheet goods** have their own list of **actual** thicknesses, e.g. 1/4″ ply ≈ 0.22″, 1/2″ ≈ 15/32″, 3/4″ ≈ 23/32″, Baltic birch 6 / 12 / 18 mm
+- **SEL-03** [M][A] Cylinders work the same way: diameter from the drop-down, length dragged.
+  - **Inches**: dowels 1/4, 5/16, 3/8, 1/2, 5/8, 3/4, 1, and turning stock 1-1/2, 1-3/4, 2, 2-1/2, 3
+  - **Metric**: 6, 8, 10, 12, 16, 20, 25, 38, 45, 50, 75 mm
 - **SEL-04** [M][D] While dragging, live dimensions show L × W, which snap to the slider increment (1/8″ / 5 mm), and exact values can be typed during the drag.
-- **SEL-05** [M][D] Grain direction defaults to the **longer** dragged dimension (see Q-SEL-5).
-- **SEL-06** [M][D] Where the new part sits along the view direction: see Q-SEL-4.
+- **SEL-05** [M][A] Grain direction defaults to the **longer** dragged dimension.
+- **SEL-06** [M][A] **Depth placement**: the new part sits **flush against the face of the part under the start of the drag**, on the viewer's side. If there's no part there, it sits on the UCS origin plane.
+- **SEL-07** [M][A] Parts can be created in **any view**, including isometric and orbited views, on the **face of an existing part under the cursor**. Over empty space, the drag uses the standard view plane most nearly facing the screen.
 
 ### 9.2 Selecting and editing
 
@@ -371,33 +350,9 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 | Q-SEL-1 Creating parts | Toolbar picks the shape (and thickness), then click-drag |
 | Q-SEL-2 Stretch behavior | Opposite face stays fixed |
 | Q-SEL-3 Default board size | Not needed: thickness comes from the toolbar, length and width from the drag |
-
-### New open questions: creation
-
-**Q-SEL-4.** When you click-drag a new board in a standard view (e.g. Front), **where does it go in depth** (along the line of sight)?
-(a) Against the face of the part under the start of the drag (in front of it, flush). If there's no part, on the UCS origin plane. *(Recommended.)*
-(b) Always on the UCS origin plane. You move it in depth afterwards, e.g. from a side view.
-(c) Flush in front of the whole model.
-
-> **Answer:**
->
-> option a
-
-**Q-SEL-5.** Stock lists and defaults:
-1. **Metric thicknesses** for the drop-down? Suggestion: 6, 9, 12, 15, 18, 19, 25, 32, 38, 50 mm.
-2. **Cylinder diameters**? Suggestion: dowel sizes 1/4, 5/16, 3/8, 1/2, 5/8, 3/4, 1″ plus turning stock 1-1/2, 1-3/4, 2, 2-1/2, 3″ (metric: 6, 8, 10, 12, 16, 20, 25, 38, 45, 50, 75 mm).
-3. **Sheet-good thicknesses**: should panels have their own list (actual plywood thicknesses such as 1/4″ ≈ 0.22″, 1/2″ ≈ 15/32″, 3/4″ ≈ 23/32″, Baltic birch 6/12/18 mm)?
-4. Grain along the **longer** dragged dimension by default: OK?
-
-> **Answer:**
->
-> as recommended is fine
-
-**Q-SEL-6.** Can parts be created in the **isometric or an orbited view**, and if so, on which plane? (a) Only in standard views (simplest; fits the 2-D principle). (b) Also on the face of an existing part under the cursor, in any view. *Recommendation: (b), falling back to the standard view plane closest to the screen.*
-
-> **Answer:**
->
-> option b
+| Q-SEL-4 Depth placement | Flush against the face under the drag start, else on the UCS origin plane (option a) |
+| Q-SEL-5 Stock lists | As recommended (SEL-02, SEL-03, SEL-05) |
+| Q-SEL-6 Creating in non-standard views | Allowed, on the face under the cursor (option b) |
 
 ---
 
@@ -435,7 +390,11 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 
 - **PARAM-01** [M][C] Every dimension, position, joint and shaping property is an editable parameter. Edits update the model and dependent geometry immediately.
 - **PARAM-02** [M][C] Joints and shaping ops are stored as **features with parameters** that update when parts resize.
-- **PARAM-03** [M][A] **Adjacent joined parts move with a stretched part.** If a face that other parts are joined to moves, those parts move with it, keeping their joints intact (e.g. widening a case side moves the shelves seated in its dadoes). See Q-PARAM-4.
+- **PARAM-03** [M][A] **Adjacent joined parts move with a stretched part.** If a face that other parts are joined to moves, those parts move with it, keeping their joints intact (e.g. widening a case side moves the shelves seated in its dadoes). The rules:
+  1. Only parts **joined** to the moving face move. Parts that merely touch it don't.
+  2. Movement **chains**: a moved part's other joined parts move too, so the whole joined group follows.
+  3. Parts on the **fixed** side are never affected.
+  4. If any moved part would collide with something, the stretch is **blocked** at that point (COLL-02).
 - **PARAM-04** [M][A] **Driving dimensions**: editing a dimension's value on a drawing or in a view changes the model (see DIM-09).
 - **PARAM-05** [S][A] **Named model parameters and expressions** (e.g. `case_width - 2*stock`): soon after MVP.
 - **PARAM-06** [C][A] General attachment/constraint relationships beyond PARAM-03: later, and limited to "flush/attached".
@@ -449,18 +408,7 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 | Q-PARAM-1 Depth for v1 | As recommended: direct editing for MVP, named parameters/expressions soon after, relationships later or limited |
 | Q-PARAM-2 Adjacent parts on stretch | Adjacent (joined) parts move |
 | Q-PARAM-3 Design wizards | No |
-
-### New open questions: parametrics
-
-**Q-PARAM-4.** Rules for PARAM-03, to confirm or correct:
-1. Only parts **joined** to the moving face move. Parts merely touching it don't (or do they?).
-2. Movement **chains**: if a moved shelf is itself joined to another part on its far side, should that part move too, or should the chain stop and the far joint stretch?
-3. Parts on the **fixed** side are never affected.
-4. If a moved part would collide with something, the stretch is blocked at that point (COLL-02).
-
-> **Answer:**
->
-> confirmed
+| Q-PARAM-4 Move rules | Confirmed as proposed (PARAM-03 rules 1–4) |
 
 ---
 
@@ -631,7 +579,7 @@ All of these are in v1 scope [A]. Pocket screws moved to Hardware [A].
 ## 16. Dimensions and annotation (DIM)
 
 - **DIM-01** [M][C] **Key dimensions are placed automatically**: overall model W × D × H, each part's L × W × T, gaps and offsets between parts (e.g. leg set-back, shelf spacing), and joint dimensions in detail views [A].
-- **DIM-02** [M][A] Dimensions appear **only in orthographic views and on printed drawings**, not in perspective views. See Q-DIM-6.
+- **DIM-02** [M][A] Dimensions appear only in the **six standard views** (Front, Back, Left, Right, Top, Bottom) and on **drawing sheets**. They aren't shown in isometric, orbited or perspective views. Iso views on drawing sheets show only dimensions the user places there.
 - **DIM-03** [M][C] Dragging a dimension sets its placement, which is **remembered relative to its part**.
 - **DIM-04** [M][C][A] Text is sized for readability (constant on-screen size), with a **single global size setting**.
 - **DIM-05** [M][C] Decimal or fractional per model setting, with joinery dimensions at their own precision (MODEL-06).
@@ -654,14 +602,7 @@ All of these are in v1 scope [A]. Pocket screws moved to Hardware [A].
 | Q-DIM-3 Driving dimensions | Yes |
 | Q-DIM-4 Text size | Single global setting |
 | Q-DIM-5 Restore deleted | Yes |
-
-### New open questions: dimensions
-
-**Q-DIM-6.** Does "orthographic views" mean **only the six standard views** (Front, Top…), or **any view drawn in orthographic projection**, including isometric and freely orbited ones? Iso dimensions are common on shop drawings but harder to keep readable. *Recommendation: show dimensions in the six standard views, and in iso views only on drawing sheets where you place them yourself.*
-
-> **Answer:**
->
-> as recommended
+| Q-DIM-6 Which views | Six standard views; iso only on drawing sheets, placed by the user |
 
 ---
 
@@ -671,7 +612,10 @@ All of these are in v1 scope [A]. Pocket screws moved to Hardware [A].
 - **MEAS-02** [M][C][A] Slider stops every **1/8″** (inch models) or **5 mm** (metric; supersedes the concept's 5 cm).
 - **MEAS-03** [M][C] Up/down arrows step by **1/16″** or **1 mm**.
 - **MEAS-04** [M][A] Step sizes (slider stop, arrow step) are **model settings** stored in the file. The defaults for new models come from user preferences.
-- **MEAS-05** [M][A] Slider **range**: a fixed range by field type to start (e.g. thickness 0–4″, length 0–96″). Once a part is **longer than 60″**, the maximum becomes **1.5× its current value**. The range always **ends at the nearest collision**. See Q-MEAS-5.
+- **MEAS-05** [M][A] Slider **range**:
+  - Starts from a fixed range by field type: **thickness 0–4″ / 0–100 mm**, **length and width 0–96″ / 0–1500 mm**.
+  - The maximum is the **larger of that fixed maximum and 1.5× the current value**, so long parts always have room to grow.
+  - The range always **ends at the nearest collision** (COLL-02).
 - **MEAS-06** [M][D] Text accepts MODEL-07/08 formats. Invalid input is highlighted and not applied. Escape reverts. Enter or blur commits.
 - **MEAS-07** [M][D] Shift-click on arrows steps ×10. Holding repeats with acceleration.
 - **MEAS-08** [M][D] Live preview while dragging the slider, committed as **one undo step**.
@@ -683,20 +627,10 @@ All of these are in v1 scope [A]. Pocket screws moved to Hardware [A].
 | Question | Decision |
 |---|---|
 | Q-MEAS-1 Metric slider stops | 5 mm |
-| Q-MEAS-2 Slider range | Fixed range to start; parts over 60″ get a max of +50%; capped at any collision |
+| Q-MEAS-2 Slider range | Fixed range to start, growing for long parts; capped at any collision (refined by Q-MEAS-5) |
 | Q-MEAS-3 Step sizes | Configurable per model |
 | Q-MEAS-4 Layout | Slider below |
-
-### New open questions: measurement control
-
-**Q-MEAS-5.** Please confirm the slider ranges. My reading of your answer: thickness 0–4″, length and width 0–96″ … but then the "longer than 60″" rule would *shrink* the range for a 61″ part (1.5 × 61 = 91.5 < 96). Did you mean:
-(a) Length/width start at **0–60″**, and above 60″ the max is 1.5× the current value? Or
-(b) Start at 0–96″, and the max is the larger of 96″ and 1.5× the current value?
-And what are the metric equivalents (e.g. 0–100 mm thickness, 0–1500 mm length)?
-
-> **Answer:**
->
-> option b, as recommended for metric
+| Q-MEAS-5 Range details | Option (b): max = larger of fixed max and 1.5× current value; metric as recommended |
 
 ---
 
@@ -730,7 +664,9 @@ And what are the metric equivalents (e.g. 0–100 mm thickness, 0–1500 mm leng
 - **MAT-05** [M][A] Appearance **toggle**: **flat representative colors** or **grain textures** (oriented along the grain, distinct end grain).
 - **MAT-06** [M][A] Species and materials are a **built-in list** maintained in the code, not user-extensible.
 - **MAT-07** [M][C] Parts can be **painted**, with coloring **per part** (not per face) [A].
-- **MAT-08** [M][A] Paint colors from **user-defined palettes**: the user creates named palettes (e.g. "Sherwin-Williams", "General Finishes milk paint") and enters colors (brand number, name, hex). There's also a free color picker and a recent-colors list. See Q-MAT-6.
+- **MAT-08** [M][A] Paint colors from **palettes**: named palettes (e.g. "Sherwin-Williams", "General Finishes milk paint") of colors with brand number, name and hex. The user can create and edit palettes. There's also a free color picker and a recent-colors list.
+- **MAT-13** [M][A] Palettes are stored as a **user preference** (shared by all models in this browser), with JSON import/export. The colors a model actually uses are **also copied into the model file**, so it renders the same anywhere.
+- **MAT-14** [M][A] A **Sherwin-Williams palette is preloaded**, with as many colors as can be gathered from public color listings (number, name, approximate hex). It's kept as a **separate data file** that can be removed from the build, or hidden in preferences, without code changes. Colors are labeled as approximate.
 - **MAT-09** [S][D] **Stain** and clear-finish tints over a species.
 - **MAT-10** [M][C][A] Opacity: model-wide and per part (VIEW-05).
 - **MAT-11** [M][A] **Estimated finished weight** of the piece (and per part), from species density and part volume.
@@ -745,16 +681,7 @@ And what are the metric equivalents (e.g. 0–100 mm thickness, 0–1500 mm leng
 | Q-MAT-3 Custom species | No; the built-in list is updated in code |
 | Q-MAT-4 Per-face color | Per part only |
 | Q-MAT-5 Finished weight | Yes |
-
-### New open questions: materials
-
-**Q-MAT-6.** Palettes:
-1. Store them as a **user preference** (shared by all models on this browser) with JSON import/export, or inside each **model file**? *Recommendation: user preference, with the colors actually used also copied into the model file so it renders the same anywhere.*
-2. Since this is personal use only, the trademark concern is small. Should I **pre-load** palettes with brand colors (number, name, approximate hex) from public color listings, or will you enter colors yourself as needed?
-
-> **Answer:**
->
-> As recommended. Preload Sherwin-Williams colors to the extent possible leaving it easy to omit them later
+| Q-MAT-6 Palettes | User preference, with used colors copied into the model; preload Sherwin-Williams colors, easy to omit later |
 
 ---
 
@@ -959,7 +886,7 @@ Baseline machine [A]: **Windows, Chrome, Intel Core Ultra 7 155H, 64 GB RAM, 4 G
 
 ## 28. Release phasing
 
-You accepted this phasing as is. Items added or re-prioritized by your answers are slotted in as noted.
+**v1 is the end of Phase 4** [A]: every **M** requirement is delivered by then. Items added or re-prioritized by your answers are slotted in below. Each reference project (§1.4) becomes an acceptance test at the end of the phase that completes its features.
 
 | Phase | Theme | Contents |
 |---|---|---|
@@ -975,18 +902,7 @@ You accepted this phasing as is. Items added or re-prioritized by your answers a
 |---|---|
 | Q-PHASE-1 Phasing | Looks good as is |
 | Q-PHASE-2 Deadline | None |
-
-### New open questions: phasing
-
-**Q-PHASE-3.** Your answers create a few tensions with the phase table. Should any of these move earlier?
-1. **Cutting diagrams** are your #2 shop priority but sit in Phase 4.
-2. **Polar array** is needed for the hexagonal trivet (a reference project) but sits in Phase 3.
-3. The **frame-and-panel generator** (heavily used) and **raised panels** are needed for the two-door cabinet (a reference project) but sit in Phase 3.
-4. You said all joints T12–T24 are wanted "in v1". Is **v1 = the end of Phase 3**?
-
-> **Answer:**
->
-> Omit reference projects until the features are in place to support them. v1 = Phase 4. Cutting diagrams in phase 4 is fine.
+| Q-PHASE-3 Phase tensions | Reference projects wait until their features exist; v1 = Phase 4; cutting diagrams stay in Phase 4 |
 
 ---
 
@@ -996,9 +912,5 @@ You accepted this phasing as is. Items added or re-prioritized by your answers a
 |---|---|
 | Q-MISC-1 Frustrations with other tools | Wants a 2-D feel rather than spinning the model around for simple edits; orthographic views always at hand for editing and output (§2) |
 | Q-MISC-2 Concept changes | See the additional notes (now §2, §9.1) and the navigation change (§7.1) |
+| Q-MISC-3 Update concept.md? | No: keep it as the original record; this document governs |
 
-**Q-MISC-3.** The concept doc now differs from this document in a few places: navigation bindings, metric slider stops (5 cm → 5 mm), delete behavior for linked copies, "replication around an axis" → mirror. Should `docs/concept.md` be updated to match, or left as the original record?
-
-> **Answer:**
->
-> Just keep the original record
