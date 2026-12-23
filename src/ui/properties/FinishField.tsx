@@ -98,6 +98,7 @@ function Swatch(props: { color: PaintColor; current?: string; onPick: (c: PaintC
 export function PaintPicker(props: { current?: string; onPick: (c: PaintColor) => void }) {
   const { palettes } = useContext(SessionContext);
   const actions = useContext(ActionsContext);
+  void palettes.loadBuiltIns();
   const list = () => palettes.all();
   const [paletteId, setPaletteId] = createSignal(untrack(() => list()[0]?.id ?? ""));
   const [query, setQuery] = createSignal("");

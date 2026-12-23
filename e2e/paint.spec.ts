@@ -91,3 +91,30 @@ test("palette manager: create, add a color, export and import [MAT-08, MAT-13]",
     page.getByRole("dialog", { name: "Paint palettes" }).getByRole("listbox", { name: "Palettes" }),
   ).toContainText("Kitchen (2)");
 });
+
+test("the Sherwin-Williams palette loads on demand and can be hidden [MAT-14]", async ({
+  page,
+}) => {
+  await page.goto("/?e2e&demo=table&select=Top");
+  const p = pane(page);
+  await p.getByRole("combobox", { name: "Finish" }).selectOption("paint");
+  const picker = p.getByRole("group", { name: "Paint colors" });
+  const palette = picker.getByRole("combobox", { name: "Palette" });
+  await expect(palette.locator("option", { hasText: "Sherwin-Williams" })).toHaveCount(1);
+  await palette.selectOption({ label: "Sherwin-Williams" });
+  await expect(picker.getByText("Colors are approximate.")).toBeVisible();
+  await picker.getByRole("searchbox", { name: "Find a color" }).fill("7008");
+  await picker.getByRole("button", { name: "SW 7008 Alabaster" }).click();
+  await expect(p.getByRole("button", { name: "Paint color: SW 7008 Alabaster" })).toBeVisible();
+  // Hide it in the palette manager: gone from the picker.
+  await picker.getByRole("button", { name: "Manage palettes…" }).click();
+  const dlg = page.getByRole("dialog", { name: "Paint palettes" });
+  await dlg
+    .getByRole("listbox", { name: "Palettes" })
+    .selectOption({ label: "Sherwin-Williams (built in)" });
+  await dlg.getByRole("checkbox", { name: "Show in the paint picker" }).uncheck();
+  await dlg.getByRole("button", { name: "Done" }).click();
+  await expect(palette.locator("option", { hasText: "Sherwin-Williams" })).toHaveCount(0);
+  // The painted part keeps its color: the model has its own copy [MAT-13].
+  await expect(p.getByRole("button", { name: "Paint color: SW 7008 Alabaster" })).toBeVisible();
+});

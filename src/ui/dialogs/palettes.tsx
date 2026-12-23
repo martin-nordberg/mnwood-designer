@@ -26,6 +26,7 @@ function download(name: string, text: string) {
 
 export function PaletteManager(props: { palettes: PaletteStore; notify: (m: string) => void }) {
   const store = props.palettes;
+  void store.loadBuiltIns();
   const all = () => store.all(true);
   const [selectedId, setSelectedId] = createSignal(untrack(() => all()[0]?.id ?? ""));
   const selected = (): Palette | undefined => all().find((p) => p.id === selectedId());

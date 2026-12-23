@@ -40,6 +40,15 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,wasm,json}"],
+        // The Sherwin-Williams palette is cached when first used, not precached [MAT-14].
+        globIgnores: ["**/sherwin-williams-*.js"],
+        runtimeCaching: [
+          {
+            urlPattern: /\/assets\/sherwin-williams-[^/]*\.js$/,
+            handler: "CacheFirst",
+            options: { cacheName: "palettes" },
+          },
+        ],
         maximumFileSizeToCacheInBytes: 16 * 1024 * 1024, // manifold WASM
         navigateFallback: "/index.html",
         cleanupOutdatedCaches: true,

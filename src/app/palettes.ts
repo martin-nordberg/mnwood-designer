@@ -5,6 +5,7 @@
  */
 
 import { type Accessor, createSignal } from "solid-js";
+import { loadSherwinWilliams } from "../data/palettes/index.ts";
 import { BASIC_PALETTE, type Palette } from "../model/paint.ts";
 import type { PaintColor } from "../model/types.ts";
 import { idbGet, idbPut } from "../persistence/idb.ts";
@@ -38,6 +39,8 @@ export interface PaletteStore {
   used(color: PaintColor): void;
   /** Add a built-in palette (loaded on demand, like Sherwin-Williams). */
   addBuiltIn(p: Palette): void;
+  /** Load the on-demand built-in palettes (once); call when a palette UI opens. */
+  loadBuiltIns(): Promise<void>;
 }
 
 export function createPaletteStore(persist = true): PaletteStore {
@@ -45,6 +48,7 @@ export function createPaletteStore(persist = true): PaletteStore {
   const [data, setData] = createSignal(value, { equals: false });
   const [builtIns, setBuiltIns] = createSignal<Palette[]>([BASIC_PALETTE]);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let loading: Promise<void> | undefined;
   const save = () => {
     if (!persist) return;
     clearTimeout(timer);
@@ -82,6 +86,16 @@ export function createPaletteStore(persist = true): PaletteStore {
     },
     addBuiltIn(p) {
       setBuiltIns((list) => (list.some((x) => x.id === p.id) ? list : [...list, p]));
+    },
+    loadBuiltIns() {
+      loading ??= loadSherwinWilliams()
+        .then((p) => {
+          if (p) setBuiltIns((list) => (list.some((x) => x.id === p.id) ? list : [...list, p]));
+        })
+        .catch(() => {
+          loading = undefined; // offline before it was cached: try again next time
+        });
+      return loading;
     },
   };
 }
