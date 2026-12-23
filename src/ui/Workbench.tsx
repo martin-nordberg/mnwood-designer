@@ -4,9 +4,13 @@ import { onSettled, useContext } from "solid-js";
 import { createActions } from "../app/actions.ts";
 import { ActionsContext } from "../app/context.ts";
 import { SessionContext } from "../app/session.ts";
+import { DialogHost, Toasts } from "./dialogs/DialogHost.tsx";
+import { About, ShortcutReference } from "./dialogs/help.tsx";
 import { MenuBar } from "./menubar/MenuBar.tsx";
+import { ProblemsDrawer, ProblemsTitle } from "./problems/ProblemsDrawer.tsx";
 import { PropertiesPane } from "./properties/PropertiesPane.tsx";
 import { Shell } from "./shell/Shell.tsx";
+import { StatusBar } from "./status/StatusBar.tsx";
 import { Toolbar } from "./toolbar/Toolbar.tsx";
 import { PartsTree } from "./tree/PartsTree.tsx";
 
@@ -24,10 +28,31 @@ export function isTyping(target: EventTarget | null): boolean {
 export function Workbench() {
   const session = useContext(SessionContext);
   const actions = createActions(session);
+  actions.bind("help.shortcuts", {
+    run: () =>
+      void session.dialogs.ask({
+        title: "Shortcuts and pen reference",
+        body: () => <ShortcutReference />,
+        buttons: [{ label: "Close", value: "close", primary: true }],
+        dismissValue: "close",
+        wide: true,
+      }),
+  });
+  actions.bind("help.about", {
+    run: () =>
+      void session.dialogs.ask({
+        title: "About",
+        body: () => <About />,
+        buttons: [{ label: "Close", value: "close", primary: true }],
+        dismissValue: "close",
+      }),
+  });
 
   onSettled(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat) return;
+      // A modal dialog owns the keyboard (Escape closes it).
+      if (document.querySelector("dialog[open]")) return;
       // Undo/redo and save work everywhere; single-key shortcuts only outside text fields.
       if (isTyping(e.target) && !(e.ctrlKey || e.metaKey)) return;
       if (isTyping(e.target) && /^[zyxcva]$/i.test(e.key)) return; // the field's own clipboard/undo
@@ -50,10 +75,12 @@ export function Workbench() {
         left={<PartsTree />}
         center={<div class="viewports-placeholder" />}
         right={<PropertiesPane />}
-        bottomTitle={<span>Problems</span>}
-        bottom={<div class="pane-placeholder">No problems</div>}
-        status={<div class="status-placeholder">Ready</div>}
+        bottomTitle={<ProblemsTitle />}
+        bottom={<ProblemsDrawer />}
+        status={<StatusBar />}
       />
+      <DialogHost />
+      <Toasts />
     </ActionsContext>
   );
 }

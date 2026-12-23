@@ -1,0 +1,207 @@
+/* Status bar, problems drawer, dialogs, toasts [UI-04, UI-05]. */
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  height: 100%;
+  padding: 0 0.6rem;
+  color: var(--c-gray-400);
+}
+.status-tool {
+  color: var(--c-gray-200);
+  font-weight: 600;
+}
+.status-prompt {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-flag {
+  padding: 0 0.4rem;
+  border-radius: 3px;
+  background: var(--c-warning);
+  color: var(--c-navy-900);
+  font-weight: 600;
+}
+.status-flag.subtle {
+  background: var(--c-navy-700);
+  color: var(--c-gray-200);
+  font-weight: 400;
+}
+.status-coords {
+  font-variant-numeric: tabular-nums;
+  min-width: 16rem;
+  text-align: right;
+}
+.status-sel {
+  min-width: 6rem;
+  text-align: right;
+}
+
+.problems-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.badge.ok {
+  background: var(--c-navy-700);
+}
+.badge.error {
+  background: var(--c-danger);
+  color: var(--c-white);
+}
+.badge.warning {
+  background: var(--c-warning);
+  color: var(--c-navy-900);
+}
+.problems,
+.problems-empty {
+  padding: 0.25rem 0.75rem 0.5rem;
+  font-size: 0.85rem;
+}
+.problems-empty {
+  color: var(--c-gray-400);
+  font-style: italic;
+  margin: 0;
+}
+.problems h4 {
+  margin: 0.3rem 0 0.15rem;
+  font-size: 0.78rem;
+  color: var(--c-gray-400);
+}
+.problems ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.problem {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 28px;
+  border: 0;
+  background: none;
+  color: var(--c-gray-200);
+  text-align: left;
+  font: inherit;
+  padding: 0 0.25rem;
+}
+.problem:hover {
+  background: var(--c-navy-700);
+}
+.problem.error .problem-icon {
+  color: var(--c-danger);
+}
+.problem.warning .problem-icon {
+  color: var(--c-warning);
+}
+
+.dialog {
+  min-width: 24rem;
+  max-width: min(40rem, 90vw);
+  padding: 1.1rem 1.25rem 1rem;
+  background: var(--c-navy-800);
+  color: var(--c-gray-200);
+  border: 1px solid var(--c-navy-600);
+  border-radius: 6px;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+}
+.dialog.wide {
+  max-width: min(60rem, 92vw);
+}
+.dialog::backdrop {
+  background: rgb(5 10 20 / 0.55);
+}
+.dialog h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1.1rem;
+  color: var(--c-white);
+}
+.dialog-message {
+  margin: 0 0 0.8rem;
+  line-height: 1.45;
+}
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.dialog-buttons button {
+  min-width: 6rem;
+  min-height: 34px;
+}
+.dialog-buttons button.primary {
+  background: var(--c-accent);
+  color: var(--c-navy-900);
+  border-color: var(--c-accent);
+}
+.dialog-buttons button.danger {
+  background: var(--c-danger);
+  color: var(--c-white);
+  border-color: var(--c-danger);
+}
+.help-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 1.5rem;
+  font-size: 0.85rem;
+}
+.help-grid h3 {
+  margin: 0.4rem 0 0.25rem;
+  font-size: 0.85rem;
+  color: var(--c-accent);
+}
+.help-grid th {
+  text-align: left;
+  font-weight: 400;
+  padding: 0.15rem 0.75rem 0.15rem 0;
+  white-space: nowrap;
+  vertical-align: top;
+}
+kbd {
+  padding: 0 0.3rem;
+  border: 1px solid var(--c-navy-600);
+  border-radius: 3px;
+  background: var(--c-navy-900);
+  font-family: inherit;
+  font-size: 0.8rem;
+}
+
+.toasts {
+  position: fixed;
+  right: 1rem;
+  bottom: 2.5rem;
+  z-index: 100;
+  display: grid;
+  gap: 0.4rem;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 28rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.8rem;
+  border-radius: 4px;
+  background: var(--c-navy-700);
+  border-left: 4px solid var(--c-accent);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
+  font-size: 0.88rem;
+}
+.toast.error {
+  border-left-color: var(--c-danger);
+}
+.toast-close {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--c-gray-400);
+  font-size: 1.1rem;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+}

@@ -7,7 +7,9 @@ import { createContext } from "solid-js";
 import { createModelStore, type ModelStore } from "../commands/store.ts";
 import { createEmptyModel } from "../model/factory.ts";
 import type { Model } from "../model/types.ts";
+import { createDialogs, type Dialogs } from "./dialogs.ts";
 import type { PrefsStore } from "./prefs.ts";
+import { createProblems, type Problems } from "./problems.ts";
 import { createSelection, type Selection } from "./selection.ts";
 import { createUiState, type UiState } from "./ui.ts";
 
@@ -16,6 +18,8 @@ export interface Session {
   prefs: PrefsStore;
   ui: UiState;
   selection: Selection;
+  problems: Problems;
+  dialogs: Dialogs;
 }
 
 export function createSession(prefs: PrefsStore, model?: Model): Session {
@@ -34,6 +38,8 @@ export function createSession(prefs: PrefsStore, model?: Model): Session {
     prefs,
     ui: createUiState(initial.settings.units),
     selection: createSelection(store.model),
+    problems: createProblems(),
+    dialogs: createDialogs(),
   };
 }
 

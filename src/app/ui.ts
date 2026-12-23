@@ -70,6 +70,9 @@ export interface UiState {
   /** Text for the status bar while a tool runs [UI-05]. */
   prompt: Accessor<string>;
   setPrompt(text: string): void;
+  /** Pointer position in world coordinates, while over a viewport [UI-05]. */
+  cursor: Accessor<[number, number, number] | undefined>;
+  setCursor(p: [number, number, number] | undefined): void;
   /** What the pointer is over, in a viewport or the tree. */
   hover: Accessor<SelItem | undefined>;
   setHover(item: SelItem | undefined): void;
@@ -138,6 +141,7 @@ export function createUiState(units: Units): UiState {
   const [prompt, setPrompt] = createSignal("");
   const [notices, setNotices] = createSignal<Notice[]>([]);
   const [hover, setHover] = createSignal<SelItem | undefined>(undefined);
+  const [cursor, setCursor] = createSignal<[number, number, number] | undefined>(undefined);
   const [isolated, setIsolated] = createSignal<ReadonlySet<InstId> | undefined>(undefined);
   let nextNotice = 1;
   const dismiss = (id: number) => setNotices((list) => list.filter((n) => n.id !== id));
@@ -155,6 +159,8 @@ export function createUiState(units: Units): UiState {
     viewRequests: createEmitter<ViewRequest>(),
     prompt,
     setPrompt: (t) => setPrompt(t),
+    cursor,
+    setCursor: (p) => setCursor(() => p),
     hover,
     setHover: (h) => setHover(() => h),
     isolated,

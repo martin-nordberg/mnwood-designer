@@ -8,6 +8,7 @@ import "./ui/shell/shell.css";
 import "./ui/chrome.css";
 import "./ui/properties/properties.css";
 import "./ui/tree/tree.css";
+import "./ui/status/status.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
