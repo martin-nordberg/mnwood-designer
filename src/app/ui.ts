@@ -69,6 +69,16 @@ export interface UiState {
   /** Text for the status bar while a tool runs [UI-05]. */
   prompt: Accessor<string>;
   setPrompt(text: string): void;
+  /** Short messages shown as toasts (errors from commands, confirmations). */
+  notices: Accessor<Notice[]>;
+  notify(text: string, level?: Notice["level"]): void;
+  dismiss(id: number): void;
+}
+
+export interface Notice {
+  id: number;
+  text: string;
+  level: "info" | "error";
 }
 
 /** The stock sizes offered for a part kind [SEL-02, SEL-03]. */
@@ -119,6 +129,9 @@ export function createUiState(units: Units): UiState {
   const [xray, setXray] = createSignal(false);
   const [jointHighlight, setJointHighlight] = createSignal(false);
   const [prompt, setPrompt] = createSignal("");
+  const [notices, setNotices] = createSignal<Notice[]>([]);
+  let nextNotice = 1;
+  const dismiss = (id: number) => setNotices((list) => list.filter((n) => n.id !== id));
   return {
     tool,
     setTool: (t) => setTool(t),
@@ -133,5 +146,12 @@ export function createUiState(units: Units): UiState {
     viewRequests: createEmitter<ViewRequest>(),
     prompt,
     setPrompt: (t) => setPrompt(t),
+    notices,
+    notify(text, level = "info") {
+      const id = nextNotice++;
+      setNotices((list) => [...list.slice(-3), { id, text, level }]);
+      setTimeout(() => dismiss(id), level === "error" ? 6000 : 3500);
+    },
+    dismiss,
   };
 }

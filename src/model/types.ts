@@ -31,6 +31,9 @@ export type ShapingOpId = string;
 export type FaceName = "L-" | "L+" | "W-" | "W+" | "T-" | "T+";
 export const FACE_NAMES: readonly FaceName[] = ["L-", "L+", "W-", "W+", "T-", "T+"];
 export type Axis = "L" | "W" | "T";
+
+/** The faces a taper can cut: the long faces [SHAPE-03]. */
+export type TaperFace = "W-" | "W+" | "T-" | "T+";
 /** An edge is named by its two faces, in L, W, T order (e.g. "W+T+", "L-W-"). */
 export type EdgeName = `${FaceName}${FaceName}`;
 
@@ -125,7 +128,7 @@ export type ShapingOp =
       id: ShapingOpId;
       type: "taper";
       /** 1, 2 or 4 faces among W-, W+, T-, T+ [SHAPE-03]. */
-      faces: FaceName[];
+      faces: TaperFace[];
       startFrom: "L-" | "L+";
       /** Distance from `startFrom` where the taper begins. */
       startOffset: number;

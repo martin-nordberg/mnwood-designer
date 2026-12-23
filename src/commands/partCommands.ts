@@ -1,0 +1,381 @@
+/**
+ * Commands that edit parts (design §5.2, §6.2) [PROP-01, PROP-09, DUP-07]. Every command edits
+ * through link groups: a size lives on the shared definition, and a move of one linked copy moves
+ * the group's base so the pattern holds.
+ */
+
+import type { Draft } from "immer";
+import { Matrix4, Quaternion, Vector3 } from "three";
+import {
+  AXIS_INDEX,
+  affineToMatrix,
+  bodySize,
+  matrixToPlacement,
+  movedBase,
+  placementMatrix,
+  resolvedPlacement,
+  translated,
+} from "../model/transforms.ts";
+import type {
+  Axis,
+  DefId,
+  InstId,
+  JointFamilyId,
+  Model,
+  ParamValue,
+  PartDefinition,
+  PartInstance,
+  Placement,
+  Quat,
+  ShapingOp,
+  ShapingOpId,
+  Vec3,
+} from "../model/types.ts";
+import { type CommandError, defineCommand } from "./command.ts";
+
+const nameOf = (m: Model, id: InstId) => m.instances[id]?.name ?? "part";
+const missing = (what: string): CommandError => ({ error: `The ${what} no longer exists.` });
+
+/** Set an instance's resolved placement, through its link group when it has one. */
+export function setResolvedPlacement(
+  draft: Draft<Model>,
+  inst: Draft<PartInstance>,
+  target: Placement,
+): void {
+  if (inst.link) {
+    const group = draft.linkGroups[inst.link.groupId];
+    if (group) {
+      // placement = op · base  ⇒  base = op⁻¹ · placement
+      const op = affineToMatrix(inst.link.op);
+      group.base = matrixToPlacement(op.invert().multiply(placementMatrix(target)));
+      return;
+    }
+  }
+  inst.placement = target;
+}
+
+// ---- Size -----------------------------------------------------------------------------------
+
+export interface SetSizeArgs {
+  inst: InstId;
+  axis: Axis;
+  value: number;
+  /** Which face stays put: the "-" face (default), the "+" face, or the center. */
+  fixed?: "-" | "+" | "center";
+}
+
+function writeSize(def: Draft<PartDefinition>, axis: Axis, value: number): void {
+  if (def.kind === "cylinder") {
+    if (axis === "L") def.shape.length = value;
+    else def.shape.diameter = value;
+    return;
+  }
+  if (axis === "L") def.shape.length = value;
+  else if (axis === "W") def.shape.width = value;
+  else def.shape.thickness = value;
+}
+
+/** Change L, W or T (a cylinder's W and T are its diameter) [PROP-01, SEL-14]. */
+export const setSize = defineCommand<SetSizeArgs>({
+  id: "part.setSize",
+  label: (a, m) => `Resize ${nameOf(m, a.inst)}`,
+  apply(draft, args) {
+    const inst = draft.instances[args.inst];
+    const def = inst && draft.definitions[inst.defId];
+    if (!inst || !def) return missing("part");
+    if (!(args.value > 0) || !Number.isFinite(args.value))
+      return { error: "A size must be greater than zero." };
+    const before = bodySize(def as PartDefinition);
+    const axes: Axis[] = def.kind === "cylinder" && args.axis !== "L" ? ["W", "T"] : [args.axis];
+    const fixed = args.fixed ?? "-";
+    writeSize(def, args.axis, args.value);
+    if (fixed === "-") return undefined;
+    // Keep the "+" face (or the center) where it was: shift the local origin in local terms, so
+    // every linked copy shifts in its own frame [DUP-07.1].
+    const shift = new Vector3();
+    for (const a of axes) {
+      const i = AXIS_INDEX[a];
+      const d = (before[i] ?? 0) - args.value;
+      shift.setComponent(i, fixed === "+" ? d : d / 2);
+    }
+    const local = new Matrix4().makeTranslation(shift.x, shift.y, shift.z);
+    const shifted = (p: Placement) => matrixToPlacement(placementMatrix(p).multiply(local));
+    // Every instance of the definition keeps its fixed face; each link group shifts once.
+    const groups = new Set<string>();
+    for (const other of Object.values(draft.instances)) {
+      if (other.defId !== def.id) continue;
+      const g = other.link && draft.linkGroups[other.link.groupId];
+      if (g) {
+        if (!groups.has(g.id)) g.base = shifted(g.base as Placement);
+        groups.add(g.id);
+      } else other.placement = shifted(other.placement as Placement);
+    }
+    return undefined;
+  },
+});
+
+// ---- Placement ------------------------------------------------------------------------------
+
+/** Put an instance's local origin at a world position [PROP-02]. */
+export const moveTo = defineCommand<{ inst: InstId; position: Vec3 }>({
+  id: "part.moveTo",
+  label: (a, m) => `Move ${nameOf(m, a.inst)}`,
+  apply(draft, args) {
+    const inst = draft.instances[args.inst];
+    if (!inst) return missing("part");
+    if (!args.position.every(Number.isFinite)) return { error: "Position must be a number." };
+    const now = resolvedPlacement(draft as Model, inst as PartInstance).position;
+    const delta: Vec3 = [
+      args.position[0] - now[0],
+      args.position[1] - now[1],
+      args.position[2] - now[2],
+    ];
+    return moveInstance(draft, inst, delta);
+  },
+});
+
+function moveInstance(
+  draft: Draft<Model>,
+  inst: Draft<PartInstance>,
+  delta: Vec3,
+): undefined | CommandError {
+  if (inst.locked) return { error: `${inst.name} is locked.` };
+  if (inst.link) {
+    const group = draft.linkGroups[inst.link.groupId];
+    if (group) {
+      group.base = movedBase(group.base as Placement, inst.link.op, delta);
+      return undefined;
+    }
+  }
+  inst.placement = translated(inst.placement as Placement, delta);
+  return undefined;
+}
+
+/** Move several instances by one world delta; each link group moves once. */
+export const moveBy = defineCommand<{ insts: InstId[]; delta: Vec3 }>({
+  id: "part.moveBy",
+  label: (a, m) =>
+    a.insts.length === 1 && a.insts[0]
+      ? `Move ${nameOf(m, a.insts[0])}`
+      : `Move ${a.insts.length} parts`,
+  apply(draft, args) {
+    const groups = new Set<string>();
+    for (const id of args.insts) {
+      const inst = draft.instances[id];
+      if (!inst) return missing("part");
+      if (inst.link) {
+        if (groups.has(inst.link.groupId)) continue;
+        groups.add(inst.link.groupId);
+      }
+      const err = moveInstance(draft, inst, args.delta);
+      if (err) return err;
+    }
+    return undefined;
+  },
+});
+
+/** Set the rotation, keeping the local origin in place [PROP-01, PART-11]. */
+export const setRotation = defineCommand<{ inst: InstId; rotation: Quat }>({
+  id: "part.setRotation",
+  label: (a, m) => `Rotate ${nameOf(m, a.inst)}`,
+  apply(draft, args) {
+    const inst = draft.instances[args.inst];
+    if (!inst) return missing("part");
+    if (inst.locked) return { error: `${inst.name} is locked.` };
+    const q = new Quaternion(...args.rotation).normalize();
+    const now = resolvedPlacement(draft as Model, inst as PartInstance);
+    setResolvedPlacement(draft, inst, { ...now, rotation: [q.x, q.y, q.z, q.w] });
+    return undefined;
+  },
+});
+
+// ---- Attributes -----------------------------------------------------------------------------
+
+export type InstanceChanges = Partial<
+  Pick<PartInstance, "name" | "label" | "opacity" | "visible" | "locked" | "inCutList">
+>;
+
+function instanceLabel(c: InstanceChanges, name: string, n: number): string {
+  const who = n === 1 ? name : `${n} parts`;
+  if (c.name !== undefined) return `Rename ${name}`;
+  if (c.visible !== undefined) return `${c.visible ? "Show" : "Hide"} ${who}`;
+  if (c.locked !== undefined) return `${c.locked ? "Lock" : "Unlock"} ${who}`;
+  if (c.inCutList !== undefined) return `${c.inCutList ? "Include" : "Exclude"} ${who} in cut list`;
+  if ("opacity" in c) return `Change opacity of ${who}`;
+  return `Edit ${who}`;
+}
+
+/** Edit per-instance attributes of one or more instances. `opacity: undefined` clears an override. */
+export const updateInstances = defineCommand<{ insts: InstId[]; changes: InstanceChanges }>({
+  id: "part.update",
+  label: (a, m) => instanceLabel(a.changes, nameOf(m, a.insts[0] ?? ""), a.insts.length),
+  apply(draft, args) {
+    if (args.changes.name !== undefined && !args.changes.name.trim())
+      return { error: "A part needs a name." };
+    for (const id of args.insts) {
+      const inst = draft.instances[id];
+      if (!inst) return missing("part");
+      for (const [k, v] of Object.entries(args.changes)) {
+        if (v === undefined) delete (inst as Record<string, unknown>)[k];
+        else (inst as Record<string, unknown>)[k] = v;
+      }
+    }
+    return undefined;
+  },
+});
+
+export type DefinitionChanges = Partial<
+  Pick<PartDefinition, "material" | "grain" | "finish" | "notes" | "roughStock">
+>;
+
+/** Edit shared attributes of one or more definitions (material, grain, finish, notes). */
+export const updateDefinitions = defineCommand<{ defs: DefId[]; changes: DefinitionChanges }>({
+  id: "definition.update",
+  label: (a) =>
+    a.changes.material
+      ? "Change material"
+      : a.changes.grain
+        ? "Change grain"
+        : a.changes.notes !== undefined
+          ? "Edit notes"
+          : "Edit part",
+  apply(draft, args) {
+    for (const id of new Set(args.defs)) {
+      const def = draft.definitions[id];
+      if (!def) return missing("part");
+      for (const [k, v] of Object.entries(args.changes)) {
+        if (v === undefined) delete (def as Record<string, unknown>)[k];
+        else (def as Record<string, unknown>)[k] = structuredClone(v);
+      }
+    }
+    return undefined;
+  },
+});
+
+// ---- Shaping ops and joints -----------------------------------------------------------------
+
+type ShapingChanges = Partial<
+  Omit<Extract<ShapingOp, { type: "roundover" | "chamfer" }>, "id" | "type">
+> &
+  Partial<Omit<Extract<ShapingOp, { type: "taper" }>, "id" | "type">>;
+
+export const updateShaping = defineCommand<{
+  def: DefId;
+  op: ShapingOpId;
+  changes: ShapingChanges;
+}>({
+  id: "shaping.update",
+  label: () => "Edit shaping",
+  apply(draft, args) {
+    const op = draft.definitions[args.def]?.shaping.find((s) => s.id === args.op);
+    if (!op) return missing("shaping operation");
+    Object.assign(op, structuredClone(args.changes));
+    return undefined;
+  },
+});
+
+export const removeShaping = defineCommand<{ def: DefId; op: ShapingOpId }>({
+  id: "shaping.remove",
+  label: (a, m) =>
+    `Remove ${m.definitions[a.def]?.shaping.find((s) => s.id === a.op)?.type ?? "shaping"}`,
+  apply(draft, args) {
+    const def = draft.definitions[args.def];
+    const i = def?.shaping.findIndex((s) => s.id === args.op) ?? -1;
+    if (!def || i < 0) return missing("shaping operation");
+    def.shaping.splice(i, 1);
+    return undefined;
+  },
+});
+
+/** Pin a joint parameter, or put it back on auto [JOIN-02, PROP-03]. Shared by the family [DUP-08]. */
+export const setJointParam = defineCommand<{
+  family: JointFamilyId;
+  key: string;
+  value: ParamValue;
+}>({
+  id: "joint.setParam",
+  label: () => "Edit joint",
+  apply(draft, args) {
+    const family = draft.jointFamilies[args.family];
+    if (!family) return missing("joint");
+    family.params[args.key] = structuredClone(args.value);
+    return undefined;
+  },
+});
+
+export const resetJointParams = defineCommand<{ family: JointFamilyId }>({
+  id: "joint.reset",
+  label: () => "Reset joint to defaults",
+  apply(draft, args) {
+    const family = draft.jointFamilies[args.family];
+    if (!family) return missing("joint");
+    for (const key of Object.keys(family.params)) family.params[key] = { auto: true };
+    return undefined;
+  },
+});
+
+// ---- Create ---------------------------------------------------------------------------------
+
+export type NewPart = PartShapeArgs & {
+  name?: string;
+  material?: PartDefinition["material"];
+  grain?: PartDefinition["grain"];
+  placement: Placement;
+};
+type PartShapeArgs = Pick<PartDefinition, "kind" | "shape">;
+
+const KIND_NAMES: Record<PartDefinition["kind"], string> = {
+  board: "Board",
+  panel: "Panel",
+  cylinder: "Dowel",
+  solid: "Tile",
+};
+
+/** "Board 3": the next unused number for a base name [PART-10]. */
+export function nextName(model: Model, base: string): string {
+  const used = new Set(Object.values(model.instances).map((i) => i.name));
+  for (let n = 1; ; n++) if (!used.has(`${base} ${n}`)) return `${base} ${n}`;
+}
+
+/** Create a part: a new definition and one instance at the top level [SEL-01..07]. */
+export const createPart = defineCommand<NewPart & { ids?: { def: DefId; inst: InstId } }>({
+  id: "part.create",
+  label: (a) => `Create ${a.name ?? KIND_NAMES[a.kind].toLowerCase()}`,
+  apply(draft, args, ctx) {
+    const sizes = Object.values(args.shape).filter((v) => typeof v === "number");
+    if (sizes.some((v) => !(v > 0))) return { error: "A part's sizes must be greater than zero." };
+    const defId = args.ids?.def ?? ctx.newId();
+    const instId = args.ids?.inst ?? ctx.newId();
+    const material =
+      args.material ??
+      (args.kind === "panel"
+        ? { kind: "sheet" as const, id: "baltic-birch" }
+        : args.kind === "solid"
+          ? { kind: "nonwood" as const, id: "ceramic-tile" }
+          : { ...draft.settings.defaultMaterial });
+    const grain =
+      args.grain ??
+      (args.kind === "solid" || (args.kind === "panel" && material.id === "mdf") ? "none" : "L");
+    draft.definitions[defId] = {
+      id: defId,
+      kind: args.kind,
+      shape: structuredClone(args.shape),
+      material,
+      grain,
+      finish: { kind: "natural" },
+      shaping: [],
+      notes: "",
+    } as PartDefinition;
+    draft.instances[instId] = {
+      id: instId,
+      defId,
+      name: args.name ?? nextName(draft as Model, KIND_NAMES[args.kind]),
+      placement: structuredClone(args.placement),
+      visible: true,
+      locked: false,
+      inCutList: true,
+    };
+    draft.rootItems.push({ kind: "inst", id: instId });
+    return undefined;
+  },
+});

@@ -1,0 +1,37 @@
+/** Woodworker names for joint types, part kinds, faces and edges [DP-05]. */
+
+import type { EdgeName, FaceName, JointTypeId, PartKind } from "../../model/types.ts";
+
+export const JOINT_NAMES: Record<JointTypeId, string> = {
+  butt: "Butt joint",
+  dowel: "Dowel joint",
+  mortiseTenon: "Mortise and tenon",
+  dado: "Dado",
+  groove: "Groove",
+  rabbet: "Rabbet",
+};
+
+export const KIND_NAMES: Record<PartKind, string> = {
+  board: "Board",
+  panel: "Sheet panel",
+  cylinder: "Cylinder",
+  solid: "Tile or glass",
+};
+
+const FACE_WORDS: Record<FaceName, string> = {
+  "L-": "start end",
+  "L+": "far end",
+  "W-": "back edge",
+  "W+": "front edge",
+  "T-": "bottom face",
+  "T+": "top face",
+};
+
+export const faceLabel = (f: FaceName) => `${FACE_WORDS[f]} (${f})`;
+export const edgeLabel = (e: EdgeName) => e;
+
+/** "tenonThickness" → "Tenon thickness". */
+export function paramLabel(key: string): string {
+  const words = key.replace(/([A-Z])/g, " $1").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}

@@ -1,0 +1,380 @@
+/**
+ * Part properties [PROP-01, PROP-02, PROP-09]: name, type, L/W/T, position from the UCS origin,
+ * rotation, material, grain, opacity, linked-copy info, rough stock, flags, notes, and the part's
+ * joints and shaping ops in accordion sections.
+ */
+
+import { For, Show, useContext } from "solid-js";
+import { Euler, Quaternion } from "three";
+import { SessionContext } from "../../app/session.ts";
+import { stockSizes } from "../../app/ui.ts";
+import {
+  moveTo,
+  setRotation,
+  setSize,
+  updateDefinitions,
+  updateInstances,
+} from "../../commands/partCommands.ts";
+import { nominalThickness, species } from "../../data/index.ts";
+import { formatForSettings } from "../../model/format.ts";
+import { bodySize, resolvedPlacement } from "../../model/transforms.ts";
+import type { Axis, Grain, InstId, Vec3 } from "../../model/types.ts";
+import { MeasureInput } from "../measure/MeasureInput.tsx";
+import {
+  Accordion,
+  Check,
+  Choice,
+  MaterialChoice,
+  Row,
+  Section,
+  TextField,
+  useEdit,
+} from "./fields.tsx";
+import { JointParams } from "./JointProperties.tsx";
+import { faceLabel, JOINT_NAMES, KIND_NAMES } from "./labels.ts";
+import { materialKey, parseMaterialKey } from "./materials.ts";
+import { ShapingFields } from "./ShapingProperties.tsx";
+
+const DEG = 180 / Math.PI;
+
+export function PartProperties(props: { inst: InstId }) {
+  const { store, selection } = useContext(SessionContext);
+  const edit = useEdit();
+  const m = () => store.model();
+  const s = () => m().settings;
+  const inst = () => m().instances[props.inst];
+  const def = () => {
+    const i = inst();
+    return i ? m().definitions[i.defId] : undefined;
+  };
+  const size = () => {
+    const d = def();
+    return d ? bodySize(d) : ([0, 0, 0] as Vec3);
+  };
+  const placement = () => {
+    const i = inst();
+    return i ? resolvedPlacement(m(), i) : undefined;
+  };
+  const position = (k: 0 | 1 | 2) => (placement()?.position[k] ?? 0) - m().ucsOrigin[k];
+  const euler = () => {
+    const p = placement();
+    if (!p) return [0, 0, 0];
+    const e = new Euler().setFromQuaternion(new Quaternion(...p.rotation), "XYZ");
+    return [e.x, e.y, e.z].map((r) => Math.round(r * DEG * 1000) / 1000);
+  };
+  const linked = () => {
+    const i = inst();
+    if (!i?.link) return undefined;
+    const members = Object.values(m().instances).filter((o) => o.link?.groupId === i.link?.groupId);
+    return { index: members.findIndex((o) => o.id === i.id) + 1, count: members.length };
+  };
+  const joints = () =>
+    Object.values(m().joints).filter(
+      (j) => j.host.inst === props.inst || j.guest.inst === props.inst,
+    );
+  const rough = () => {
+    const d = def();
+    if (!d || d.material.kind !== "species" || d.kind !== "board") return undefined;
+    return nominalThickness(size()[2], s().allowances.thickness, s().units, s().nominalThicknesses);
+  };
+
+  const sizeInput = (axis: Axis, label: string, field: "length" | "thickness") => (
+    <Row label={label}>
+      <MeasureInput
+        label={label}
+        field={field}
+        value={size()[axis === "L" ? 0 : axis === "W" ? 1 : 2]}
+        settings={s()}
+        quickPicks={
+          field === "thickness" && def()
+            ? stockSizes(def()?.kind ?? "board", s().units, def()?.material)
+            : undefined
+        }
+        onPreview={(value) => edit.preview(setSize, { inst: props.inst, axis, value })}
+        onCommit={(value) => edit.run(setSize, { inst: props.inst, axis, value })}
+        onCancel={() => edit.cancel()}
+      />
+    </Row>
+  );
+  const positionInput = (k: 0 | 1 | 2) => (
+    <Row label={"XYZ"[k] ?? ""}>
+      <MeasureInput
+        label={`Position ${"XYZ"[k]}`}
+        field="position"
+        slider={false}
+        value={position(k)}
+        settings={s()}
+        onCommit={(v) => {
+          const p = placement();
+          if (!p) return;
+          const next: Vec3 = [...p.position];
+          next[k] = v + m().ucsOrigin[k];
+          edit.run(moveTo, { inst: props.inst, position: next });
+        }}
+      />
+    </Row>
+  );
+  const rotate = (k: 0 | 1 | 2, degrees: number) => {
+    const e = euler();
+    e[k] = degrees;
+    const q = new Quaternion().setFromEuler(
+      new Euler((e[0] ?? 0) / DEG, (e[1] ?? 0) / DEG, (e[2] ?? 0) / DEG, "XYZ"),
+    );
+    edit.run(setRotation, { inst: props.inst, rotation: [q.x, q.y, q.z, q.w] });
+  };
+
+  return (
+    <Show when={inst() && def() ? { i: inst(), d: def() } : undefined}>
+      {(both) => {
+        const i = () => both().i as NonNullable<ReturnType<typeof inst>>;
+        const d = () => both().d as NonNullable<ReturnType<typeof def>>;
+        return (
+          <div class="props" data-context="part">
+            <Section title="Part">
+              <Row label="Name">
+                <TextField
+                  label="Part name"
+                  value={i().name}
+                  onCommit={(name) =>
+                    edit.run(updateInstances, { insts: [props.inst], changes: { name } })
+                  }
+                />
+              </Row>
+              <Row label="Type">
+                <span class="prop-readonly">{KIND_NAMES[d().kind]}</span>
+              </Row>
+              <Show when={linked()}>
+                {(l) => (
+                  <Row
+                    label="Linked copy"
+                    hint="Linked copies share size, joints and shaping [DUP-07]"
+                  >
+                    <span class="prop-readonly">
+                      {l().index} of {l().count}
+                    </span>
+                  </Row>
+                )}
+              </Show>
+            </Section>
+            <Section title="Size">
+              {sizeInput("L", "Length", "length")}
+              <Show
+                when={d().kind === "cylinder"}
+                fallback={[
+                  sizeInput("W", "Width", "length"),
+                  sizeInput("T", "Thickness", "thickness"),
+                ]}
+              >
+                <Row label="Diameter">
+                  <MeasureInput
+                    label="Diameter"
+                    field="thickness"
+                    value={size()[1]}
+                    settings={s()}
+                    quickPicks={stockSizes("cylinder", s().units)}
+                    onPreview={(value) =>
+                      edit.preview(setSize, { inst: props.inst, axis: "W", value })
+                    }
+                    onCommit={(value) => edit.run(setSize, { inst: props.inst, axis: "W", value })}
+                    onCancel={() => edit.cancel()}
+                  />
+                </Row>
+              </Show>
+              <Show when={rough()}>
+                {(r) => (
+                  <Row
+                    label="Rough stock"
+                    hint="Smallest nominal thickness with the thickness allowance [OUT-12]"
+                  >
+                    <span class="prop-readonly">{r().label}</span>
+                  </Row>
+                )}
+              </Show>
+            </Section>
+            <Section title="Position">
+              {positionInput(0)}
+              {positionInput(1)}
+              {positionInput(2)}
+              <Row label="Rotation" hint="Degrees about the X, Y and Z axes">
+                <div class="rotation">
+                  <For each={[0, 1, 2] as const}>
+                    {(k) => (
+                      <input
+                        type="number"
+                        class="prop-number"
+                        aria-label={`Rotation ${"XYZ"[k]}`}
+                        step="15"
+                        value={String(euler()[k] ?? 0)}
+                        onChange={(e) => {
+                          const v = Number(e.currentTarget.value);
+                          if (Number.isFinite(v)) rotate(k, v);
+                        }}
+                      />
+                    )}
+                  </For>
+                </div>
+              </Row>
+            </Section>
+            <Section title="Material">
+              <Row label="Material">
+                <MaterialChoice
+                  value={materialKey(d().material)}
+                  onChange={(k) => {
+                    const ref = parseMaterialKey(k);
+                    if (ref)
+                      edit.run(updateDefinitions, { defs: [d().id], changes: { material: ref } });
+                  }}
+                />
+              </Row>
+              <Show when={d().material.kind === "species" && species(d().material.id)?.quartersawn}>
+                <Row label="">
+                  <Check
+                    label="Quartersawn"
+                    checked={
+                      d().material.kind === "species" &&
+                      !!(d().material as { quartersawn?: boolean }).quartersawn
+                    }
+                    onChange={(q) => {
+                      const ref = parseMaterialKey(materialKey(d().material), q);
+                      if (ref)
+                        edit.run(updateDefinitions, { defs: [d().id], changes: { material: ref } });
+                    }}
+                  />
+                </Row>
+              </Show>
+              <Row label="Grain">
+                <Choice<Grain>
+                  label="Grain direction"
+                  value={d().grain}
+                  options={[
+                    { value: "L", label: "Along the length" },
+                    { value: "W", label: "Across (along the width)" },
+                    { value: "none", label: "None" },
+                  ]}
+                  onChange={(grain) =>
+                    edit.run(updateDefinitions, { defs: [d().id], changes: { grain } })
+                  }
+                />
+              </Row>
+              <Row label="Opacity">
+                <div class="opacity">
+                  <input
+                    type="range"
+                    class="prop-range"
+                    aria-label="Part opacity"
+                    min="0.1"
+                    max="1"
+                    step="0.05"
+                    value={String(i().opacity ?? s().opacity)}
+                    onInput={(e) =>
+                      edit.preview(updateInstances, {
+                        insts: [props.inst],
+                        changes: { opacity: Number(e.currentTarget.value) },
+                      })
+                    }
+                    onChange={(e) =>
+                      edit.run(updateInstances, {
+                        insts: [props.inst],
+                        changes: { opacity: Number(e.currentTarget.value) },
+                      })
+                    }
+                  />
+                  <Show when={i().opacity !== undefined}>
+                    <button
+                      type="button"
+                      class="small"
+                      title="Use the model's opacity"
+                      onClick={() =>
+                        edit.run(updateInstances, {
+                          insts: [props.inst],
+                          changes: { opacity: undefined },
+                        })
+                      }
+                    >
+                      Reset
+                    </button>
+                  </Show>
+                </div>
+              </Row>
+            </Section>
+            <Section title="Options">
+              <Check
+                label="In cut list"
+                checked={i().inCutList}
+                onChange={(inCutList) =>
+                  edit.run(updateInstances, { insts: [props.inst], changes: { inCutList } })
+                }
+              />
+              <Check
+                label="Visible"
+                checked={i().visible}
+                onChange={(visible) =>
+                  edit.run(updateInstances, { insts: [props.inst], changes: { visible } })
+                }
+              />
+              <Check
+                label="Locked"
+                checked={i().locked}
+                onChange={(locked) =>
+                  edit.run(updateInstances, { insts: [props.inst], changes: { locked } })
+                }
+              />
+            </Section>
+            <Accordion title="Joints" count={joints().length}>
+              <Show
+                when={joints().length}
+                fallback={<p class="prop-empty">No joints. Use the Joint tool where parts meet.</p>}
+              >
+                <For each={joints()}>
+                  {(j) => {
+                    const other = () => (j.host.inst === props.inst ? j.guest : j.host);
+                    return (
+                      <div class="joint-entry">
+                        <button
+                          type="button"
+                          class="link"
+                          onClick={() => selection.set([{ kind: "joint", id: j.id }])}
+                        >
+                          {JOINT_NAMES[j.type]}
+                        </button>
+                        <span class="prop-sub">
+                          with {m().instances[other().inst]?.name} ·{" "}
+                          {faceLabel(j.host.inst === props.inst ? j.host.face : j.guest.face)}
+                        </span>
+                        <JointParams joint={j.id} />
+                      </div>
+                    );
+                  }}
+                </For>
+              </Show>
+            </Accordion>
+            <Accordion title="Shaping" count={d().shaping.length}>
+              <Show
+                when={d().shaping.length}
+                fallback={
+                  <p class="prop-empty">
+                    No shaping. Use Shape edges to add a roundover, chamfer or taper.
+                  </p>
+                }
+              >
+                <For each={d().shaping}>
+                  {(op) => <ShapingFields inst={props.inst} op={op.id} />}
+                </For>
+              </Show>
+            </Accordion>
+            <Section title="Notes">
+              <TextField
+                label="Part notes"
+                multiline
+                value={d().notes}
+                onCommit={(notes) =>
+                  edit.run(updateDefinitions, { defs: [d().id], changes: { notes } })
+                }
+              />
+            </Section>
+          </div>
+        );
+      }}
+    </Show>
+  );
+}

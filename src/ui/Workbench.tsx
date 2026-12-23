@@ -5,6 +5,7 @@ import { createActions } from "../app/actions.ts";
 import { ActionsContext } from "../app/context.ts";
 import { SessionContext } from "../app/session.ts";
 import { MenuBar } from "./menubar/MenuBar.tsx";
+import { PropertiesPane } from "./properties/PropertiesPane.tsx";
 import { Shell } from "./shell/Shell.tsx";
 import { Toolbar } from "./toolbar/Toolbar.tsx";
 
@@ -47,7 +48,7 @@ export function Workbench() {
         toolbar={<Toolbar />}
         left={<div class="pane-placeholder">Parts</div>}
         center={<div class="viewports-placeholder" />}
-        right={<div class="pane-placeholder">Properties</div>}
+        right={<PropertiesPane />}
         bottomTitle={<span>Problems</span>}
         bottom={<div class="pane-placeholder">No problems</div>}
         status={<div class="status-placeholder">Ready</div>}

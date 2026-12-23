@@ -6,10 +6,19 @@ import { createSession } from "./app/session.ts";
 import "./app/theme.css";
 import "./ui/shell/shell.css";
 import "./ui/chrome.css";
+import "./ui/properties/properties.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
 const prefs = createPrefsStore(await loadPrefs());
-const session = createSession(prefs);
+const params = new URLSearchParams(location.search);
+const demo =
+  params.get("demo") === "table" ? (await import("./app/demo.ts")).demoTable() : undefined;
+const session = createSession(prefs, demo);
+const select = params.get("select");
+if (select) {
+  const inst = Object.values(session.store.current().instances).find((i) => i.name === select);
+  if (inst) session.selection.set([{ kind: "inst", id: inst.id }]);
+}
 render(() => <App session={session} />, root);
 startPwa();

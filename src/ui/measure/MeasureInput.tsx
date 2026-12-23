@@ -43,7 +43,9 @@ export interface MeasureInputProps {
 }
 
 export function MeasureInput(props: MeasureInputProps) {
-  const format = (v: number) => formatForSettings(v, props.settings, { joinery: props.joinery });
+  // NaN shows an empty box: the selected parts' values differ [PROP-07].
+  const format = (v: number) =>
+    Number.isFinite(v) ? formatForSettings(v, props.settings, { joinery: props.joinery }) : "";
   const floor = () => props.min ?? (props.field === "position" ? Number.NEGATIVE_INFINITY : 0);
   const [draft, setDraft] = createSignal(() => format(props.value));
   const [error, setError] = createSignal<string | undefined>(undefined);
@@ -154,6 +156,7 @@ export function MeasureInput(props: MeasureInputProps) {
           type="text"
           inputmode="decimal"
           spellcheck={false}
+          placeholder={Number.isFinite(props.value) ? undefined : "mixed"}
           aria-label={props.label}
           aria-invalid={error() ? "true" : undefined}
           title={error() ?? props.label}
