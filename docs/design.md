@@ -1,0 +1,890 @@
+# Emmenwood Designer: Detailed Design
+
+| | |
+|---|---|
+| **Status** | Draft v0.1, for review |
+| **Implements** | `docs/requirements.md` v0.3 (requirement IDs are cited in brackets, e.g. [SEL-06]) |
+| **Plan** | `docs/implementation-plan.md` |
+| **Last updated** | 2026-12-23 |
+
+## 0. Points for review
+
+These are design choices the requirements don't settle directly. Each is explained in the section it links to. Answer inline as before. Everything else in this document follows directly from a requirement.
+
+**R-1. Joined parts that also connect to the fixed side** (§8.3). When a stretch moves a part that is joined on both sides (e.g. a shelf in dadoes in *both* case sides, where one side moves), the design **stretches** that part instead of moving it, so the shelf gets longer as the case gets wider. Agree?
+
+> **Answer:**
+>
+> agree
+
+**R-2. How a board's length is stored** (§5.4). Requirement PART-13 says the stored length is the overall cut length. The design instead stores the **body** (shoulder-to-shoulder) length, and adds the tenon extensions when it evaluates the part. The properties pane and cut list still *show and edit* the overall length exactly as PART-13 describes. Storing the body length means changing a tenon can never move a shoulder by accident. Agree?
+
+> **Answer:**
+>
+> good
+
+**R-3. Snapping-off modifier** [SEL-18]. Ctrl and Alt are taken by navigation, so holding **Shift during a drag** turns snapping off. (Shift-*click* still adds to the selection.) Agree?
+
+> **Answer:**
+>
+> good
+
+**R-4. File encoding** [FILE-03]. Save as **plain, indented JSON** by default (readable, diff-friendly). Gzipped files are accepted on open, and a model setting turns on compressed saving. Agree?
+
+> **Answer:**
+>
+>
+
+**R-5. Rough thickness rule** [OUT-12]. Nominal thickness = the smallest quarter-inch size (4/4, 5/4, 6/4, 8/4, 10/4, 12/4, 16/4) that is at least the **finished thickness + 1/4″** (a model setting). So 3/4″ → 4/4 and 1″ → 5/4. Metric uses the same rule with a 6 mm allowance and a configurable list of nominal sizes. Agree?
+
+> **Answer:**
+>
+> agree
+
+**R-6. First version of the exploded view** [VIEW-06] (§10.7). Phase 2 explodes parts **outward from their assembly's center**, level by level. Exploding along each joint's axis (e.g. a tenon pulling straight out of its mortise) comes later as a refinement. Acceptable?
+
+> **Answer:**
+>
+> yes
+
+**R-7. Third-party libraries** (§2). Immer, Comlink, Valibot, three-mesh-bvh, vite-plugin-pwa and Biome, in addition to the required stack. All are MIT or Apache-2.0. OK?
+
+> **Answer:**
+>
+> ok
+
+---
+
+## 1. Overview
+
+Emmenwood Designer is a static, offline-capable PWA. All modeling, geometry, rendering and file input/output run in the browser. The Cloudflare Worker only serves static assets [ARCH-01, ARCH-08].
+
+```mermaid
+flowchart LR
+  subgraph Main["Main thread (one app window = one model)"]
+    UI["UI (SolidJS)<br/>menus, toolbar, tree,<br/>properties, problems, MEAS"]
+    Tools["Tools & input<br/>pointer/pen, navigation,<br/>snapping, tool state machines"]
+    Store["Document store<br/>immutable model + undo stack<br/>(Immer patches)"]
+    Render["Renderer (Three.js)<br/>viewports, scene sync,<br/>picking, overlays"]
+    Persist["Persistence<br/>File System Access, OPFS autosave,<br/>IndexedDB prefs/library"]
+    Out["Outputs<br/>cut/rough lists, drawings,<br/>DXF/SVG, cutting diagrams"]
+  end
+  subgraph Worker["Geometry worker"]
+    Eval["Evaluator<br/>features → solids<br/>(cache by eval key)"]
+    Kernel["Kernel adapter<br/>manifold-3d (WASM)"]
+    Coll["Collision &<br/>problem checks"]
+  end
+  UI --> Store
+  Tools --> Store
+  Store -- patches --> Eval
+  Eval --> Kernel
+  Coll --> Kernel
+  Eval -- meshes, edges, tags --> Render
+  Coll -- problems --> UI
+  Store --> Render
+  Store --> Persist
+  Store --> Out
+  Eval --> Out
+```
+
+**Layering rules** [ARCH-12]:
+
+- `model/` is pure data and pure functions. It has no DOM, Three.js or WASM imports, and it's used both on the main thread and in the worker.
+- `geometry/` depends on `model/` and on the **kernel interface** only, never on manifold-3d directly (that's isolated in `geometry/kernel/manifold.ts`) [ARCH-10].
+- `render/` and `ui/` read the store. They change the model only by dispatching **commands**.
+- `outputs/` are pure functions of the model plus evaluation results.
+
+---
+
+## 2. Technology stack
+
+| Concern | Choice | Notes |
+|---|---|---|
+| Language | TypeScript (strict, `noUncheckedIndexedAccess`) | [ARCH-03] |
+| UI | SolidJS | [ARCH-04] |
+| Build / dev server | Vite + `vite-plugin-solid`, run with Bun (`bunx --bun vite`) | [ARCH-05] |
+| Runtime tooling | Bun (install, scripts, `bun test`) | [DEV-01] |
+| Tool versions | Mise (`mise.toml`): bun, node LTS (for Wrangler/Playwright), gh | [ARCH-06, DEV-02] |
+| 3-D rendering | Three.js (WebGL2), driven imperatively | [ARCH-09] |
+| Picking acceleration | `three-mesh-bvh` | Fast hover/pick with the pen [INPUT-11] |
+| Geometry kernel | `manifold-3d` (WASM) in a Web Worker | [ARCH-10, ARCH-11] |
+| Worker RPC | Comlink | Typed calls, transferable buffers |
+| Immutable updates | Immer (with patches) | Undo, and syncing the worker's copy of the model |
+| File validation | Valibot | Small schema validation for `.mnwd` files |
+| PWA | `vite-plugin-pwa` (Workbox), `registerType: 'prompt'` | [ARCH-07] |
+| Lint/format | Biome | [NFR-53] |
+| Unit tests | `bun test` | [NFR-50] |
+| End-to-end tests | Playwright (Chromium) | [NFR-52] |
+| Deploy | Wrangler, Workers static assets | [DEV-03] |
+
+All tools use their latest versions at project start, pinned in `mise.toml` and `bun.lock` [DEV-07]. All licenses are MIT or Apache-2.0, which fits the project's Apache-2.0 license [DEV-06].
+
+---
+
+## 3. Repository layout
+
+```
+mnwood-designer/
+├── mise.toml                 # tool versions + tasks (dev, build, test, e2e, lint, deploy)
+├── package.json  bun.lock
+├── vite.config.ts            # solid, pwa plugins; worker config
+├── tsconfig.json  biome.json
+├── wrangler.jsonc            # assets-only Worker, custom domain
+├── public/
+│   ├── _headers              # CSP and caching headers
+│   ├── icons/ …
+│   └── textures/ …           # CC0 wood textures (lazy-loaded)
+├── src/
+│   ├── main.tsx              # bootstrap: window session, stores, worker, UI
+│   ├── app/                  # app shell, window/session mgmt, preferences, commands registry
+│   ├── model/                # types, units, ids, schema, migrations, selectors
+│   │   ├── types.ts  units.ts  parse.ts  format.ts  ids.ts
+│   │   ├── schema.ts  migrations/  selectors.ts  transforms.ts
+│   ├── commands/             # command definitions, undo stack, propagation (PARAM-03)
+│   ├── geometry/
+│   │   ├── kernel/           # interface.ts, manifold.ts
+│   │   ├── parts/            # blank generators per part kind
+│   │   ├── joints/           # one module per joint type + registry, contact detection
+│   │   ├── shaping/          # roundover, chamfer, taper, cove, ogee, bead, bevel, raised panel, arcs
+│   │   ├── curves/           # 3-point arcs, fair curves, faceting
+│   │   └── evaluate.ts       # per-instance evaluation pipeline
+│   ├── worker/               # geometry worker entry, caches, collision, problem checks
+│   ├── render/               # renderer, viewports, cameras, scene sync, materials, picking, edges, xray
+│   ├── overlay/              # SVG overlays: dimensions, handles, snap hints, prompts
+│   ├── input/                # pointer/pen normalization, navigation controller, keymap
+│   ├── tools/                # select, create, move, stretch, rotate, mirror, arrays, joint, shape, dimension, measure, origin
+│   ├── snapping/             # snap candidates, inference, increments
+│   ├── dims/                 # auto-dimension generation, placement, clutter avoidance, driving dims
+│   ├── outputs/              # cutlist, roughlist, boardfeet, weight, drawings (HLR, sheets), dxf, svg, cutting diagrams
+│   ├── persistence/          # fsa.ts, opfs-autosave.ts, idb.ts, recent.ts, clipboard.ts, launch.ts
+│   ├── ui/                   # Solid components (shell, menubar, toolbar, tree, properties, problems, dialogs, MeasureInput)
+│   └── data/                 # species.json, sheet-materials.json, tools.json, stock.json, palettes/
+├── tests/                    # bun unit + geometry golden tests, fixtures/*.mnwd
+├── e2e/                      # Playwright specs
+└── docs/                     # concept, requirements, design, implementation plan, adr/
+```
+
+---
+
+## 4. Units, numbers and parsing
+
+**Storage** [MODEL-04, MODEL-09]: every length is a float64 in the model's canonical unit: inches for imperial models, millimeters for metric. Angles are stored in degrees. There's no conversion anywhere [OS-05].
+
+**Tolerance**: `EPS = 0.001″` or `0.01 mm`, chosen from the units in `units.ts`. Every geometric comparison (contact, flushness, collision volume threshold) uses it.
+
+**Formatting** (`format.ts`) [MODEL-05, MODEL-06, DIM-05]:
+
+- `formatLength(value, ctx)`, where `ctx` = units, decimal/fractional, and precision. Callers pass the *general* precision (1/16″) or the *joinery* precision (1/64″).
+- Fractions are reduced (`3 1/2`, `15/32`). A value that isn't exact at the precision is rounded to the nearest step and gets a `+` or `−` suffix (`3 5/16+`).
+- Metric shows whole millimeters, plus one decimal place when needed.
+
+**Parsing** (`parse.ts`) [MODEL-07, MODEL-08] is a small recursive-descent parser:
+
+```
+expr    := term (('+'|'-') term)*
+term    := factor (('*'|'/') factor)*
+factor  := '-' factor | '(' expr ')' | quantity
+quantity:= feetInches | mixedNumber unit?
+feetInches := number "'" ( '-'? mixedNumber '"'? )?
+mixedNumber:= integer ( ('-'|' ') fraction )? | fraction | decimal
+unit    := '"' | 'in' | 'mm'
+```
+
+- `3 1/2` vs `3 - 1/2`: a mixed number needs a single space or hyphen *without* spaces around it. `3 - 1/2` is subtraction.
+- An `mm` suffix in an inch model (or `"` in a metric model) is a parse error. Units are never converted.
+- The parser returns `{ok, value}` or `{ok: false, message, position}` for inline error highlighting [MEAS-06].
+
+---
+
+## 5. Document model
+
+### 5.1 Top-level types
+
+```ts
+type Units = 'in' | 'mm';
+type Vec3 = [number, number, number];
+type Quat = [number, number, number, number];
+
+interface MnwdFile {
+  format: 'mnwd';
+  formatVersion: number;          // integer, bumped on any schema change [FILE-09]
+  appVersion: string;
+  model: Model;
+  thumbnail?: string;             // data:image/png;base64,… [FILE-10]
+}
+
+interface Model {
+  id: string;
+  meta: { title: string; description: string; notes: string; created: string; modified: string };
+  settings: ModelSettings;
+  ucsOrigin: Vec3;                                   // display/entry only [MODEL-02]
+  definitions: Record<DefId, PartDefinition>;        // shared shape+features
+  instances: Record<InstId, PartInstance>;           // placed parts
+  linkGroups: Record<LinkGroupId, LinkGroup>;        // linked duplicates [DUP-07]
+  jointFamilies: Record<JointFamilyId, JointFamily>; // shared joint params [DUP-08]
+  joints: Record<JointId, Joint>;
+  assemblies: Record<AsmId, Assembly>;               // [ORG-01]
+  rootItems: ItemRef[];                              // tree order: assemblies and instances
+  dimensions: { overrides: Record<DimKey, DimOverride>; manual: Record<DimId, ManualDim> };
+  savedViews: Record<ViewId, SavedView>;             // [VIEW-08]
+  sheets: Sheet[] | null;                            // null = default sheet set [OUT-01]
+  colors: Record<ColorId, PaintColor>;               // colors in use, copied from palettes [MAT-13]
+  stock: StockInventory;                             // for cutting diagrams [OUT-10]
+}
+
+interface ModelSettings {
+  units: Units;                                      // fixed at creation [MODEL-04]
+  display: 'fraction' | 'decimal';
+  precisionGeneral: number;                          // denominator, e.g. 16
+  precisionJoinery: number;                          // e.g. 64
+  sliderStep: number; arrowStep: number;             // [MEAS-02..04]
+  allowances: { length: number; width: number; thickness: number }; // [OUT-12], R-5
+  nominalThicknesses: number[];
+  opacity: number;                                   // 0..1 [VIEW-05]
+  dimTextSize: number;                               // px [DIM-04]
+  sketchMode: boolean;                               // [COLL-07]
+  defaultMaterial: MaterialRef;
+  fitClearance: number;                              // [JOIN-07]
+  humidityRange: [number, number];                   // MC %, [GRAIN-03]
+  wasteFactor: number;                               // [OUT-13]
+  compressOnSave: boolean;                           // R-4
+}
+```
+
+### 5.2 Definitions and instances (linked duplicates)
+
+A **definition** holds everything that linked copies share. An **instance** places a definition in the world. Linked copies are simply instances that share a `defId` [DUP-07].
+
+```ts
+type PartKind = 'board' | 'panel' | 'cylinder' | 'turned' | 'profile' | 'bentLam' | 'solid' | 'hardware';
+
+interface PartDefinition {
+  id: DefId;
+  kind: PartKind;
+  shape: BoardShape | PanelShape | CylinderShape | TurnedShape | ProfileShape | BentLamShape | SolidShape | HardwareShape;
+  material: MaterialRef;            // species | sheet material | non-wood [MAT-01..04]
+  grain: 'L' | 'W' | 'none';        // [GRAIN-01, SEL-05]
+  finish: { kind: 'natural' } | { kind: 'paint'; colorId: ColorId } | { kind: 'stain'; tint: string; strength: number };
+  shaping: ShapingOp[];             // in local coordinates [SHAPE-*]
+  roughStock?: { nominal?: number; allowance?: Partial<{ length: number; width: number }> }; // [PART-14]
+  gluedUp?: { boards: number };     // [GRAIN-05]
+  notes: string;
+}
+
+interface BoardShape { length: number; width: number; thickness: number }  // body length, see §5.4
+interface PanelShape extends BoardShape { banding: Partial<Record<EdgeName, { thickness: number; material: MaterialRef }>> }
+interface CylinderShape { diameter: number; length: number }
+interface ProfileShape { outline: Curve2D; thickness: number }               // extruded 2-D outline [PART-05]
+interface TurnedShape { profile: Curve2D; length: number; squares: Array<{ from: number; to: number; size: number }> } // [PART-04]
+interface BentLamShape { path: Curve2D; width: number; thickness: number }    // [PART-06]
+interface SolidShape { length: number; width: number; thickness: number }    // tile, glass… [PART-08]
+
+interface PartInstance {
+  id: InstId;
+  defId: DefId;
+  name: string;                     // [PART-10]
+  label?: string;                   // A, B, C… [ORG-04]
+  placement: Placement;             // used when not in a link group
+  link?: { groupId: LinkGroupId; op: Affine };   // placement = op ∘ group.base
+  opacity?: number;                 // per-part override [VIEW-05]
+  visible: boolean; locked: boolean; inCutList: boolean;
+  allowOverlapWith?: InstId[];      // [COLL-08]
+}
+
+interface Placement { position: Vec3; rotation: Quat; mirrored: boolean }
+// World matrix = T(position) · R(rotation) · (mirrored ? S(-1,1,1) : I)
+
+interface LinkGroup { id: LinkGroupId; defId: DefId; base: Placement; kind: 'translate' | 'mirror' | 'linear' | 'polar' | 'mixed' }
+```
+
+**Local frame**: a board's local axes are **x = L (grain), y = W, z = T**, with the origin at the minimum corner of its body. Faces are named `L-`, `L+`, `W-`, `W+`, `T-`, `T+`, and an edge is named by its two faces (e.g. `W+T+`). These names stay stable through any resize, and joints and shaping ops refer to them, so references survive parametric edits [PARAM-02]. Profile, turned and bent parts name their edges and faces by profile segment index.
+
+**Link-group transforms** [DUP-02, DUP-03, DUP-07]: each member's placement is `op ∘ base`, where `op` is an affine transform that may include a reflection. For four table legs, the ops are `I`, `Mx`, `My` and `Mx·My` (Mx and My mirror across the table's two center planes).
+
+- **Move one copy** by world delta `D`: set `base' = op⁻¹ · D · op · base`. Every member is then recomputed from the new base, so the pattern holds. Moving the front-left leg 1″ toward the center moves all four legs toward the center.
+- **Stretch one copy**: edit the shared definition. Because the stretch is expressed in local coordinates, every copy stretches in its own local direction. The "opposite face fixed" shift is applied to `base` in local terms, so it's consistent for every copy [DUP-07.1, SEL-14].
+- **Mirrored copies** come out of the same definition evaluated once. The renderer applies the reflection (§10.2), so a two-face taper on one leg becomes the mirror-image taper on its partner [DUP-03, SHAPE-14].
+- **Delete one copy** asks "this one / all" [DUP-07.3]. "This one" removes the instance from the group, and the definition stays.
+- **Make unique** [DUP-09] copies the definition and gives the instance a plain `placement` equal to its resolved placement.
+- **Arrays are one-time** [DUP-05, DUP-06]: the command creates linked members with the computed ops, but the group stores no count or spacing.
+
+Rotation is stored as a general quaternion. The **tools** limit it to rotation about the part's own axes or the world axes [PART-11, OS-06].
+
+### 5.3 Joints
+
+```ts
+interface Joint {
+  id: JointId;
+  type: JointTypeId;                       // 'mortiseTenon', 'dado', 'halfBlindDovetail', …
+  familyId: JointFamilyId;                 // shared params for duplicated joints [DUP-08]
+  host:  { inst: InstId; face: FaceName }; // receiving part (mortise, dado, socket…)
+  guest: { inst: InstId; face: FaceName }; // inserted part (tenon, shelf end, tails…)
+}
+
+interface JointFamily {
+  id: JointFamilyId;
+  type: JointTypeId;
+  params: Record<string, ParamValue>;      // each value is { auto: true } or { value: number | string | boolean }
+  presetId?: string;                       // [JOIN-11]
+}
+```
+
+- **Auto parameters**: a parameter left on `auto` is recomputed from the rules of thumb every time the model is evaluated, so "tenon = 1/3 of thickness" keeps holding when the stock changes [JOIN-02, §13.3 of the requirements]. Editing a value pins it. "Reset to defaults" sets every parameter back to `auto` [PROP-03].
+- **Placement is not stored.** The contact region is recomputed from the two instances' current placements whenever the model is evaluated. If the parts no longer touch, the joint is **invalid**, kept in the model, and reported in the problems drawer [JOIN-06].
+- When joints are duplicated [DUP-08], the copies share one `familyId`, so editing one copy's parameters edits them all.
+
+### 5.4 Body length vs overall length (PART-13, R-2)
+
+`BoardShape.length` is the **body** length, from shoulder to shoulder. Each joint type can declare **extensions**, meaning material added beyond a body face (a tenon, a tongue, the overhang of a through tenon). Evaluation adds them to the part.
+
+- **Overall length** = body + the extensions on `L-` + the extensions on `L+`. The properties pane shows it as **Length**, and editing it changes the body length by the same amount (extensions are unchanged). Shoulder-to-shoulder is shown as a derived value, also editable [PROP-01].
+- **Adding a tenon** leaves the body, and so the shoulder-to-shoulder length, unchanged. The overall length grows [JOIN-04].
+- The **cut list** uses the overall length [OUT-11].
+
+### 5.5 Shaping ops
+
+```ts
+type ShapingOp =
+  | { id; type: 'roundover' | 'chamfer' | 'cove' | 'ogee' | 'bead' | 'bevel'; edges: EdgeName[]; params: Record<string, ParamValue>; stops: StopSpec }
+  | { id; type: 'taper'; faces: FaceName[]; startFrom: 'L-' | 'L+'; startOffset: number; endSize: { w?: number; t?: number } }
+  | { id; type: 'raisedPanel'; params: … }
+  | { id; type: 'arc'; edge: EdgeName; curve: Curve2D }
+  | { id; type: 'easeEdges'; size: number };
+
+type StopSpec = { autoAtJoints: true; clearance: number } | { autoAtJoints: false; start: number; end: number }; // [SHAPE-08, SHAPE-09]
+```
+
+### 5.6 Assemblies, dimensions, sheets, views
+
+- `Assembly { id, name, children: ItemRef[], explode?: { factor } }`. Assemblies nest [ORG-01]. An instance belongs to at most one assembly.
+- Auto dimensions are **not stored**. Only overrides are stored, keyed by a stable `DimKey`: `DimOverride { offset?: Vec2 (relative to the part), deleted?: true }` [DIM-03, DIM-07, DIM-08]. Manual dimensions store references (instance + named feature point) [DIM-11].
+- `SavedView { id, name, camera, visibility, explode, xray }` [VIEW-08].
+- `Sheet { id, name, paper, orientation, titleBlock, views: SheetView[] }` with `SheetView { id, source: 'front'|'top'|…|ViewId, scale, position, scope: 'model'|AsmId|DefId, dimOverrides }`. When `model.sheets === null`, the default set (§13.4) is generated on demand. The first edit to a sheet saves the whole generated set [OUT-01].
+
+### 5.7 Identity and hashing
+
+- IDs are 12-character random base-36 strings, unique within a file. Pasting into another model generates new IDs [SEL-21].
+- The **evaluation key** of an instance is a 64-bit FNV-1a hash of a canonical JSON encoding of the inputs that shape it **in its local frame**: the definition, plus each joint's type, resolved parameters and contact region (expressed in the instance's local frame). Linked copies with identical joints get the same key and share one evaluated mesh (§7.4).
+
+---
+
+## 6. State, commands and undo
+
+### 6.1 Store
+
+- One **immutable** `Model` per window, held in a Solid signal. Updates go through Immer `produce`, which keeps everything that didn't change *by reference*.
+- Solid memos select by ID (e.g. `instance(id)`, `resolvedPlacement(id)`). Their equality check is by reference, so editing one part re-runs only that part's memos. This gives Solid's fine-grained reactivity on top of an immutable model [ARCH-04].
+- UI-only state (selection, hover, active tool, viewport cameras, panel layout) lives in separate Solid stores and is **never** part of undo [HIST-03].
+
+### 6.2 Commands
+
+```ts
+interface Command<A> {
+  id: string;                     // 'part.stretch'
+  label: (args: A, m: Model) => string;   // 'Stretch Leg' [HIST-04]
+  apply: (draft: Draft<Model>, args: A, ctx: CommandCtx) => void | CommandError;
+}
+```
+
+- `dispatch(cmd, args)` runs `produceWithPatches`, then pushes `{label, patches, inversePatches}` onto the undo stack (at least 200 entries [HIST-01]) and sends the patches to the worker (§7.1).
+- **Transactions for drags** [HIST-02, MEAS-08]: `beginPreview()` → any number of `preview(cmd, args)` calls → `commit()` or `cancel()`. Previews change the live model and the worker, but only the combined net change goes onto the undo stack. `cancel()` applies the inverse patches.
+- Copy/paste between windows [FILE-11, SEL-21]: the selected instances, their definitions, the joints *between* them and any assemblies are serialized as `{"mnwd-clipboard": 1, …}` JSON text on the system clipboard. Pasting re-creates them with new IDs.
+
+### 6.3 Propagation of stretches (PARAM-03)
+
+This is implemented in `commands/propagate.ts` and called by the stretch and driving-dimension commands. Given instance `P`, its face `F` and a displacement `d` along the face normal `n`:
+
+1. **Seed**: the parts joined to `P` **at face `F`** (joints whose host or guest face on `P` is `F`). Parts that merely touch `F` are ignored (rule 1).
+2. **Fixed set** = `P` plus every part reachable from `P` through joints at `P`'s *other* faces, without passing through a seed part. These parts never move (rule 3).
+3. **Flood** out from the seed through all joints, without passing into `P` or the fixed set (rule 2). Each reached part `Q` is classified:
+   - **Moves** if none of `Q`'s joints connect to the fixed set.
+   - **Stretches** (R-1) if `Q` is also joined to the fixed set and is a box-like part whose L, W or T axis lines up with `n`. The face of `Q` on the moving side moves by `d`, and the opposite face stays put.
+   - **Blocks** the operation if `Q` is joined to the fixed set but can't stretch along `n` (rotated or curved). The reason is reported.
+4. **Link groups**: if any moved or stretched part belongs to a link group, the change is applied through the group (§5.2), and its other copies join the moving set for collision checks [COLL-06].
+5. **Collision limit**: the largest allowed `d` is the minimum, over the whole moving set, of the free distance to obstacles outside the moving set (§9.2) (rule 4).
+
+---
+
+## 7. Geometry evaluation
+
+### 7.1 Worker and protocol
+
+- One geometry **worker per window**. It holds the manifold-3d WASM module, a mirror of the model (kept current by applying Immer patches), the evaluation caches and the collision structures.
+- Comlink API:
+
+```ts
+interface GeometryWorker {
+  init(model: Model): Promise<void>;
+  applyPatches(patches: Patch[]): void;
+  evaluate(instIds?: InstId[]): Promise<EvalResult[]>;              // dirty instances when omitted
+  maxStretch(q: StretchQuery): Promise<number>;                     // §9.2
+  maxMove(q: MoveQuery): Promise<Vec3Limit>;
+  maxRotate(q: RotateQuery): Promise<number>;
+  checkModel(): Promise<Problem[]>;                                 // [COLL-10]
+  sections(q: DrawingQuery): Promise<DrawingGeometry>;              // §13.2
+}
+
+interface EvalResult {
+  instId: InstId; key: string;
+  mesh?: { positions: Float32Array; normals: Float32Array; indices: Uint32Array; tags: Uint16Array; uvs: Float32Array }; // only when key not cached on main
+  edges?: Float32Array;            // feature-edge segments (local)
+  bbox: [Vec3, Vec3];              // local
+  overall: { L: number; W: number; T: number };  // incl. extensions [§5.4]
+  volume: number;
+  derived: DerivedItem[];          // loose tenons, splines, dowels, biscuits, hardware [JOIN-13]
+  errors: GeometryError[];         // contained failures [NFR-23]
+}
+```
+
+- Typed arrays are **transferred**, not copied. The main thread keeps a geometry cache keyed by evaluation key, so a mesh is only sent when the key is new.
+
+### 7.2 Kernel interface
+
+```ts
+interface Kernel {
+  box(size: Vec3): Solid;  cylinder(r: number, h: number, segments: number): Solid;
+  extrude(poly: Polygon2D, h: number): Solid;  revolve(profile: Polygon2D, segments: number): Solid;
+  sweep(profile: Polygon2D, path: Polyline3D): Solid;
+  union(a: Solid, b: Solid): Solid;  subtract(a: Solid, b: Solid): Solid;  intersect(a: Solid, b: Solid): Solid;
+  batchSubtract(a: Solid, cutters: Solid[]): Solid;   // union the cutters, then one subtract
+  transform(s: Solid, m: Affine): Solid;
+  tag(s: Solid, tag: number): Solid;                  // triangle provenance
+  volume(s: Solid): number;  bbox(s: Solid): [Vec3, Vec3];
+  toMesh(s: Solid): MeshData;                          // includes per-triangle tags
+  dispose(s: Solid): void;
+}
+```
+
+The manifold-3d adapter tracks where every triangle came from (manifold records the original mesh of each triangle). Each blank and each cutter is tagged before the booleans run, so after booleans every triangle is known to belong to the blank's face `T+`, to the cutter of joint *j*, and so on. These **tags** drive face picking (§10.4), the joint highlight [JOIN-09] and UV generation (§10.3). WASM objects are freed through a scoped arena (`using`-style helper), so there are no leaks [NFR-23].
+
+### 7.3 Per-instance pipeline
+
+All of these steps run in the instance's **local frame**:
+
+1. **Blank**: from the part kind (box, cylinder, extruded outline, revolved profile with square sections, swept lamination).
+2. **Joint additions**: the extensions (tenons, tongues) from every joint where this instance is the guest, unioned in.
+3. **Taper**: the blank is cut with half-space wedges [SHAPE-03].
+4. **Shaping cutters**: each edge op makes a cutter by sweeping the **negative** of the router-bit profile along the edge (for a roundover, the square minus a quarter circle). The cutters are clipped to the op's stop range. Auto-stops (§7.6) shorten a cutter where the edge runs into a joint's footprint [SHAPE-01..09].
+5. **Joint subtractions**: mortises, dadoes, grooves, rabbets, sockets, shoulder cuts, dowel and biscuit holes, all in one batched subtract.
+6. **Tag, mesh, measure**: tags, `toMesh`, UVs, feature edges (dihedral angle > 20°), bounding box, volume.
+
+Joint cuts come **after** shaping so a mortise cuts cleanly through a chamfered or tapered face. Tapers come before shaping so roundovers follow the tapered faces.
+
+**Faceting** [SHAPE-10]: the segment count for a curve of radius *r* is chosen so the chord error stays under `0.002″` (`0.05 mm`), clamped to 8–96 segments per full circle. Faceting is the same everywhere in the model, so linked copies are identical.
+
+**Failure containment** [NFR-23]: each pipeline step runs inside a try/catch. If a joint or shaping op fails, that feature is skipped, the part is evaluated without it, and an error naming the feature goes to the problems drawer. A failed blank is shown as an outlined bounding box.
+
+### 7.4 Caching and incremental evaluation
+
+- **Dirty tracking**: patches are mapped to the instances they affect. That covers the instance itself, every instance sharing its definition, and both sides of every joint touching it. Its evaluation key is recomputed, and a key that's already cached costs nothing.
+- **Cache**: an LRU of evaluated solids and meshes keyed by evaluation key, sized at 2× the instance count. Identical linked copies share one entry, including mirrored copies, because the mirror is applied by the renderer.
+- **Drags** [NFR-02]: during a preview, the moving parts are first redrawn from their blanks (no booleans, under 1 ms). The worker evaluates the exact geometry at most once per animation frame, newest request first; stale requests are dropped. The budget is under 100 ms for one part plus its joint partners on the baseline machine [NFR-02].
+
+### 7.5 Joint type modules
+
+```ts
+interface JointType<P> {
+  id: JointTypeId; label: string; category: 'wood' | 'hardware';
+  validPlacement(ctx: ContactCtx): PlacementCheck;                 // [JOIN-01]
+  defaults(ctx: JointCtx): P;                                      // rules of thumb [JOIN-02]
+  paramsSchema: ParamSpec<P>[];                                    // drives the properties pane
+  build(ctx: JointCtx, p: P): {
+    host:  { add: SolidSpec[]; cut: SolidSpec[] };
+    guest: { add: SolidSpec[]; cut: SolidSpec[]; extensions: Extension[] };
+    derived: DerivedItem[];                                        // loose tenon, splines, dowels…
+    footprint: { host: Region3D[]; guest: Region3D[] };            // for auto-stops (§7.6)
+    dims: DimHint[];                                               // detail drawing dimensions [OUT-03]
+  };
+}
+```
+
+- **Contact context**: found by testing the two instances' oriented boxes for face pairs that are flush and facing each other (within `EPS`) with overlapping area. It holds the **joint frame** (origin at the corner of the contact region, `n` pointing into the host, `u`/`v` along the guest's W and T), the contact rectangle, both parts' sizes, their species and whether each is hard- or softwood (for the dovetail ratio), and the **tool inventory**.
+- **Snapping to tool sizes** [JOIN-08]: `defaults` and parameter edits snap to the nearest entry in `data/tools.json` (chisels, straight bits, dado widths, Domino sizes, biscuits, dowels). A typed value that isn't a tool size is kept and marked "no matching tool".
+- **Colliding tenons** [JOIN-10]: after every joint on a host is built, the worker checks each pair of tenon extensions for intersection inside the host. Each colliding pair is clipped by the plane that bisects the angle between their joint normals, offset by a 1/32″ (1 mm) gap.
+- The **frame-and-panel generator** [JOIN-T22] is a *command*, not a joint type. From an opening or the outer size, it creates stiles, rails and a panel (as instances in a new assembly), joins them with mortise and tenon or cope-and-stick plus a panel groove, sizes the panel's expansion gap from the movement estimate [GRAIN-03] and optionally adds a raised-panel op [SHAPE-06]. It's then edited like any other set of parts. The trivet reuses it with six mitered frame members.
+- **Hardware joints** [HW-02, JOIN-14] are joint types with `category: 'hardware'`. They add hardware instances (pocket screws, cam locks) and their bores, and those items appear in the hardware list.
+
+### 7.6 Automatic stops at joints (SHAPE-08)
+
+For each shaped edge, the worker collects the joint **footprints** on that part (the regions where a mating part sits against a face next to the edge). Wherever a footprint overlaps the edge, the edge is cut out of the cutter's range, plus the op's `clearance` (default 0). The resulting intervals become separate cutter sweeps. So a roundover on a leg's corner stops where the apron meets it.
+
+---
+
+## 8. Part creation and manipulation
+
+### 8.1 Creating parts (SEL-01..07)
+
+1. The toolbar's **Create** group sets the kind (board, panel, cylinder, solid) and the stock size from `data/stock.json`: board thicknesses, the panel's actual thicknesses, cylinder diameters, each with separate inch and metric lists [SEL-02, SEL-03].
+2. **On pointer down**, the tool picks a creation plane:
+   - If the pointer is over a part face, use that face's plane. The new part will sit **flush on the viewer's side** of the face [SEL-06, SEL-07].
+   - Otherwise, in a standard view, use the plane through the UCS origin perpendicular to the line of sight [SEL-06].
+   - Otherwise (iso or orbited view), use the standard plane most nearly facing the screen [SEL-07].
+3. **Drag** a rectangle in that plane, with snapping (§8.4). Increments follow the slider step, and the dimensions show live [SEL-04]. Typing digits during the drag opens an inline `L, W` entry.
+4. **Release**: the longer side becomes L (the grain direction), and the thickness extrudes toward the viewer [SEL-05]. For a cylinder, the drag's long axis becomes the cylinder axis and the length, and the diameter comes from the toolbar.
+5. The part gets an auto-generated name ("Board 7") [PART-10] and the model's default material.
+
+### 8.2 Move, stretch and rotate
+
+- **Selection handles** (drawn in the overlay): a stretch arrow on each face [SEL-14], move arrows along the three axes plus plane squares [SEL-15], and rotation arcs about the part's own axes and the world axes [PART-11].
+- **Stretch**: the opposite face stays fixed. The drag value is projected onto the face normal and clamped by `maxStretch` (§9.2). Propagation follows §6.3.
+- **Move**: a single-axis or in-plane delta, clamped by `maxMove`, which stops flush at the obstacle's face [COLL-02, SEL-17].
+- **Rotate**: angles snap to 15°, 30°, 45°, 60° and 90° [PART-11], clamped by `maxRotate`.
+- **Exact entry**: typing digits during any drag opens the inline entry box [SEL-15].
+- **Pressure fine control** [INPUT-20], when enabled: the drag delta is scaled by `0.25 + 0.75·p`, where *p* is the pen pressure normalized over the range 0.2–0.8.
+
+### 8.3 Mirror and arrays
+
+- **Mirror** [DUP-02]: pick a plane (a part face, the plane between two faces, or a world plane through a picked point). The command creates the reflected copy in the same link group (creating the group if needed). Joints between parts that are mirrored together, and that would still touch after mirroring, are offered for duplication in a confirm dialog [DUP-08].
+- **Linear array** [DUP-05]: a count plus a spacing, or a count spread evenly between two picked points.
+- **Polar array** [DUP-06]: an axis (world Z through a picked point, or a part axis) and a count, with copies evenly spaced over 360° or over an entered angle.
+
+### 8.4 Snapping and inference (`snapping/`)
+
+- **Candidates**, collected from evaluated geometry within 12 px of the pointer: vertices, edge midpoints, face centers, edges, faces, the UCS origin and the grid.
+- **Inference**: alignment with other parts' faces along the X, Y and Z axes (dashed guide lines), plus parallel and perpendicular cues [SEL-16].
+- **Priority**: vertex > midpoint > face center > alignment > edge > face > increment.
+- **Increment snapping**: values snap to the model's slider step [SEL-18]. Holding **Shift** during a drag turns snapping off (R-3).
+
+---
+
+## 9. Collisions (COLL)
+
+### 9.1 Detection
+
+- **Broad phase**: an AABB tree over each instance's world bounding box, rebuilt incrementally. With 500 parts or fewer, a sweep-and-prune pass is also adequate.
+- **Narrow phase**: the kernel intersects the two **evaluated** solids (after joinery), and the pair is an error if the result's volume is greater than `EPS³ × 1000`. Because the solids already include their joinery, a tenon sitting in its mortise doesn't count as an overlap, and faces that merely touch give zero volume [COLL-04].
+- **Exclusions**: pairs listed in `allowOverlapWith` [COLL-08], hidden parts (still checked; hiding isn't an exemption) and parts in other assemblies (still checked).
+- `checkModel` runs after every commit (debounced by 300 ms). Each overlapping pair becomes a problem, and the intersection mesh is drawn in red in the viewport [COLL-01, UI-04].
+
+### 9.2 Prevention during drags
+
+- **Box-like parts aligned with the axis** (the common case): the free distance is computed analytically. For each obstacle whose projection overlaps the moving set's projection on the plane perpendicular to the drag (excluding the `EPS` band where faces only touch), it's the gap between the facing faces along the drag direction.
+- **General case** (rotated or curved parts, rotations): a bisection search over the drag parameter, using the narrow-phase test above. It runs 12 iterations, or 6 while the drag is still live with exact refinement on release.
+- **Moving set**: the dragged part, its link-group copies [COLL-06] and the parts carried along by propagation (§6.3).
+- **Parts already colliding** [COLL-05]: obstacles that overlap the moving set when the drag starts are left out until they separate.
+- **Bypasses**: sketch mode [COLL-07] and typed values [COLL-03] skip prevention. Any intersection that results is flagged instead.
+- The value returned is also used to **cap the MEAS slider range** [MEAS-05].
+
+---
+
+## 10. Rendering
+
+### 10.1 Renderer and viewports
+
+- **One** `WebGLRenderer` and **one** canvas fill the drawing panel. Viewports are drawn with `setViewport`/`setScissor`, so there's one GL context and shared geometry for every layout [UI-06].
+- Each viewport has its own camera (orthographic by default [VIEW-01]) and a `viewKind`: `front | back | left | right | top | bottom | iso | free`.
+- **Linked viewports** [UI-12] share a single *drafting frame*: one world-units-per-pixel scale and one pan center in world coordinates. Each standard view projects that center onto its own two axes, so Front and Top share X, and Front and Right share Z. Zooming or panning any standard view updates the shared frame. The Iso view keeps its own camera, but zoom-to-fit applies to it too.
+- Switching to a standard view animates the camera over 200 ms (slerped rotation, eased zoom) [VIEW-02].
+- Orbiting a standard view [INPUT-04] turns it into `free`, which hides dimensions [DIM-02]. Clicking a standard-view button snaps it back.
+- **Render on demand**: frames are drawn only when the scene, camera or overlay changes.
+- **High-DPI** [NFR-11]: the pixel ratio is `devicePixelRatio`, capped at 2. Lines and text live in the SVG overlay, so they stay crisp.
+
+### 10.2 Scene synchronization
+
+`render/sceneSync.ts` keeps one `THREE.Mesh` and one `THREE.LineSegments` (for edges) per instance, keyed by instance ID:
+
+- Placement memo changes → update the object's world matrix. Three.js flips face winding automatically when the matrix determinant is negative, which handles mirrored copies.
+- Evaluation key changes → swap in the cached `BufferGeometry`. Instances with the same key share one geometry object.
+- Material, opacity or visibility changes → update the material or flags.
+
+With up to 500 meshes, that's about 1,000 draw calls, which fits easily on the baseline integrated or 4 GB GPU at 60 fps [NFR-01]. If profiling shows otherwise, linked copies can switch to `InstancedMesh`.
+
+### 10.3 Materials and appearance
+
+- **Flat mode**: `MeshStandardMaterial` in the species' representative color, with a slightly darker tint on end grain (from the tags). Paint uses the palette's hex color [MAT-05, MAT-07].
+- **Texture mode**: CC0 grain textures, loaded lazily per species and cached by the service worker [NFR-05]. UVs come from the worker: box projection in the **part's local frame**, aligned with the grain axis, with end-grain faces mapped to the end-grain texture.
+- **Opacity** [VIEW-05] = the model's opacity × the part's override. Transparent parts render in a second pass (depth writes off, sorted back to front). Edges are always drawn opaque so the outline stays readable.
+- **Joint highlight** [JOIN-09]: when on, triangles tagged with a joint cutter are colored with the highlight color through a vertex-color attribute.
+- **Sheet goods**: edges show a ply-stripe texture in texture mode. Edge banding is a thin extra solid in the blank [PART-03, MAT-03].
+
+### 10.4 Picking and hover
+
+- `three-mesh-bvh` accelerates raycasting. A hover pick runs on every `pointermove`, including pen hover with no buttons pressed, and must take under 1 ms [INPUT-11].
+- The face under the pointer is identified from the triangle's tag, which maps to a named face (`T+`) or a joint face. Edges are picked by their screen-space distance (under 6 px) to the feature-edge segments.
+- **Clicking through stacked parts** [SEL-20]: repeated clicks at the same spot step through the ray's hits.
+
+### 10.5 Edges and X-ray
+
+- The feature edges come from the worker. Silhouette edges of curved parts are computed per view in the drawing pipeline only. On screen, the dihedral-angle edges plus shading are enough [VIEW-11].
+- **X-ray** [VIEW-07]: the edges are drawn twice, first with `depthFunc = GreaterDepth` and a dashed, dim material (the hidden lines), then normally. Faces are drawn at 15% opacity.
+
+### 10.6 Overlay (SVG)
+
+Each viewport has an absolutely positioned `<svg>` rendered by Solid, holding the dimensions, handles, snap markers, guides, the inline entry box and the prompts.
+
+- Overlay elements subscribe to that viewport's camera signal and project their 3-D anchors to screen pixels, so Solid updates only the attributes that change [DIM-04].
+- Text is drawn at a constant `dimTextSize` pixels. Dimension text is always horizontal or aligned to read from bottom to top, never upside down [DIM-10].
+
+### 10.7 Exploded view (VIEW-06, R-6)
+
+- Each instance's displacement is `Σ over assembly levels of k · (center(item) − center(parent))`, where `k` is the explode factor (a slider from 0 to 1.5).
+- The displacement is applied as a render-only offset, so the model doesn't change.
+- Exploded views can be saved [VIEW-08] and placed on drawing sheets [OUT-05].
+
+---
+
+## 11. Input
+
+### 11.1 Pointer normalization (`input/pointer.ts`)
+
+- The viewport handles **Pointer Events** only, with `setPointerCapture` on press.
+- Buttons are read from `event.buttons`: 1 = left (pen tip), 2 = right (lower switch), 4 = middle (upper switch) [INPUT-12]. `pointerType` and `pressure` are passed on to the tools.
+- **Jitter** [INPUT-13]: a press that moves less than the threshold (4 CSS px for a pen, 2 px for a mouse; adjustable in preferences) before release counts as a click.
+- **Press-and-hold** [INPUT-14]: a pen tip held for 600 ms without moving past the threshold opens the context menu.
+
+### 11.2 Navigation controller (`input/navigation.ts`)
+
+| Gesture | Action | Req |
+|---|---|---|
+| Middle-drag | Pan (moves the shared drafting frame in linked standard views) | INPUT-02 |
+| Ctrl + middle-drag | Zoom about the press point: drag up = zoom out, down = zoom in | INPUT-03 |
+| Alt + middle-drag | Orbit around the selection's center, or the model's center if nothing is selected | INPUT-04 |
+| Wheel | Zoom toward the cursor | INPUT-05 |
+| Right click | Context menu | INPUT-06 |
+
+**Browser defaults suppressed** [INPUT-07]: `mousedown` with button 1 (middle) → `preventDefault`, which stops autoscroll and paste. `contextmenu` → `preventDefault`. An Alt `keydown`/`keyup` that is part of a navigation gesture → `preventDefault`, which keeps Chrome's menu from taking focus on Windows. This needs testing in the installed PWA window (see plan task 0.6).
+
+### 11.3 Keyboard map
+
+| Key | Action |
+|---|---|
+| F / B / L / R / T / U / I | Front, Back, Left, Right, Top, Bottom (U = underside), Iso, when the viewport has focus [INPUT-09] |
+| Z | Zoom to fit. Shift+Z = zoom to selection |
+| Esc | Cancel the tool or clear the selection |
+| Delete | Delete (with the linked "one / all" prompt) |
+| Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z | Undo / redo |
+| Ctrl+C / X / V | Copy / cut / paste |
+| Ctrl+N / O / S / Shift+S | New window / open / save / save as |
+| Digits during a drag | Inline exact entry |
+
+A **recommended Intuos Express Key map** (for example Undo, Esc, Front, Top, Right, Iso, toggle dimensions, toggle opacity) is shipped as a reference card under Help [INPUT-17, LIB-03].
+
+### 11.4 Tools
+
+Every tool implements one state-machine interface:
+
+```ts
+interface Tool {
+  id: ToolId; cursor: string; prompt: Accessor<string>;              // status bar [UI-05]
+  onHover?(e: ToolPointer): void;  onDown?(e): void;  onMove?(e): void;  onUp?(e): void;
+  onKey?(e: KeyboardEvent): boolean;  onCancel?(): void;
+  overlay?: Component;                                                // previews, guides
+}
+```
+
+The tools are Select (the default, with handles), Create (one per kind), Move, Rotate, Mirror, Linear array, Polar array, Joint (one per joint type: pick the type, then the host, then the guest [JOIN-01]), Shape (one per op), Dimension, Measure [DIM-14] and Set origin [MODEL-02].
+
+**Pie menu** [INPUT-21]: a right-*drag* (a press with the lower switch, then a move past the threshold) opens an eight-way radial menu of the active tool group, and releasing in a sector picks it. A plain right *click* still opens the context menu.
+
+---
+
+## 12. User interface (SolidJS)
+
+### 12.1 Shell
+
+The shell is a CSS grid: menu bar / toolbar / [parts tree | viewports | properties] / problems drawer / status bar [UI-01]. Splitters between the panes are draggable, and their sizes are saved in preferences [UI-07]. The theme uses dark blue, gray and white CSS custom properties [UI-09].
+
+### 12.2 Components
+
+| Component | Notes | Req |
+|---|---|---|
+| `MenuBar` | Custom drop-down menus with keyboard navigation | UI-02 |
+| `Toolbar` | View buttons, Create with stock drop-down, tool groups; 32 px or larger targets; tooltips | UI-03, UI-08, LIB-03 |
+| `PartsTree` | Assemblies → instances → joints and shaping ops; drag to regroup; visibility, lock and isolate toggles; linked-copy badge "1 of 4" | UI-01, DUP-10, VIEW-10 |
+| `PropertiesPane` | Switches on selection context: part / joint / shaping op / assembly / dimension / multi-selection / model | PROP-01..08 |
+| `Accordion` | Joint and shaping sections inside the part properties | PROP-01 |
+| `MeasureInput` | Text box + up/down arrows, slider below; preview and commit; ranges; quick picks | MEAS-01..10 |
+| `ProblemsDrawer` | Grouped problems with a count badge; click to select and frame | UI-04 |
+| `StatusBar` | Tool prompt, cursor coordinates (UCS), selection count, sketch-mode indicator | UI-05, COLL-07 |
+| Dialogs | Delete one/all, confirm joint duplication, crash recovery, unsaved changes, file errors | DUP-07, DUP-08, FILE-08 |
+| `SheetEditor` | Drawing-sheet layout: place, scale and move views; title block | OUT-01 |
+| `CutListView`, `RoughListView`, `HardwareList`, `CuttingDiagramView` | Tables with CSV export and printing | OUT-10..13, HW-03 |
+| `PaletteManager` | Create, edit, import and export palettes; the Sherwin-Williams palette can be hidden | MAT-08, MAT-13, MAT-14 |
+
+### 12.3 MeasureInput behavior
+
+- **Text box**: parsed on Enter or blur, reverted with Escape, red underline on invalid input. A mouse wheel over it steps by the arrow step [MEAS-06, MEAS-09].
+- **Arrows**: each click steps by the arrow step (1/16″ or 1 mm), Shift-click by 10×. Holding repeats, starting after 400 ms and speeding up to 20 steps per second [MEAS-07].
+- **Slider** (directly below): snaps to the slider-step stops. Uses pointer capture, so it works with the pen. Dragging previews the change, and release commits it as a single undo step [MEAS-08].
+- **Range** [MEAS-05]: `min = 0`, `max = min(collisionLimit, max(fixedMax(field), 1.5 × value))`. The fixed maximums are thickness 4″ / 100 mm and length or width 96″ / 1500 mm. A typed value outside the range is accepted, and the range expands to include it.
+- **Quick picks**: thickness fields have a drop-down of stock sizes [MEAS-10].
+
+---
+
+## 13. Dimensions and drawings
+
+### 13.1 Auto dimensions (`dims/`)
+
+Auto dimensions are generated per standard view and per drawing view [DIM-01, DIM-02]:
+
+1. **Overall**: the model's extents along the view's two axes.
+2. **Part sizes**: the L, W and T values that lie in the view plane, shown once for each group of linked copies (on the first copy) to reduce clutter.
+3. **Gaps and offsets**: for each pair of neighboring parallel faces along an axis that faces each other across empty space (leg set-back, shelf spacing). Chains of equal spacings are merged into one "N × spacing" label.
+4. **Joint dimensions**: only in detail views, from the joint modules' `dims` hints [OUT-03]. They use the joinery precision [MODEL-06].
+
+**Stable keys**: `kind:instId|defId:axis:view[:feature]`. A stored override (offset or deleted) [DIM-03, DIM-07] is applied by key, and "Restore auto dimensions" removes the overrides for a part or view [DIM-08].
+
+**Clutter avoidance** [DIM-13]: dimensions are stacked greedily in rows, shortest first, away from the geometry, with each row spaced 1.5× the text height from the last. A user-placed offset takes precedence.
+
+**Driving dimensions** [DIM-09, PARAM-04]: each auto dimension records the parameter path it measures (`{inst, param: 'L'}` or `{gap: [instA.face, instB.face]}`). Double-clicking opens `MeasureInput` inline. Committing runs `part.stretch` (which propagates as in §6.3) or a move that sets the gap. Typed values skip collision prevention [COLL-03].
+
+### 13.2 Drawing geometry (hidden-line removal)
+
+The worker builds 2-D line work for a view direction and scope:
+
+1. Collect the **feature edges** (dihedral angle > 20°) of every instance in scope, transformed to world space.
+2. Add the **silhouette edges** for that view direction (edges where one adjacent triangle faces the viewer and the other faces away). These matter for cylinders and turned parts.
+3. Split every edge at its intersections with the projected edges of other parts. Then test each piece's midpoint for visibility with a ray cast toward the viewer against a BVH of the scope's triangles (with an `EPS` offset), and mark the piece visible or hidden.
+4. Merge pieces that line up end to end, and return polylines tagged `visible` or `hidden`, plus face-region polygons for optional fills.
+
+The result is exact for planar faces, which covers almost all of the geometry. Curves are as accurate as the faceting (§7.3), which is well below what a plotter can show.
+
+### 13.3 Sheets, print and export
+
+- Sheets render to **SVG** in paper units, with `viewBox` in inches or millimeters so 1:1 prints are true to scale [OUT-04]. A sheet contains:
+  - the views (visible lines solid, hidden lines dashed as an option)
+  - the dimensions (the same generator, laid out in paper space)
+  - a title block (project, sheet, scale, date, units) [OUT-02]
+  - a parts table.
+- **Print / PDF**: a print route renders the chosen sheets one per page with CSS `@page { size: … }`, and the user prints or saves to PDF from Chrome's dialog. **1:1 templates** larger than the paper are tiled across pages with overlap marks [OUT-04].
+- **SVG export**: the sheet SVG, or the outline of a single part face [OUT-20].
+- **DXF export**: a small writer for DXF R12 ASCII (LINE, LWPOLYLINE, ARC, TEXT, layers `VISIBLE`, `HIDDEN`, `DIM`). The units are written to the `$INSUNITS` header [OUT-20].
+
+### 13.4 Default sheet set (OUT-01)
+
+When `model.sheets === null`, the default sheets are:
+
+1. **Overall**: Front, Top and Right at a fitted standard scale, plus Iso, the title block and the parts table.
+2. **One sheet per assembly** with more than one part: the assembly's three views plus Iso, and an exploded Iso if the assembly has joints.
+3. **Detail sheets**: one view block per unique definition, showing the three views of the part with its joinery dimensions, packed several to a sheet [OUT-03].
+
+Standard scales are 1:1, 1:2, 1:4, 1:8, 1:12 and 1:16 for inch models, and 1:1, 1:2, 1:5, 1:10 and 1:20 for metric.
+
+---
+
+## 14. Shop outputs
+
+### 14.1 Cut list (OUT-11)
+
+- **Rows**: instances are grouped by evaluation key (linked copies with identical joinery → one row with a quantity [DUP-12]). Each row has the label, name, quantity, overall L × W × T [§5.4], material, grain note and notes.
+- **Derived items** from joints (loose tenons, splines, dowels, biscuits) are added as their own rows [JOIN-13].
+- **Glued-up panels** [GRAIN-05] show as one row for the panel, with indented rows for the individual boards (width ÷ N, plus a 1/4″ jointing allowance per board).
+- **CSV export** uses UTF-8 and quotes per RFC 4180. Lengths are formatted in the model's display format, with an extra decimal column for spreadsheets.
+
+### 14.2 Rough lumber list, board feet and weight
+
+- **Rough size** [OUT-12]: length + the length allowance (default 4″), width + the width allowance (default 1/2″), and the nominal thickness from R-5. A part's own allowances take precedence [PART-14].
+- **Board feet** [OUT-13] = nominal T (in) × rough W (in) × rough L (in) / 144, totaled by species and with the waste factor applied. Metric models also show m³.
+- **Sheet goods**: area per material, and a sheet count from the cutting-diagram result (or the area estimate before that exists).
+- **Weight** [MAT-11] = Σ volume × density (`species.json`, at 12% moisture content), for wood and non-wood parts. Hardware has a nominal weight.
+
+### 14.3 Cutting diagrams (OUT-10, Phase 4)
+
+- **Input**: the stock inventory, by species and thickness. Boards are lengths (with optional widths), and sheets are length × width. The kerf width is a setting (default 1/8″ or 3 mm).
+- **Solid lumber**: parts are first grouped by species and nominal thickness. Narrow boards are packed by **first-fit decreasing** on rough length. Wide boards use **guillotine 2-D packing** (best-area-fit with splitting along the shorter leftover). Parts are never rotated against the grain.
+- **Sheets**: guillotine packing with a choice of rip-first or crosscut-first. Rotation is allowed only for materials with no grain (MDF, melamine) or when a part is marked "grain doesn't matter".
+- **Output**: SVG diagrams per board or sheet, with part labels, plus an "extra stock needed" list when the inventory runs short.
+
+### 14.4 Wood movement and warnings (GRAIN, Phase 4)
+
+- **Movement** = width × coefficient (tangential, or radial for quartersawn stock; from `species.json`, USDA Wood Handbook values) × ΔMC, where ΔMC comes from the model's humidity range [GRAIN-03].
+- **Cross-grain warnings** [GRAIN-02] are rules over joints (all are warnings only):
+  - long-grain-to-cross-grain glue contact wider than 3″ (75 mm)
+  - a panel in a groove with an expansion gap smaller than the estimated movement
+  - a solid top glued along its width.
+
+---
+
+## 15. Persistence
+
+### 15.1 Files (File System Access API)
+
+- **Open**: `showOpenFilePicker({ types: [{ description: 'Emmenwood Designer model', accept: { 'application/vnd.emmenwood.mnwd+json': ['.mnwd'] } }] })`.
+- **Reading**: if the first two bytes are the gzip signature (`1F 8B`), the file is decompressed with `DecompressionStream('gzip')`. The JSON is parsed, checked with **Valibot** against the schema for its version, migrated step by step (`migrations/vN_to_vN+1.ts`), and only then loaded [FILE-09].
+- **Bad files**: any failure leaves the current window's model untouched and shows the error [NFR-22]. A file newer than the app is refused with a clear message [FILE-09].
+- **Save**: `handle.createWritable()` → write → `close()`. Chrome writes to a temporary swap file and replaces the original on close, so saves are atomic [NFR-21].
+- **Changed on disk** [FILE-12]: before saving, compare the file's current `lastModified` with the value recorded when it was opened or last saved. If they differ, ask before overwriting.
+- **Unsaved changes** [FILE-05]: a dirty flag drives the title (`• Model name`) and a `beforeunload` prompt.
+
+### 15.2 Windows and launching (FILE-11, FILE-07)
+
+- **One model per window.** "New" and "Open" use the current window if it holds an empty, unchanged model. Otherwise they open a new window with `window.open('/?session=…')`.
+- **Passing a file to a new window**: the `FileSystemFileHandle` is put in IndexedDB under a one-time token in the URL, and the new window reads it.
+- **File handling**: the manifest declares `file_handlers` for `.mnwd` and `launch_handler: { client_mode: 'navigate-new' }`, so each opened file gets its own window. `window.launchQueue` delivers the handle [FILE-07].
+- **Copy/paste between windows** uses the system clipboard (§6.2).
+
+### 15.3 Autosave and recovery (FILE-08, NFR-20)
+
+- Each window holds a **Web Lock** named `session:<id>` for as long as it's open.
+- When the model is dirty, it's autosaved to OPFS at `autosave/<sessionId>.json` every 30 s, on `visibilitychange` to hidden, and before a large command (such as paste or delete-all). A small metadata record (title, time, original file handle) goes in IndexedDB.
+- **On startup**, any autosaves whose session lock isn't held belong to crashed or killed windows. The app offers to recover them (into new windows) or discard them.
+- After an explicit save, the session's autosave is deleted.
+
+### 15.4 IndexedDB stores
+
+| Store | Contents | Req |
+|---|---|---|
+| `recent` | File handles, names, thumbnails, last-opened time (20 most recent) | FILE-06 |
+| `prefs` | User preferences (theme, panel sizes, step defaults, jitter, pressure, new-model units) | HIST-05 |
+| `palettes` | User palettes, plus the Sherwin-Williams palette's visibility flag | MAT-13, MAT-14 |
+| `library` | Saved assemblies (as clipboard-format JSON) and joint presets | ORG-03, LIB-02, JOIN-11 |
+| `handoff` | One-time file handles for new windows | FILE-11 |
+
+Library and palette items can be exported and imported as JSON files [HIST-06].
+
+---
+
+## 16. Data files (`src/data/`)
+
+| File | Contents | Source |
+|---|---|---|
+| `species.json` | id, name, hardwood/softwood, flat color, texture IDs, density, Janka hardness, tangential and radial coefficients | USDA Forest Products Lab *Wood Handbook* (public domain) |
+| `sheet-materials.json` | Baltic birch, veneer plywood, MDF, melamine, hardboard: actual thicknesses, density, grain flag | Common supplier specifications |
+| `nonwood.json` | Ceramic tile, glass, steel, brass: density, color | — |
+| `stock.json` | Toolbar thickness and diameter lists (inch and metric), nominal thickness list | Requirements SEL-02, SEL-03 |
+| `tools.json` | Chisels, straight bits, router-bit profiles (roundover, chamfer, cove, ogee, bead, raised panel), dado widths, Domino sizes, biscuits, dowels | Generic manufacturer size ranges [JOIN-08] |
+| `palettes/sherwin-williams.json` | number, name, hex (approximate), labeled "approximate" | Compiled once from public color listings. It's its own lazily loaded chunk, and the build flag `VITE_INCLUDE_SW=false` leaves it out [MAT-14] |
+
+Species and materials are maintained in the code [MAT-06].
+
+---
+
+## 17. PWA, deployment and security
+
+- **Service worker** (`vite-plugin-pwa`, `registerType: 'prompt'`): precaches the app shell, JS, CSS and the manifold WASM. Textures and the Sherwin-Williams palette are cached when first used. When a new version is waiting, a toast offers "Reload to update" [ARCH-07].
+- **Manifest**: name, icons, `display: standalone`, theme colors, `file_handlers`, `launch_handler`.
+- **Wrangler** (`wrangler.jsonc`): an assets-only Worker (no script) with `assets.directory = ./dist`, `not_found_handling = "single-page-application"`, and a custom-domain route for `designer.emmenwood.com` [DEV-03, ARCH-02].
+- **Headers** (`public/_headers`):
+  - `Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`. `wasm-unsafe-eval` is needed to compile the manifold WASM [NFR-31].
+  - Long-lived immutable caching for hashed assets, and `no-cache` for `index.html` and `sw.js`.
+- **No telemetry and no outbound requests** [NFR-32, NFR-30].
+
+---
+
+## 18. Performance budgets (NFR)
+
+| Budget | Target | How it's met |
+|---|---|---|
+| Pan/zoom/orbit, 500 parts | 60 fps | Static geometry, on-demand rendering, shared geometries; no per-frame work in Solid |
+| Edit one part + its joints (+ propagation) | < 100 ms | Worker evaluation, cache by key, analytic collision for box-like parts |
+| Collision during drags | ≥ 30 fps | Analytic free distance; bisection only for rotated parts; results limited to one per frame |
+| Hover pick | < 1 ms | BVH per geometry |
+| Open a 500-part file | < 2 s | Parallel evaluation in the worker, with cached keys reused across linked copies; geometry streamed to the renderer as it arrives |
+| Initial download | < 3 MB gzip, not counting the WASM | Code-split outputs and sheets; lazy textures and palettes |
+
+Every phase measures against these budgets using a synthetic 500-part benchmark file (`tests/fixtures/bench-500.mnwd`).
+
+---
+
+## 19. Testing strategy
+
+| Level | Tooling | What it covers |
+|---|---|---|
+| Unit | `bun test` | Parsing and formatting (table-driven), Immer commands and undo, link-group math, propagation (§6.3) graphs, joint defaults and tool snapping, auto-dimension keys, rough list and board feet, cutting-diagram packing |
+| Geometry | `bun test` + manifold-3d (it runs under Bun) | Each joint and shaping op: volume, bounding box, being a valid closed solid, no unintended collision with its partner; mirrored-copy equality; failure containment |
+| Golden | `bun test` + fixtures | The reference projects (§1.4 of the requirements): expected cut-list rows, overall size, part count, problem count = 0 |
+| Migration | `bun test` | Every `formatVersion` fixture opens and migrates [NFR-54] |
+| End-to-end | Playwright (Chromium) | Create, stretch, join, save/open (persistence behind an injected in-memory file system, since the native pickers can't be automated); pen input through CDP `Input.dispatchMouseEvent` with `pointerType: 'pen'` |
+| Performance | Playwright + the benchmark fixture | Frame time while orbiting, edit latency, open time compared with §18 |
+
+The GitHub Actions CI workflow is added near release [DEV-05]. Until then, `mise run check` runs lint, type-check and the tests locally.
