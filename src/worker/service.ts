@@ -5,6 +5,7 @@
  */
 
 import { applyPatches, enablePatches, type Patch } from "immer";
+import { Matrix4 } from "three";
 import { type CheckResult, CollisionChecker } from "../collision/narrow.ts";
 import {
   type ContributionSource,
@@ -15,7 +16,16 @@ import {
   noContributions,
 } from "../geometry/evaluate.ts";
 import type { Kernel } from "../geometry/kernel/interface.ts";
+import { explodeOffsets } from "../model/explode.ts";
+import { worldMatrix } from "../model/transforms.ts";
 import type { InstId, JointId, Model } from "../model/types.ts";
+import { eps } from "../model/units.ts";
+import {
+  type HlrPart,
+  hiddenLines,
+  type ViewBasis,
+  type ViewLines,
+} from "../outputs/drawing/hlr.ts";
 import { affectedInstances } from "./dirty.ts";
 
 enablePatches();
@@ -26,6 +36,13 @@ export interface EvalResult {
   key?: string;
   /** Joint IDs in the order of the key's contributions (tag table "joint" entries). */
   jointIds?: JointId[];
+}
+
+export interface ViewRequest {
+  view: ViewBasis;
+  scope?: InstId[];
+  /** Explode factor for exploded-view drawings [OUT-05]. */
+  explode?: number;
 }
 
 export interface EvalResponse {
@@ -61,6 +78,28 @@ export class GeometryService {
       this.cache.set(key, part);
     }
     return { key, part };
+  }
+
+  /**
+   * Drawing line work for a view (design §13.2) [OUT-02]: the visible instances in `scope`
+   * (default: all), optionally exploded, with hidden lines removed.
+   */
+  viewLines(req: ViewRequest): ViewLines {
+    const model = this.requireModel();
+    const ids = (req.scope ?? Object.keys(model.instances)).filter(
+      (id) => model.instances[id]?.visible,
+    );
+    const offsets = req.explode ? explodeOffsets(model, req.explode) : undefined;
+    const parts: HlrPart[] = [];
+    for (const id of ids) {
+      const p = this.partOf(id);
+      if (!p) continue;
+      const m = worldMatrix(model, id);
+      const o = offsets?.get(id);
+      if (o) m.premultiply(new Matrix4().makeTranslation(o[0], o[1], o[2]));
+      parts.push({ mesh: p.part.mesh, edges: p.part.edges, matrix: m.elements });
+    }
+    return hiddenLines(parts, req.view, eps(model.settings.units) / 10);
   }
 
   /** Overlapping pairs among `ids` (default: all) and everything else [COLL-01, COLL-10]. */

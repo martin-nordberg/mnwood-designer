@@ -13,9 +13,10 @@ import { createManifoldKernel } from "../geometry/kernel/manifold.ts";
 import { buildLegCorner, type SpikeResult } from "../geometry/spike/legCorner.ts";
 import { jointContributions } from "../joints/contributions.ts";
 import type { InstId, Model } from "../model/types.ts";
+import type { ViewLines } from "../outputs/drawing/hlr.ts";
 import { BenchEvaluator, type EvalStats, type InstanceEval } from "../spike/bench/evaluate.ts";
 import type { BenchModel } from "../spike/bench/model.ts";
-import { type EvalResponse, GeometryService } from "./service.ts";
+import { type EvalResponse, GeometryService, type ViewRequest } from "./service.ts";
 
 let kernelPromise: Promise<Kernel> | undefined;
 const kernel = () => {
@@ -74,6 +75,10 @@ const api = {
   async forget(keys: string[]): Promise<void> {
     (await service()).forget(keys);
   },
+  async viewLines(req: ViewRequest): Promise<ViewLines> {
+    return (await service()).viewLines(req);
+  },
+
   async checkOverlaps(ids?: InstId[]): Promise<CheckResult> {
     const r = (await service()).checkOverlaps(ids);
     const buffers = r.overlaps.flatMap((o) => [o.mesh.positions.buffer, o.mesh.indices.buffer]);

@@ -9,7 +9,8 @@ import { type Accessor, createSignal } from "solid-js";
 import type { CheckResult } from "../collision/narrow.ts";
 import type { ModelStore } from "../commands/store.ts";
 import type { InstId, JointId, Model } from "../model/types.ts";
-import type { EvalResponse } from "../worker/service.ts";
+import type { ViewLines } from "../outputs/drawing/hlr.ts";
+import type { EvalResponse, ViewRequest } from "../worker/service.ts";
 import type { EvaluatedPart } from "./evaluate.ts";
 
 /** What the client needs from the worker (Comlink's Remote<…> of the worker API fits). */
@@ -19,6 +20,7 @@ export interface GeometryApi {
   evaluate(ids?: InstId[]): Promise<EvalResponse>;
   forget(keys: string[]): Promise<void>;
   checkOverlaps(ids?: InstId[]): Promise<CheckResult>;
+  viewLines(req: ViewRequest): Promise<ViewLines>;
 }
 
 export interface InstanceGeometry {
@@ -38,6 +40,8 @@ export interface GeometryClient {
   idle(): Promise<void>;
   /** Overlapping parts as the model stands after every patch sent so far [COLL-01]. */
   checkOverlaps(ids?: InstId[]): Promise<CheckResult>;
+  /** Drawing line work with hidden lines removed, as the model stands after every patch [OUT-02]. */
+  viewLines(req: ViewRequest): Promise<ViewLines>;
   dispose(): void;
 }
 
@@ -150,6 +154,11 @@ export function createGeometryClient(
     lastStats,
     checkOverlaps: (ids) => {
       const r = chain.then(() => api.checkOverlaps(ids));
+      chain = r.catch(() => undefined);
+      return r;
+    },
+    viewLines: (req) => {
+      const r = chain.then(() => api.viewLines(req));
       chain = r.catch(() => undefined);
       return r;
     },
