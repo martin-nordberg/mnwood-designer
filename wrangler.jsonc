@@ -1,0 +1,13 @@
+// Emmenwood Designer: an assets-only Worker (no script). See docs/design.md §17.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "mnwood-designer",
+  "compatibility_date": "2026-12-23",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [{ "pattern": "designer.emmenwood.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}

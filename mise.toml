@@ -1,3 +1,7 @@
+[env]
+WRANGLER_SEND_METRICS = "false"
+WRANGLER_HIDE_BANNER = "true"
+
 [tools]
 bun = "1.5.0"
 node = "26.15.1"
@@ -36,3 +40,8 @@ run = "bunx biome check --write ."
 description = "Lint, type-check and test"
 depends = ["lint"]
 run = ["bunx tsc --noEmit", "bun test"]
+
+[tasks.deploy]
+description = "Build and deploy to designer.emmenwood.com"
+depends = ["build"]
+run = "wrangler deploy"
