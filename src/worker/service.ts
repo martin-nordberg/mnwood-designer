@@ -5,6 +5,7 @@
  */
 
 import { applyPatches, enablePatches, type Patch } from "immer";
+import { type CheckResult, CollisionChecker } from "../collision/narrow.ts";
 import {
   type ContributionSource,
   type EvaluatedPart,
@@ -39,11 +40,33 @@ export class GeometryService {
   private dirty = new Set<InstId>();
   private readonly cache = new Map<string, EvaluatedPart>();
   private readonly sent = new Set<string>();
+  private readonly collisions: CollisionChecker;
 
   constructor(
     private readonly kernel: Kernel,
     private readonly contributions: ContributionSource = noContributions,
-  ) {}
+  ) {
+    this.collisions = new CollisionChecker(kernel);
+  }
+
+  /** The evaluated part of an instance as the model stands (evaluating it if needed). */
+  partOf(instId: InstId): { key: string; part: EvaluatedPart } | undefined {
+    const model = this.requireModel();
+    if (!model.instances[instId]) return undefined;
+    const { inputs } = evalInputs(model, instId, this.contributions);
+    const key = evaluationKey(inputs);
+    let part = this.cache.get(key);
+    if (!part) {
+      part = evaluatePart(this.kernel, inputs);
+      this.cache.set(key, part);
+    }
+    return { key, part };
+  }
+
+  /** Overlapping pairs among `ids` (default: all) and everything else [COLL-01, COLL-10]. */
+  checkOverlaps(ids?: InstId[]): CheckResult {
+    return this.collisions.check(this.requireModel(), (id) => this.partOf(id), ids);
+  }
 
   init(model: Model): void {
     this.model = model;

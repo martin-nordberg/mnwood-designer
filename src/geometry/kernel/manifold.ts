@@ -43,6 +43,17 @@ class ManifoldKernel implements Kernel {
     return asSolid(this.M.cylinder(height, radius, radius, segments, false));
   }
 
+  fromMesh(mesh: Pick<MeshData, "positions" | "indices">): Solid {
+    const m = new this.wasm.Mesh({
+      numProp: 3,
+      vertProperties: new Float32Array(mesh.positions),
+      triVerts: new Uint32Array(mesh.indices),
+    });
+    // Float32 round trips can split shared vertices; merge them back before building.
+    m.merge();
+    return asSolid(new this.M(m));
+  }
+
   extrude(polygons: readonly Polygon2D[], height: number): Solid {
     const cs = new this.wasm.CrossSection(polygons.map((p) => p.map(([x, y]) => [x, y])));
     try {

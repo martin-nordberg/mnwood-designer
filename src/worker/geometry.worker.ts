@@ -5,6 +5,7 @@
 import * as Comlink from "comlink";
 import type { Patch } from "immer";
 import wasmUrl from "manifold-3d/manifold.wasm?url";
+import type { CheckResult } from "../collision/narrow.ts";
 import type { EvaluatedPart } from "../geometry/evaluate.ts";
 import type { Kernel } from "../geometry/kernel/interface.ts";
 import { createManifoldKernel } from "../geometry/kernel/manifold.ts";
@@ -70,6 +71,11 @@ const api = {
   },
   async forget(keys: string[]): Promise<void> {
     (await service()).forget(keys);
+  },
+  async checkOverlaps(ids?: InstId[]): Promise<CheckResult> {
+    const r = (await service()).checkOverlaps(ids);
+    const buffers = r.overlaps.flatMap((o) => [o.mesh.positions.buffer, o.mesh.indices.buffer]);
+    return Comlink.transfer(r, buffers as ArrayBuffer[]);
   },
 
   // ---- Phase 0 spikes ----

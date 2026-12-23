@@ -197,6 +197,7 @@ describe("GeometryService", () => {
       applyPatches: async (p: never) => svc.applyPatches(p),
       evaluate: async (ids?: string[]) => svc.evaluate(ids),
       forget: async (keys: string[]) => svc.forget(keys),
+      checkOverlaps: async (ids?: string[]) => svc.checkOverlaps(ids),
     };
     const client = createGeometryClient(store, api, { schedule: queueMicrotask });
     await client.idle();

@@ -6,6 +6,7 @@
 
 import type { Patch } from "immer";
 import { type Accessor, createSignal } from "solid-js";
+import type { CheckResult } from "../collision/narrow.ts";
 import type { ModelStore } from "../commands/store.ts";
 import type { InstId, JointId, Model } from "../model/types.ts";
 import type { EvalResponse } from "../worker/service.ts";
@@ -17,6 +18,7 @@ export interface GeometryApi {
   applyPatches(patches: Patch[]): Promise<void>;
   evaluate(ids?: InstId[]): Promise<EvalResponse>;
   forget(keys: string[]): Promise<void>;
+  checkOverlaps(ids?: InstId[]): Promise<CheckResult>;
 }
 
 export interface InstanceGeometry {
@@ -34,6 +36,8 @@ export interface GeometryClient {
   lastStats: Accessor<EvalResponse["stats"] | undefined>;
   /** Resolves when no evaluation is pending or running. */
   idle(): Promise<void>;
+  /** Overlapping parts as the model stands after every patch sent so far [COLL-01]. */
+  checkOverlaps(ids?: InstId[]): Promise<CheckResult>;
   dispose(): void;
 }
 
@@ -144,6 +148,11 @@ export function createGeometryClient(
     },
     evaluating,
     lastStats,
+    checkOverlaps: (ids) => {
+      const r = chain.then(() => api.checkOverlaps(ids));
+      chain = r.catch(() => undefined);
+      return r;
+    },
     idle: () =>
       new Promise((resolve) => {
         waiters.push(resolve);

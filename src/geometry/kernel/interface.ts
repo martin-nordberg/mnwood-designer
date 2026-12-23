@@ -37,6 +37,8 @@ export interface Kernel {
   box(size: Vec3): Solid;
   /** Cylinder along +Z from the origin. */
   cylinder(radius: number, height: number, segments: number): Solid;
+  /** A solid from a closed, indexed triangle mesh (e.g. one this kernel produced). */
+  fromMesh(mesh: Pick<MeshData, "positions" | "indices">): Solid;
   /** Extrude polygons in the XY plane along +Z. */
   extrude(polygons: readonly Polygon2D[], height: number): Solid;
 
