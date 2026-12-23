@@ -33,7 +33,8 @@ describe("actions", () => {
       const actions = createActions(session);
       for (const m of MENUS)
         for (const id of m.items)
-          if (id !== "-" && !id.startsWith("#")) expect(() => actions.get(id)).not.toThrow();
+          if (id !== "-" && !id.startsWith("#") && !id.startsWith("@"))
+            expect(() => actions.get(id)).not.toThrow();
       const shortcuts = actions.all().flatMap((a) => (a.shortcut ? [a.shortcut] : []));
       expect(new Set(shortcuts).size).toBe(shortcuts.length);
       dispose();

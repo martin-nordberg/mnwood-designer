@@ -200,3 +200,53 @@ test("copy in one window, paste in another [FILE-11]", async ({ page, context })
     }),
   ).toEqual(["Shelf"]);
 });
+
+test("recent files: newest first, no repeats, open one, clear [FILE-06]", async ({ page }) => {
+  await demo(page);
+  for (const name of ["a.mnwd", "b.mnwd", "a.mnwd"]) {
+    await page.evaluate((n) => {
+      (window as unknown as Record<string, unknown>).__saveAs = n;
+    }, name);
+    await page.keyboard.press("Control+Shift+S");
+    await expect(page.locator(".doc-file")).toHaveText(` — ${name}`);
+  }
+  // A fresh, empty window lists them and opens one in place.
+  await page.goto("/?e2e");
+  await page.getByRole("menuitem", { name: "File" }).click();
+  const items = page.locator(".recent-item .menu-label");
+  await expect(items).toHaveText(["a.mnwd", "b.mnwd"]);
+  await page.locator(".recent-item", { hasText: "b.mnwd" }).click();
+  await expect.poll(() => partCount(page)).toBe(8);
+  await expect(page).toHaveTitle("b — Emmenwood Designer");
+  await page.getByRole("menuitem", { name: "File" }).click();
+  await expect(items).toHaveText(["b.mnwd", "a.mnwd"]);
+  await page.getByRole("menuitem", { name: "Clear recent files" }).click();
+  await page.getByRole("menuitem", { name: "File" }).click();
+  await expect(items).toHaveCount(0);
+});
+
+test("preferences are per browser: units and steps for new models [HIST-05]", async ({ page }) => {
+  await page.goto("/?e2e");
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  await page.getByRole("menuitem", { name: "Preferences…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Preferences" });
+  await dialog.getByLabel("Units for new models").selectOption("mm");
+  const slider = dialog.getByRole("textbox", { name: "Slider step" });
+  await expect(slider).toHaveValue("5");
+  await slider.fill("2.5");
+  await slider.press("Enter");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  // Saved shortly after; a new window starts in millimeters with that step.
+  await page.waitForTimeout(500);
+  await page.reload();
+  await page.waitForFunction(() => {
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    return !!(window as any).__mnwd?.session;
+  });
+  const settings = await page.evaluate(() => {
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    const s = (window as any).__mnwd.session.store.current().settings;
+    return { units: s.units, slider: s.sliderStep };
+  });
+  expect(settings).toEqual({ units: "mm", slider: 2.5 });
+});

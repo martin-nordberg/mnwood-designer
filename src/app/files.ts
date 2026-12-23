@@ -10,6 +10,7 @@ import { wrapFile } from "../model/factory.ts";
 import { EXTENSION } from "../model/schema.ts";
 import type { Model } from "../model/types.ts";
 import {
+  ensurePermission,
   fileSystemAccessSupported,
   type OpenedFile,
   pickFile,
@@ -18,6 +19,13 @@ import {
   saveAs as saveAsPicker,
   saveToHandle,
 } from "../persistence/files.ts";
+import {
+  addRecent,
+  clearRecent,
+  listRecent,
+  type RecentFile,
+  removeRecent,
+} from "../persistence/recent.ts";
 import { openInNewWindow, takeHandoff } from "../persistence/windows.ts";
 import type { Session } from "./session.ts";
 
@@ -38,6 +46,11 @@ export interface FileOps {
   adoptHandoff(): Promise<void>;
   /** Take a recovered model as unsaved work, with the file it came from, if any. */
   adopt(model: Model, file?: OpenedFile): void;
+  /** Recent files, newest first [FILE-06]; reloaded after each open or save. */
+  recent: Accessor<RecentFile[]>;
+  refreshRecent(): Promise<void>;
+  openRecent(entry: RecentFile): Promise<void>;
+  clearRecent(): Promise<void>;
   /** An empty model in a new window. */
   newWindow(): void;
   save(): Promise<boolean>;
@@ -99,6 +112,7 @@ export function createFileOps(session: Session): FileOps {
     session.selection.clear();
     store.reset(result.file.model);
     setOpened(result.opened);
+    void addRecent(handle, result.file.model.meta.title).then(bumpRecent);
     if (result.migratedFrom !== undefined)
       ui.notify(`${handle.name} was upgraded from an older version; saving keeps the upgrade.`);
     return true;
@@ -147,6 +161,41 @@ export function createFileOps(session: Session): FileOps {
     if (handle) await openHandle(handle);
   };
 
+  const [recent, setRecent] = createSignal<RecentFile[]>([], { ownedWrite: true });
+  const refreshRecent = async () => {
+    setRecent(await listRecent());
+  };
+  const bumpRecent = () => void refreshRecent();
+  const openRecent = async (entry: RecentFile) => {
+    let ok = false;
+    try {
+      ok = await ensurePermission(entry.handle, false);
+      if (ok) await entry.handle.getFile();
+    } catch {
+      const answer = await dialogs.ask({
+        title: `Couldn't find ${entry.name}`,
+        message: "The file was moved, renamed or deleted.",
+        buttons: [
+          { label: "Remove from the list", value: "remove", primary: true },
+          { label: "Keep it", value: "keep" },
+        ],
+        dismissValue: "keep",
+      });
+      if (answer === "remove") await removeRecent(entry.id).then(bumpRecent);
+      return;
+    }
+    if (!ok)
+      return void (await showError(
+        `Couldn't open ${entry.name}`,
+        "Permission to read the file was refused.",
+      ));
+    await openSomewhere(entry.handle);
+  };
+  const clearRecentFiles = async () => {
+    await clearRecent();
+    await refreshRecent();
+  };
+
   const adopt = (model: Model, file?: OpenedFile) => {
     session.selection.clear();
     store.reset(model, { dirty: true });
@@ -162,6 +211,7 @@ export function createFileOps(session: Session): FileOps {
 
   const finish = (r: SaveResult & { ok: true }) => {
     setOpened(r.opened);
+    void addRecent(r.opened.handle, store.current().meta.title).then(bumpRecent);
     store.markSaved();
     ui.notify(`Saved ${r.opened.handle.name}`);
     return true;
@@ -235,6 +285,10 @@ export function createFileOps(session: Session): FileOps {
     openSomewhere,
     adoptHandoff,
     adopt,
+    recent,
+    refreshRecent,
+    openRecent,
+    clearRecent: clearRecentFiles,
     newWindow,
     save,
     saveAs,

@@ -243,6 +243,18 @@ export function createActions(session: Session): ActionRegistry {
         }),
       checked: () => prefs.prefs().layout.viewports === layout,
     });
+  registry.bind("edit.preferences", {
+    // Loaded on demand: the form is UI, and this module also runs in unit tests.
+    run: () =>
+      void import("../ui/dialogs/preferences.tsx").then(({ PreferencesForm }) =>
+        session.dialogs.ask({
+          title: "Preferences",
+          body: () => PreferencesForm({ prefs: session.prefs }),
+          buttons: [{ label: "Done", value: "done", primary: true }],
+          dismissValue: "done",
+        }),
+      ),
+  });
   registry.bind("file.new", { run: () => session.files.newWindow() });
   registry.bind("file.open", { run: () => void session.files.open() });
   registry.bind("file.save", { run: () => void session.files.save() });

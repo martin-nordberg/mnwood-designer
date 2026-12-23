@@ -1,4 +1,7 @@
-/** Menu contents [UI-02]. Strings are action IDs; "-" is a separator; "#Title" a section heading. */
+/**
+ * Menu contents [UI-02]. Strings are action IDs; "-" is a separator; "#Title" a section heading;
+ * "@recent" the recent files [FILE-06].
+ */
 
 export interface MenuDef {
   label: string;
@@ -11,6 +14,7 @@ export const MENUS: MenuDef[] = [
     items: [
       "file.new",
       "file.open",
+      "@recent",
       "-",
       "file.save",
       "file.saveAs",

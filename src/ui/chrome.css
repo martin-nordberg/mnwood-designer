@@ -226,3 +226,36 @@
 .recover-list li {
   margin: 0.2rem 0;
 }
+.prefs-form {
+  min-width: 22rem;
+}
+.prefs-form h3 {
+  margin: 0.9rem 0 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--c-gray-400);
+}
+.prefs-form h3:first-child {
+  margin-top: 0;
+}
+.pref-row {
+  display: grid;
+  grid-template-columns: 1fr 9rem;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.3rem 0;
+  font-size: 0.9rem;
+}
+.pref-row input[type="checkbox"] {
+  justify-self: start;
+}
+.pref-row input[aria-invalid="true"] {
+  border-color: #e06c6c;
+}
+.prefs-note {
+  margin: 1rem 0 0;
+  font-size: 0.8rem;
+  color: var(--c-gray-400);
+}
