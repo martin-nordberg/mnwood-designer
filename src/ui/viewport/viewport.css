@@ -148,3 +148,26 @@
   stroke-width: 1;
   stroke-dasharray: 4 4;
 }
+
+/* Dimensions [DIM-10]: drafting look, constant pixel size. */
+.dimensions {
+  --dim-color: #e8d9a8;
+}
+.dim-line,
+.dim-ext {
+  stroke: var(--dim-color);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.dim-ext {
+  stroke-opacity: 0.6;
+}
+.dim-arrow {
+  fill: var(--dim-color);
+}
+.dim-text {
+  fill: var(--dim-color);
+  paint-order: stroke;
+  stroke: var(--c-navy-900);
+  stroke-width: 3px;
+}

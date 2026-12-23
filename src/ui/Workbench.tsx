@@ -10,6 +10,7 @@ import { SessionContext } from "../app/session.ts";
 import { DialogHost, Toasts } from "./dialogs/DialogHost.tsx";
 import { About, ShortcutReference } from "./dialogs/help.tsx";
 import { MenuBar } from "./menubar/MenuBar.tsx";
+import { Dimensions } from "./overlay/Dimensions.tsx";
 import { OriginMarker } from "./overlay/OriginMarker.tsx";
 import { registerOverlay } from "./overlay/overlays.tsx";
 import { ProblemsDrawer, ProblemsTitle } from "./problems/ProblemsDrawer.tsx";
@@ -36,6 +37,7 @@ export function Workbench() {
   const session = useContext(SessionContext);
   const actions = createActions(session);
   onSettled(() => registerOverlay("origin", OriginMarker, -10));
+  onSettled(() => registerOverlay("dimensions", Dimensions, 0));
   const geometry = session.geometry;
   if (geometry) {
     // Contained evaluation failures [NFR-23]: the part is shown without the failed feature.
