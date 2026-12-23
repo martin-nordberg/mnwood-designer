@@ -1,0 +1,16 @@
+{
+  "source": "Typical densities (kg/m³).",
+  "materials": [
+    {
+      "id": "ceramic-tile",
+      "name": "Ceramic tile",
+      "color": "#d9d4c8",
+      "density": 2300,
+      "opacity": 1
+    },
+    { "id": "glass", "name": "Glass", "color": "#bcd8d8", "density": 2500, "opacity": 0.35 },
+    { "id": "steel", "name": "Steel", "color": "#8c939a", "density": 7850, "opacity": 1 },
+    { "id": "brass", "name": "Brass", "color": "#c9a44c", "density": 8500, "opacity": 1 },
+    { "id": "aluminum", "name": "Aluminum", "color": "#b8bcc0", "density": 2700, "opacity": 1 }
+  ]
+}

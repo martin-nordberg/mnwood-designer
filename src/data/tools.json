@@ -1,0 +1,72 @@
+{
+  "source": "Generic manufacturer size ranges [JOIN-08]. Inch sizes in inches, metric in millimeters.",
+  "chisels": {
+    "in": [0.125, 0.1875, 0.25, 0.3125, 0.375, 0.5, 0.625, 0.75, 0.875, 1, 1.25, 1.5],
+    "mm": [3, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 25, 30, 32, 38]
+  },
+  "mortiseChisels": {
+    "in": [0.25, 0.3125, 0.375, 0.5, 0.625, 0.75],
+    "mm": [6, 8, 10, 12, 16, 20]
+  },
+  "straightBits": {
+    "in": [
+      0.125, 0.1875, 0.25, 0.3125, 0.375, 0.4375, 0.5, 0.5625, 0.625, 0.6875, 0.71875, 0.75, 1
+    ],
+    "mm": [3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 19, 20, 25]
+  },
+  "dadoWidths": {
+    "note": "A stacked dado set covers 1/4″–13/16″ in 1/32″ steps (6–20 mm in 1 mm steps).",
+    "in": { "min": 0.25, "max": 0.8125, "step": 0.03125 },
+    "mm": { "min": 6, "max": 20, "step": 1 }
+  },
+  "routerProfiles": {
+    "roundover": {
+      "in": [0.0625, 0.125, 0.1875, 0.25, 0.3125, 0.375, 0.5, 0.625, 0.75, 1],
+      "mm": [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25]
+    },
+    "chamfer": {
+      "in": [0.0625, 0.125, 0.1875, 0.25, 0.375, 0.5, 0.625, 0.75],
+      "mm": [1, 2, 3, 5, 6, 8, 10, 12, 16, 20]
+    },
+    "cove": { "in": [0.125, 0.1875, 0.25, 0.375, 0.5, 0.75], "mm": [3, 5, 6, 10, 12, 19] },
+    "bead": { "in": [0.125, 0.1875, 0.25, 0.375, 0.5], "mm": [3, 5, 6, 10, 12] },
+    "ogee": { "in": [0.1875, 0.25, 0.375, 0.5], "mm": [5, 6, 10, 12] }
+  },
+  "dowels": {
+    "in": [
+      { "diameter": 0.25, "lengths": [1, 1.5] },
+      { "diameter": 0.3125, "lengths": [1.25, 1.5] },
+      { "diameter": 0.375, "lengths": [1.5, 2] },
+      { "diameter": 0.5, "lengths": [2, 2.5] }
+    ],
+    "mm": [
+      { "diameter": 6, "lengths": [30, 35] },
+      { "diameter": 8, "lengths": [30, 35, 40] },
+      { "diameter": 10, "lengths": [40, 50] },
+      { "diameter": 12, "lengths": [50, 60] }
+    ]
+  },
+  "biscuits": [
+    { "id": "0", "length": 47, "width": 15, "thickness": 4 },
+    { "id": "10", "length": 53, "width": 19, "thickness": 4 },
+    { "id": "20", "length": 56, "width": 23, "thickness": 4 }
+  ],
+  "floatingTenons": {
+    "note": "Domino-style tenons, thickness × width × length in mm.",
+    "sizes": [
+      { "thickness": 4, "width": 17, "length": 20 },
+      { "thickness": 5, "width": 19, "length": 30 },
+      { "thickness": 6, "width": 20, "length": 40 },
+      { "thickness": 8, "width": 22, "length": 40 },
+      { "thickness": 8, "width": 22, "length": 50 },
+      { "thickness": 10, "width": 24, "length": 50 },
+      { "thickness": 8, "width": 22, "length": 80 },
+      { "thickness": 8, "width": 22, "length": 100 },
+      { "thickness": 10, "width": 24, "length": 80 },
+      { "thickness": 10, "width": 24, "length": 100 },
+      { "thickness": 12, "width": 26, "length": 100 },
+      { "thickness": 14, "width": 28, "length": 75 },
+      { "thickness": 14, "width": 28, "length": 100 }
+    ]
+  }
+}

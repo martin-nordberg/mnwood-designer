@@ -1,0 +1,191 @@
+{
+  "source": "USDA Forest Products Laboratory, Wood Handbook (FPL-GTR-282, 2021): typical values. Density at 12% MC (kg/m³), Janka side hardness (lbf), dimensional change coefficients per 1% MC change (radial, tangential). Rounded; for estimates only.",
+  "species": [
+    {
+      "id": "cherry",
+      "name": "Cherry",
+      "group": "hardwood",
+      "color": "#b5653a",
+      "density": 560,
+      "janka": 950,
+      "coefficients": { "radial": 0.00126, "tangential": 0.00248 },
+      "core": true
+    },
+    {
+      "id": "walnut",
+      "name": "Walnut",
+      "group": "hardwood",
+      "color": "#5c3a21",
+      "density": 610,
+      "janka": 1010,
+      "coefficients": { "radial": 0.0019, "tangential": 0.00274 },
+      "core": true
+    },
+    {
+      "id": "hard-maple",
+      "name": "Maple (hard)",
+      "group": "hardwood",
+      "color": "#e6cfa1",
+      "density": 705,
+      "janka": 1450,
+      "coefficients": { "radial": 0.00165, "tangential": 0.00353 },
+      "core": true
+    },
+    {
+      "id": "soft-maple",
+      "name": "Maple (soft)",
+      "group": "hardwood",
+      "color": "#dfc396",
+      "density": 610,
+      "janka": 950,
+      "coefficients": { "radial": 0.00137, "tangential": 0.00289 }
+    },
+    {
+      "id": "poplar",
+      "name": "Poplar",
+      "group": "hardwood",
+      "color": "#d6cb94",
+      "density": 455,
+      "janka": 540,
+      "coefficients": { "radial": 0.00158, "tangential": 0.00289 },
+      "core": true
+    },
+    {
+      "id": "white-pine",
+      "name": "Pine (eastern white)",
+      "group": "softwood",
+      "color": "#e8c992",
+      "density": 400,
+      "janka": 380,
+      "coefficients": { "radial": 0.00071, "tangential": 0.00212 },
+      "core": true
+    },
+    {
+      "id": "red-oak",
+      "name": "Red oak",
+      "group": "hardwood",
+      "color": "#c9945f",
+      "density": 700,
+      "janka": 1290,
+      "coefficients": { "radial": 0.00158, "tangential": 0.00369 }
+    },
+    {
+      "id": "white-oak",
+      "name": "White oak",
+      "group": "hardwood",
+      "color": "#c8a477",
+      "density": 755,
+      "janka": 1360,
+      "coefficients": { "radial": 0.0018, "tangential": 0.00365 },
+      "quartersawn": true
+    },
+    {
+      "id": "ash",
+      "name": "Ash",
+      "group": "hardwood",
+      "color": "#e2cda5",
+      "density": 670,
+      "janka": 1320,
+      "coefficients": { "radial": 0.00169, "tangential": 0.00274 }
+    },
+    {
+      "id": "hickory",
+      "name": "Hickory",
+      "group": "hardwood",
+      "color": "#c9a77c",
+      "density": 820,
+      "janka": 1820,
+      "coefficients": { "radial": 0.00259, "tangential": 0.00403 }
+    },
+    {
+      "id": "birch",
+      "name": "Birch (yellow)",
+      "group": "hardwood",
+      "color": "#e5cfa3",
+      "density": 690,
+      "janka": 1260,
+      "coefficients": { "radial": 0.00256, "tangential": 0.00338 }
+    },
+    {
+      "id": "beech",
+      "name": "Beech",
+      "group": "hardwood",
+      "color": "#d7aa7c",
+      "density": 720,
+      "janka": 1300,
+      "coefficients": { "radial": 0.0019, "tangential": 0.00431 }
+    },
+    {
+      "id": "alder",
+      "name": "Alder (red)",
+      "group": "hardwood",
+      "color": "#c88a5c",
+      "density": 450,
+      "janka": 590,
+      "coefficients": { "radial": 0.00151, "tangential": 0.00256 }
+    },
+    {
+      "id": "basswood",
+      "name": "Basswood",
+      "group": "hardwood",
+      "color": "#eee0c0",
+      "density": 415,
+      "janka": 410,
+      "coefficients": { "radial": 0.0023, "tangential": 0.0033 }
+    },
+    {
+      "id": "western-red-cedar",
+      "name": "Cedar (western red)",
+      "group": "softwood",
+      "color": "#a8603a",
+      "density": 370,
+      "janka": 350,
+      "coefficients": { "radial": 0.00111, "tangential": 0.00234 }
+    },
+    {
+      "id": "eastern-red-cedar",
+      "name": "Cedar (eastern red)",
+      "group": "softwood",
+      "color": "#b86b55",
+      "density": 530,
+      "janka": 900,
+      "coefficients": { "radial": 0.00111, "tangential": 0.00168 }
+    },
+    {
+      "id": "douglas-fir",
+      "name": "Douglas fir",
+      "group": "softwood",
+      "color": "#d8a06a",
+      "density": 530,
+      "janka": 660,
+      "coefficients": { "radial": 0.00165, "tangential": 0.00267 }
+    },
+    {
+      "id": "southern-yellow-pine",
+      "name": "Southern yellow pine",
+      "group": "softwood",
+      "color": "#e0b070",
+      "density": 570,
+      "janka": 690,
+      "coefficients": { "radial": 0.00165, "tangential": 0.00259 }
+    },
+    {
+      "id": "mahogany",
+      "name": "Mahogany",
+      "group": "hardwood",
+      "color": "#8e4a2f",
+      "density": 590,
+      "janka": 800,
+      "coefficients": { "radial": 0.00172, "tangential": 0.00238 }
+    },
+    {
+      "id": "sapele",
+      "name": "Sapele",
+      "group": "hardwood",
+      "color": "#8a4128",
+      "density": 640,
+      "janka": 1410,
+      "coefficients": { "radial": 0.0016, "tangential": 0.0026 }
+    }
+  ]
+}

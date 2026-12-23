@@ -17,8 +17,8 @@ export function defaultSettings(units: Units): ModelSettings {
     sliderStep: inch ? 1 / 8 : 5,
     arrowStep: inch ? 1 / 16 : 1,
     allowances: inch
-      ? { length: 4, width: 0.5, thickness: 0.125 }
-      : { length: 100, width: 12, thickness: 3 },
+      ? { length: 4, width: 0.5, thickness: 0.25 }
+      : { length: 100, width: 12, thickness: 6 },
     nominalThicknesses: inch ? [1, 1.25, 1.5, 2, 2.5, 3, 4] : [25, 32, 38, 50, 63, 75, 100],
     opacity: 1,
     dimTextSize: 12,
