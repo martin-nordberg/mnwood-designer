@@ -4,7 +4,17 @@
  * at a constant text size, stacked so they don't overlap. Hidden in iso and free views.
  */
 
-import { createMemo, createSignal, For, onCleanup, onSettled, Show, useContext } from "solid-js";
+import { Portal } from "@solidjs/web";
+import {
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  onSettled,
+  Show,
+  untrack,
+  useContext,
+} from "solid-js";
 import { SessionContext } from "../../app/session.ts";
 import { setDimOverride } from "../../commands/dimCommands.ts";
 import {
@@ -14,7 +24,9 @@ import {
   isStandardView,
   stackRows,
 } from "../../dims/auto.ts";
+import { drivenCommand } from "../../dims/drive.ts";
 import { formatForSettings } from "../../model/format.ts";
+import { parseLength } from "../../model/parse.ts";
 import type { StandardViewName } from "../../model/types.ts";
 import { type Projection, project, screenDirection } from "../../render/projection.ts";
 import { OverlayText } from "./overlays.tsx";
@@ -186,17 +198,40 @@ export function Dimensions(props: { proj: Projection }) {
     const r = (v: number) => Math.round(v * 1e4) / 1e4 + 0;
     store.preview(setDimOverride, { key: drag.key, override: { offset: [r(perp), r(along)] } });
   };
+  // Double-click a dimension to type its value [DIM-09].
+  const [editing, setEditing] = createSignal<string | undefined>(undefined, { ownedWrite: true });
+  const [editError, setEditError] = createSignal<string | undefined>(undefined, {
+    ownedWrite: true,
+  });
+  let lastClick = { key: "", time: 0 };
   const onUp = () => {
     if (!drag) return;
     if (drag.moved) store.commit();
-    else setSelected(drag.key);
+    else {
+      const now = performance.now();
+      if (lastClick.key === drag.key && now - lastClick.time < 450) {
+        setEditError(undefined);
+        setEditing(drag.key);
+        lastClick = { key: "", time: 0 };
+      } else lastClick = { key: drag.key, time: now };
+      setSelected(drag.key);
+    }
     drag = undefined;
+  };
+  const applyEdit = (d: AutoDim, text: string) => {
+    const parsed = parseLength(text.trim(), store.current().settings.units);
+    if (!parsed.ok) return setEditError(parsed.message);
+    const r = drivenCommand(store.current(), d, parsed.value);
+    if (!r.ok) return setEditError(r.message);
+    const done = store.dispatch(r.command, r.args);
+    if (!done.ok) return setEditError(done.error);
+    setEditing(undefined);
   };
 
   onSettled(() => {
     const key = (e: KeyboardEvent) => {
       const k = selected();
-      if (!k) return;
+      if (!k || editing()) return;
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
         e.stopPropagation();
@@ -210,6 +245,9 @@ export function Dimensions(props: { proj: Projection }) {
     // The labels take no pointer events (wheel zoom and handles work through them): a press on
     // one is claimed here, before the viewport sees it.
     const away = (e: PointerEvent) => {
+      if (editing() && !(e.target as Element | null)?.closest?.(".dim-editor"))
+        setEditing(undefined);
+      else if (editing()) return;
       const d = e.button === 0 && !e.shiftKey ? dimAt(e.clientX, e.clientY) : undefined;
       if (d) onDown(d, e);
       else setSelected(undefined);
@@ -256,6 +294,40 @@ export function Dimensions(props: { proj: Projection }) {
                 >
                   {label(d)}
                 </OverlayText>
+                <Show when={editing() === d.key && layer?.ownerSVGElement?.parentElement}>
+                  {(frame) => (
+                    // HTML over the viewport, outside the aria-hidden overlay.
+                    <Portal mount={frame()}>
+                      <div
+                        class="dim-editor"
+                        style={{ left: `${g().text.x - 60}px`, top: `${g().text.y - 13}px` }}
+                      >
+                        <input
+                          class={["dim-input", { invalid: !!editError() }]}
+                          aria-label="Dimension value"
+                          aria-invalid={editError() ? "true" : "false"}
+                          ref={(el) => {
+                            // Set once: a reactive value would undo the typing when the model
+                            // signal fires.
+                            el.value = untrack(() => label(d)).replace(/^⌀/, "");
+                            queueMicrotask(() => el.select());
+                          }}
+                          onInput={() => setEditError(undefined)}
+                          onKeyDown={(e) => {
+                            e.stopPropagation();
+                            if (e.key === "Enter") applyEdit(d, e.currentTarget.value);
+                            else if (e.key === "Escape") setEditing(undefined);
+                          }}
+                        />
+                        <Show when={editError()}>
+                          <div class="dim-error" role="alert">
+                            {editError()}
+                          </div>
+                        </Show>
+                      </div>
+                    </Portal>
+                  )}
+                </Show>
               </g>
             );
           }}

@@ -82,3 +82,48 @@ test("drag a dimension (kept), delete one (stays deleted), restore them [DIM-03,
   await expect(front.locator('[data-dim^="overall:z"]')).toHaveCount(1);
   expect(await stored()).toEqual({});
 });
+
+test("double-click a dimension and type: the model changes; bad input says why [DIM-09]", async ({
+  page,
+}) => {
+  await page.goto("/?demo=table&e2e");
+  await ready(page);
+  const front = page.locator('.viewport-frame[data-view="front"]');
+  const dbl = async (sel: string) => {
+    const b = await front.locator(`${sel} .dim-text`).first().boundingBox();
+    if (!b) throw new Error(`no ${sel}`);
+    await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
+  };
+  // The legs' height (27 1/4) → 30.
+  await dbl('[data-dim^="size:"][data-dim$=":L:front"]:has(.dim-text:text-is("27 1/4"))');
+  const input = page.getByRole("textbox", { name: "Dimension value" });
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("27 1/4");
+  await input.fill("abc");
+  await input.press("Enter");
+  await expect(page.locator(".dim-error")).toBeVisible();
+  await input.fill("30");
+  await input.press("Enter");
+  await expect(input).toHaveCount(0);
+  await expect(front.locator(".dim-text", { hasText: /^30$/ }).first()).toBeAttached();
+  const box = (name: string) =>
+    page.evaluate((n) => {
+      // biome-ignore lint/suspicious/noExplicitAny: test hook
+      const w = (window as any).__mnwd;
+      const m = w.session.store.current();
+      const i = Object.values(m.instances).find((x: any) => x.name === n) as { id: string };
+      return w.boxOf(i.id);
+    }, name);
+  expect((await box("Leg 3")).max[2]).toBeCloseTo(30, 3);
+  // The gap from the shelf up to the front apron → 12: the apron moves.
+  await dbl('[data-dim^="gap:"][data-dim$=":z:front"]');
+  await input.fill("12");
+  await input.press("Enter");
+  expect((await box("Front apron")).min[2]).toBeCloseTo(6 + 23 / 32 + 12, 3);
+  // Escape leaves without a change.
+  await dbl('[data-dim^="gap:"][data-dim$=":z:front"]');
+  await input.fill("2");
+  await input.press("Escape");
+  await expect(input).toHaveCount(0);
+  expect((await box("Front apron")).min[2]).toBeCloseTo(6 + 23 / 32 + 12, 3);
+});

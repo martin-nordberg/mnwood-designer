@@ -174,3 +174,33 @@
 .dim.selected {
   --dim-color: #8fc1ff;
 }
+.dim-editor {
+  position: absolute;
+  z-index: 5;
+  width: 120px;
+  pointer-events: auto;
+}
+.dim-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 26px;
+  padding: 0 6px;
+  font: inherit;
+  font-size: 13px;
+  text-align: center;
+  color: var(--c-gray-100);
+  background: var(--c-navy-900);
+  border: 1px solid #8fc1ff;
+  border-radius: 4px;
+}
+.dim-input.invalid {
+  border-color: #e06c6c;
+}
+.dim-error {
+  margin-top: 2px;
+  padding: 2px 4px;
+  font-size: 11px;
+  color: #ffd2d2;
+  background: #5a1f1f;
+  border-radius: 3px;
+}
