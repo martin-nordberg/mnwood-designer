@@ -10,7 +10,8 @@ import {
   sheetThicknesses,
   solidThicknesses,
 } from "../data/index.ts";
-import type { MaterialRef, PartKind, Units } from "../model/types.ts";
+import type { InstId, MaterialRef, PartKind, Units } from "../model/types.ts";
+import type { SelItem } from "./selection.ts";
 
 export type ToolId =
   | "select"
@@ -69,6 +70,12 @@ export interface UiState {
   /** Text for the status bar while a tool runs [UI-05]. */
   prompt: Accessor<string>;
   setPrompt(text: string): void;
+  /** What the pointer is over, in a viewport or the tree. */
+  hover: Accessor<SelItem | undefined>;
+  setHover(item: SelItem | undefined): void;
+  /** Parts shown alone; undefined shows everything [VIEW-10]. Not saved, not undoable. */
+  isolated: Accessor<ReadonlySet<InstId> | undefined>;
+  setIsolated(ids: Iterable<InstId> | undefined): void;
   /** Short messages shown as toasts (errors from commands, confirmations). */
   notices: Accessor<Notice[]>;
   notify(text: string, level?: Notice["level"]): void;
@@ -130,6 +137,8 @@ export function createUiState(units: Units): UiState {
   const [jointHighlight, setJointHighlight] = createSignal(false);
   const [prompt, setPrompt] = createSignal("");
   const [notices, setNotices] = createSignal<Notice[]>([]);
+  const [hover, setHover] = createSignal<SelItem | undefined>(undefined);
+  const [isolated, setIsolated] = createSignal<ReadonlySet<InstId> | undefined>(undefined);
   let nextNotice = 1;
   const dismiss = (id: number) => setNotices((list) => list.filter((n) => n.id !== id));
   return {
@@ -146,6 +155,10 @@ export function createUiState(units: Units): UiState {
     viewRequests: createEmitter<ViewRequest>(),
     prompt,
     setPrompt: (t) => setPrompt(t),
+    hover,
+    setHover: (h) => setHover(() => h),
+    isolated,
+    setIsolated: (ids) => setIsolated(() => (ids ? new Set(ids) : undefined)),
     notices,
     notify(text, level = "info") {
       const id = nextNotice++;

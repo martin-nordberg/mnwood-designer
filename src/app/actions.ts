@@ -59,7 +59,7 @@ const KINDS: [PartKind, string][] = [
   ["solid", "Tile or glass"],
 ];
 const TOOLS: [ToolId, string, string?][] = [
-  ["select", "Select", "Esc"],
+  ["select", "Select", "Escape"],
   ["move", "Move", "M"],
   ["rotate", "Rotate", "Q"],
   ["duplicate", "Duplicate"],
@@ -223,9 +223,19 @@ export function createActions(session: Session): ActionRegistry {
       },
       checked: () => ui.tool() === "create" && ui.create().kind === kind,
     });
+  // Esc: leave the active tool, or clear the selection when already selecting [SEL-10].
   registry.bind("tool.select", {
-    run: () => ui.setTool("select"),
+    run: () => (ui.tool() === "select" ? session.selection.clear() : ui.setTool("select")),
     checked: () => ui.tool() === "select",
+  });
+  registry.bind("edit.selectAll", {
+    run: () => {
+      const iso = ui.isolated();
+      const ids = Object.values(store.current().instances).filter(
+        (i) => i.visible && (!iso || iso.has(i.id)),
+      );
+      session.selection.set(ids.map((i) => ({ kind: "inst", id: i.id })));
+    },
   });
   return registry;
 }

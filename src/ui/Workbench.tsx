@@ -8,6 +8,7 @@ import { MenuBar } from "./menubar/MenuBar.tsx";
 import { PropertiesPane } from "./properties/PropertiesPane.tsx";
 import { Shell } from "./shell/Shell.tsx";
 import { Toolbar } from "./toolbar/Toolbar.tsx";
+import { PartsTree } from "./tree/PartsTree.tsx";
 
 /** True when the key belongs to a text field rather than to a shortcut. */
 export function isTyping(target: EventTarget | null): boolean {
@@ -46,7 +47,7 @@ export function Workbench() {
           </div>
         }
         toolbar={<Toolbar />}
-        left={<div class="pane-placeholder">Parts</div>}
+        left={<PartsTree />}
         center={<div class="viewports-placeholder" />}
         right={<PropertiesPane />}
         bottomTitle={<span>Problems</span>}

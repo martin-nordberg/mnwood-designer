@@ -16,7 +16,6 @@ import {
   updateInstances,
 } from "../../commands/partCommands.ts";
 import { nominalThickness, species } from "../../data/index.ts";
-import { formatForSettings } from "../../model/format.ts";
 import { bodySize, resolvedPlacement } from "../../model/transforms.ts";
 import type { Axis, Grain, InstId, Vec3 } from "../../model/types.ts";
 import { MeasureInput } from "../measure/MeasureInput.tsx";
@@ -74,7 +73,7 @@ export function PartProperties(props: { inst: InstId }) {
     );
   const rough = () => {
     const d = def();
-    if (!d || d.material.kind !== "species" || d.kind !== "board") return undefined;
+    if (d?.material.kind !== "species" || d.kind !== "board") return undefined;
     return nominalThickness(size()[2], s().allowances.thickness, s().units, s().nominalThicknesses);
   };
 

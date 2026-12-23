@@ -3,6 +3,31 @@
 import type { JSX } from "@solidjs/web";
 
 const paths: Record<string, JSX.Element> = {
+  eye: (
+    <>
+      <path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z" />
+      <circle cx="10" cy="10" r="2.2" />
+    </>
+  ),
+  eyeOff: <path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10zM4 16L16 4" />,
+  lock: (
+    <>
+      <rect x="5" y="9" width="10" height="8" rx="1" />
+      <path d="M7 9V6.5a3 3 0 0 1 6 0V9" />
+    </>
+  ),
+  unlock: (
+    <>
+      <rect x="5" y="9" width="10" height="8" rx="1" />
+      <path d="M7 9V6.5a3 3 0 0 1 5.8-1" />
+    </>
+  ),
+  isolate: (
+    <>
+      <circle cx="10" cy="10" r="3" />
+      <circle cx="10" cy="10" r="7" stroke-dasharray="2 2" />
+    </>
+  ),
   fit: (
     <>
       <path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" />

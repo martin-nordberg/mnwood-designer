@@ -1,0 +1,132 @@
+/* Parts tree [UI-01, VIEW-10, DUP-10]. */
+
+.parts-tree {
+  font-size: 0.86rem;
+}
+.tree-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--c-gray-400);
+  border-bottom: 1px solid var(--c-navy-700);
+}
+.tree-isolated {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.3rem 0.6rem;
+  background: var(--c-navy-700);
+  font-size: 0.8rem;
+}
+.tree-empty {
+  padding: 0.6rem;
+  color: var(--c-gray-400);
+  font-style: italic;
+}
+.tree,
+.tree-children {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tree-children {
+  padding-left: 1.4rem;
+}
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  min-height: 32px;
+  padding: 0 0.25rem;
+  border-left: 3px solid transparent;
+}
+.tree-row:hover {
+  background: var(--c-navy-800);
+}
+.tree-row.selected {
+  background: var(--c-navy-700);
+  border-left-color: var(--c-accent);
+}
+.tree-row.sibling {
+  border-left-color: var(--c-navy-600);
+}
+.tree-row.hidden .tree-name {
+  opacity: 0.5;
+}
+.tree-row button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+}
+.tree-caret {
+  width: 1.2rem;
+  color: var(--c-gray-400);
+}
+.tree-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  min-height: 32px;
+}
+.tree-label {
+  display: inline-block;
+  min-width: 1.2rem;
+  margin-right: 0.3rem;
+  color: var(--c-accent);
+  font-weight: 600;
+}
+.tree-rename {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  background: var(--c-navy-900);
+  color: var(--c-white);
+  border: 1px solid var(--c-accent);
+  border-radius: 3px;
+  font: inherit;
+}
+.tree-badge {
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--c-navy-600);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+.tree-row .tree-toggle {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  color: var(--c-gray-400);
+  opacity: 0.55;
+}
+.tree-row:hover .tree-toggle,
+.tree-row .tree-toggle.on,
+.tree-row .tree-toggle.off {
+  opacity: 1;
+}
+.tree-row .tree-toggle.on {
+  color: var(--c-accent);
+}
+.tree-row .tree-toggle:hover {
+  background: var(--c-navy-600);
+}
+.tree-child {
+  width: 100%;
+  text-align: left;
+  gap: 0.5rem;
+}
+.tree-sub {
+  color: var(--c-gray-400);
+  font-size: 0.78rem;
+}
