@@ -28,7 +28,7 @@ test("Ctrl+C / Ctrl+V pastes a copy in place with a new name, selected [SEL-21]"
   expect(await count(page)).toBe(9);
   await expect(
     page.locator(".shell-right").getByRole("combobox", { name: "Part name" }),
-  ).toHaveValue("Shelf 1");
+  ).toHaveValue("Shelf 2");
   // Undo removes the paste in one step.
   await page.keyboard.press("Control+z");
   await expect.poll(() => count(page)).toBe(8);

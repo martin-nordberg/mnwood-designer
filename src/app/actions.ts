@@ -266,13 +266,18 @@ export function createActions(session: Session): ActionRegistry {
     checked: () => ui.tool() === "select",
   });
   // Viewport tools built so far; the rest stay disabled until their phase.
-  for (const tool of ["origin", "joint"] as const)
+  for (const tool of ["origin", "joint", "duplicate"] as const)
     registry.bind(`tool.${tool}`, {
       run: () => ui.setTool(ui.tool() === tool ? "select" : tool),
       checked: () => ui.tool() === tool,
     });
   const selected = () => session.selection.instances();
   const hasSelection = () => selected().length > 0;
+  // Ctrl+D starts the Duplicate tool on the selection [DUP-01].
+  registry.bind("edit.duplicate", {
+    run: () => ui.setTool("duplicate"),
+    enabled: hasSelection,
+  });
   registry.bind("sel.hide", {
     run: () => store.dispatch(updateInstances, { insts: selected(), changes: { visible: false } }),
     enabled: hasSelection,

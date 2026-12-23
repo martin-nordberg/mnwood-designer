@@ -376,7 +376,8 @@ const KIND_NAMES: Record<PartDefinition["kind"], string> = {
 /** "Board 3": the next unused number for a base name [PART-10]. */
 export function nextName(model: Model, base: string): string {
   const used = new Set(Object.values(model.instances).map((i) => i.name));
-  for (let n = 1; ; n++) if (!used.has(`${base} ${n}`)) return `${base} ${n}`;
+  // "Shelf" already there: its copies are "Shelf 2", "Shelf 3"…
+  for (let n = used.has(base) ? 2 : 1; ; n++) if (!used.has(`${base} ${n}`)) return `${base} ${n}`;
 }
 
 /** Create a part: a new definition and one instance at the top level [SEL-01..07]. */
