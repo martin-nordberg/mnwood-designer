@@ -36,3 +36,26 @@
   border-radius: 4px;
   font-size: 0.8rem;
 }
+
+/* SVG overlays (design §10.6). */
+.viewport-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.overlay-text {
+  fill: var(--c-gray-200);
+  font-family: inherit;
+  paint-order: stroke;
+  stroke: rgb(15 26 43 / 0.85);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.origin-dot {
+  fill: var(--c-white);
+  stroke: var(--c-navy-900);
+}
+.origin-label {
+  font-weight: 600;
+}

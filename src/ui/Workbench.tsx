@@ -8,6 +8,8 @@ import { SessionContext } from "../app/session.ts";
 import { DialogHost, Toasts } from "./dialogs/DialogHost.tsx";
 import { About, ShortcutReference } from "./dialogs/help.tsx";
 import { MenuBar } from "./menubar/MenuBar.tsx";
+import { OriginMarker } from "./overlay/OriginMarker.tsx";
+import { registerOverlay } from "./overlay/overlays.tsx";
 import { ProblemsDrawer, ProblemsTitle } from "./problems/ProblemsDrawer.tsx";
 import { PropertiesPane } from "./properties/PropertiesPane.tsx";
 import { Shell } from "./shell/Shell.tsx";
@@ -31,6 +33,7 @@ export function isTyping(target: EventTarget | null): boolean {
 export function Workbench() {
   const session = useContext(SessionContext);
   const actions = createActions(session);
+  onSettled(() => registerOverlay("origin", OriginMarker, -10));
   const geometry = session.geometry;
   if (geometry) {
     // Contained evaluation failures [NFR-23]: the part is shown without the failed feature.

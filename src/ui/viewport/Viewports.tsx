@@ -5,7 +5,7 @@
  * select (cycling through stacked parts), hover highlights [SEL-10, SEL-20, DUP-10].
  */
 
-import { createEffect, createSignal, For, onSettled, useContext } from "solid-js";
+import { createEffect, createSignal, For, onSettled, Show, useContext } from "solid-js";
 import { Box3, Vector3 } from "three";
 import { selKey } from "../../app/selection.ts";
 import { SessionContext } from "../../app/session.ts";
@@ -13,9 +13,11 @@ import { attachNavigation, type NavHost } from "../../input/navigation.ts";
 import { modelBox } from "../../model/transforms.ts";
 import { Highlights } from "../../render/highlight.ts";
 import { type PartHit, Picker } from "../../render/picking.ts";
+import { type Projection, snapshot } from "../../render/projection.ts";
 import { Renderer, type Viewport } from "../../render/renderer.ts";
 import { SceneSync } from "../../render/sceneSync.ts";
 import type { ViewKind } from "../../render/views.ts";
+import { ViewportOverlay } from "../overlay/overlays.tsx";
 
 const VIEW_LABELS: Record<ViewKind, string> = {
   front: "Front",
@@ -60,6 +62,8 @@ export function Viewports() {
     [],
   );
   const [active, setActive] = createSignal(0);
+  /** One projection per viewport, refreshed once per frame while cameras move (§10.6). */
+  const [projections, setProjections] = createSignal<Projection[]>([], { ownedWrite: true });
   let container: HTMLDivElement | undefined;
   let canvas: HTMLCanvasElement | undefined;
 
@@ -86,6 +90,15 @@ export function Viewports() {
     const syncViews = (vps: readonly Viewport[]) =>
       setViews(vps.map((v) => ({ id: v.id, kind: v.kind, rect: { ...v.rect } })));
     const offViews = r.onViewsChange(syncViews);
+    let projectionsStale = true;
+    const offStale = r.onCameraChange(() => {
+      projectionsStale = true;
+    });
+    const offFrame = r.onBeforeRender(() => {
+      if (!projectionsStale) return;
+      projectionsStale = false;
+      setProjections(r.getViewports().map((vp) => snapshot(r, vp)));
+    });
     syncViews(r.getViewports());
     r.zoomToFit();
 
@@ -174,6 +187,8 @@ export function Viewports() {
       offRequests();
       offCamera();
       offViews();
+      offStale();
+      offFrame();
       detach();
       ui.setCursor(undefined);
       setViewportServices(undefined);
@@ -261,6 +276,7 @@ export function Viewports() {
             }}
             data-view={v.kind}
           >
+            <Show when={projections()[v.id]}>{(proj) => <ViewportOverlay proj={proj()} />}</Show>
             <select
               class="viewport-view"
               aria-label={`View ${v.id + 1}`}
