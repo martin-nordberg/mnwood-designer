@@ -36,6 +36,28 @@ import { ShapingFields } from "./ShapingProperties.tsx";
 
 const DEG = 180 / Math.PI;
 
+/** Common names offered while renaming [PART-10]. */
+export const SUGGESTED_NAMES = [
+  "Leg",
+  "Apron",
+  "Rail",
+  "Stile",
+  "Panel",
+  "Top",
+  "Side",
+  "Shelf",
+  "Back",
+  "Bottom",
+  "Divider",
+  "Stretcher",
+  "Drawer front",
+  "Drawer side",
+  "Drawer back",
+  "Cleat",
+  "Door",
+  "Face frame",
+];
+
 export function PartProperties(props: { inst: InstId }) {
   const { store, selection } = useContext(SessionContext);
   const edit = useEdit();
@@ -134,6 +156,7 @@ export function PartProperties(props: { inst: InstId }) {
                 <TextField
                   label="Part name"
                   value={i().name}
+                  suggestions={SUGGESTED_NAMES}
                   onCommit={(name) =>
                     edit.run(updateInstances, { insts: [props.inst], changes: { name } })
                   }

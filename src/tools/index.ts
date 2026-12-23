@@ -1,11 +1,13 @@
 /** The viewport tools by ID; tools not built yet fall back to Select. */
 
 import type { ToolId } from "../app/ui.ts";
+import { createTool } from "./create.tsx";
 import { selectTool } from "./select.ts";
 import type { Tool, ToolContext } from "./tool.ts";
 
 export function toolFactories(ctx: ToolContext): Partial<Record<ToolId, () => Tool>> {
   return {
     select: () => selectTool(ctx),
+    create: () => createTool(ctx),
   };
 }

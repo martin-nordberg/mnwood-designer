@@ -22,7 +22,7 @@ test("a part shows size, position, material, linked copies and accordions [PROP-
   await page.goto("/?demo=table&select=Leg 2");
   const p = pane(page);
   await expect(p.locator("[data-context=part]")).toBeVisible();
-  await expect(p.getByRole("textbox", { name: "Part name" })).toHaveValue("Leg 2");
+  await expect(p.getByRole("combobox", { name: "Part name" })).toHaveValue("Leg 2");
   await expect(p.getByRole("textbox", { name: "Length", exact: true })).toHaveValue("27 1/4");
   await expect(p.getByRole("textbox", { name: "Thickness", exact: true })).toHaveValue("1 3/4");
   await expect(p.getByText("2 of 4")).toBeVisible();

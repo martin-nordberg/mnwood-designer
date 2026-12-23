@@ -26,7 +26,7 @@ test("right-click on a part selects it and offers part actions; Hide hides it [I
   const menu = page.getByRole("menu", { name: "Context menu" });
   await expect(menu).toBeVisible();
   await expect(
-    page.locator(".shell-right").getByRole("textbox", { name: "Part name" }),
+    page.locator(".shell-right").getByRole("combobox", { name: "Part name" }),
   ).toHaveValue("Shelf");
   await menu.getByRole("menuitem", { name: "Hide" }).click();
   await expect(menu).toHaveCount(0);
@@ -61,7 +61,7 @@ test("a pen held still opens the context menu; Escape closes it [INPUT-14]", asy
   const menu = page.getByRole("menu", { name: "Context menu" });
   await expect(menu).toBeVisible();
   await expect(
-    page.locator(".shell-right").getByRole("textbox", { name: "Part name" }),
+    page.locator(".shell-right").getByRole("combobox", { name: "Part name" }),
   ).toHaveValue("Front apron");
   await page.evaluate(({ x, y }) => {
     const canvas = document.querySelector(".viewport-canvas") as HTMLCanvasElement;

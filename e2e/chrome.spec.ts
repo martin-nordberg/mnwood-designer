@@ -55,5 +55,5 @@ test("toolbar buttons are pen-sized with tooltips, and create offers stock sizes
   await page.getByRole("button", { name: "Board" }).click();
   await expect(
     page.getByRole("combobox", { name: "Stock thickness" }).locator("option"),
-  ).toHaveCount(8);
+  ).toHaveCount(9); // stock sizes and "Other…"
 });

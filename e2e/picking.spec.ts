@@ -41,7 +41,7 @@ async function frontPoint(page: Page, p: [number, number, number]) {
 }
 
 const selectedName = (page: Page) =>
-  page.locator(".shell-right").getByRole("textbox", { name: "Part name" });
+  page.locator(".shell-right").getByRole("combobox", { name: "Part name" });
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/?demo=table&e2e");

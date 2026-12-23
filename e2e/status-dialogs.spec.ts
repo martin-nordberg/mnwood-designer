@@ -40,7 +40,7 @@ test("Help shows the shortcut reference in a modal dialog that Escape closes [LI
 
 test("a refused edit shows a toast", async ({ page }) => {
   await page.goto("/?demo=table&select=Top");
-  const name = page.getByRole("textbox", { name: "Part name" });
+  const name = page.getByRole("combobox", { name: "Part name" });
   await name.fill("");
   await name.press("Enter");
   await expect(page.getByRole("alert")).toHaveText(/A part needs a name/);

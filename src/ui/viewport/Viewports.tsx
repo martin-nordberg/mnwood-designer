@@ -10,7 +10,7 @@ import { Box3, Vector3 } from "three";
 import { selKey } from "../../app/selection.ts";
 import { SessionContext } from "../../app/session.ts";
 import { attachNavigation, type NavHost } from "../../input/navigation.ts";
-import { modelBox } from "../../model/transforms.ts";
+import { modelBox, worldBox } from "../../model/transforms.ts";
 import { Highlights } from "../../render/highlight.ts";
 import { type PartHit, Picker } from "../../render/picking.ts";
 import { type Projection, snapshot } from "../../render/projection.ts";
@@ -244,7 +244,19 @@ export function Viewports() {
 
     setViewportServices({ renderer: r, scene, picker, highlights });
     if (new URLSearchParams(location.search).has("e2e"))
-      (window as unknown as { __mnwd: unknown }).__mnwd = { renderer: r, session, scene, picker };
+      (window as unknown as { __mnwd: unknown }).__mnwd = {
+        renderer: r,
+        session,
+        scene,
+        picker,
+        tools,
+        /** A part's world box, rounded to 1/10000. */
+        boxOf: (id: string) => {
+          const b = worldBox(store.current(), id);
+          const round = (v: Vector3) => v.toArray().map((x) => Math.round(x * 1e4) / 1e4 + 0);
+          return { min: round(b.min), max: round(b.max) };
+        },
+      };
     return () => {
       offRequests();
       window.removeEventListener("keydown", onKey, true);

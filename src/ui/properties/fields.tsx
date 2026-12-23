@@ -85,9 +85,12 @@ export function TextField(props: {
   label: string;
   value: string;
   multiline?: boolean;
+  /** Offered as completions (a datalist). */
+  suggestions?: readonly string[];
   onCommit: (v: string) => void;
 }) {
   const [draft, setDraft] = createSignal(() => props.value);
+  const listId = `suggest-${Math.random().toString(36).slice(2, 9)}`;
   const commit = (v: string) => {
     if (v !== props.value) props.onCommit(v);
   };
@@ -95,22 +98,32 @@ export function TextField(props: {
     <Show
       when={props.multiline}
       fallback={
-        <input
-          class="prop-text"
-          type="text"
-          aria-label={props.label}
-          value={draft()}
-          onInput={(e) => setDraft(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.currentTarget.blur();
-            if (e.key === "Escape") {
-              e.currentTarget.value = props.value;
-              setDraft(props.value);
-              e.currentTarget.blur();
-            }
-          }}
-          onBlur={(e) => commit(e.currentTarget.value)}
-        />
+        <>
+          <input
+            class="prop-text"
+            type="text"
+            list={props.suggestions ? listId : undefined}
+            aria-label={props.label}
+            value={draft()}
+            onInput={(e) => setDraft(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Escape") {
+                e.currentTarget.value = props.value;
+                setDraft(props.value);
+                e.currentTarget.blur();
+              }
+            }}
+            onBlur={(e) => commit(e.currentTarget.value)}
+          />
+          <Show when={props.suggestions}>
+            {(list) => (
+              <datalist id={listId}>
+                <For each={list()}>{(n) => <option value={n} />}</For>
+              </datalist>
+            )}
+          </Show>
+        </>
       }
     >
       <textarea

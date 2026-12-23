@@ -4,12 +4,14 @@
  */
 
 import type { JSX } from "@solidjs/web";
-import { For, useContext } from "solid-js";
+import { createSignal, For, Show, useContext } from "solid-js";
 import { ActionsContext } from "../../app/context.ts";
 import { SessionContext } from "../../app/session.ts";
 import { stockSizes } from "../../app/ui.ts";
 import { setSettings } from "../../commands/modelCommands.ts";
+import { NONWOOD, SHEET_MATERIALS } from "../../data/index.ts";
 import { formatForSettings } from "../../model/format.ts";
+import { parseLength } from "../../model/parse.ts";
 import { Icon } from "../icons.tsx";
 import { useEdit } from "../properties/fields.tsx";
 
@@ -46,29 +48,109 @@ function Group(props: { label: string; children: JSX.Element }) {
 function StockPicker() {
   const { ui, store } = useContext(SessionContext);
   const settings = () => store.model().settings;
-  const sizes = () => stockSizes(ui.create().kind, settings().units, ui.create().material);
+  const sizes = () => {
+    const list = stockSizes(ui.create().kind, settings().units, ui.create().material);
+    const size = ui.create().size;
+    // A typed size that isn't stock still shows as the current choice [SEL-02].
+    return list.some((s) => Math.abs(s.value - size) < 1e-9) ? list : [...list, { value: size }];
+  };
   const label = (s: { label?: string; value: number }) =>
     s.label ?? formatForSettings(s.value, settings(), { withUnit: true });
+  const [custom, setCustom] = createSignal(false);
+  const [error, setError] = createSignal("");
+  const what = () => (ui.create().kind === "cylinder" ? "diameter" : "thickness");
   return (
-    <select
-      class="tb-stock"
-      aria-label={ui.create().kind === "cylinder" ? "Stock diameter" : "Stock thickness"}
-      title={
-        ui.create().kind === "cylinder" ? "Diameter of the new part" : "Thickness of the new part"
+    <Show
+      when={!custom()}
+      fallback={
+        <input
+          class="tb-stock tb-stock-custom"
+          aria-label={`Custom ${what()}`}
+          aria-invalid={error() ? "true" : "false"}
+          title={error() || `Type a ${what()}, then Enter`}
+          ref={(el) => queueMicrotask(() => el.focus())}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setCustom(false);
+            if (e.key !== "Enter") return;
+            const r = parseLength(e.currentTarget.value, settings().units);
+            if (!r.ok || !(r.value > 0)) {
+              setError(r.ok ? "Must be greater than zero" : r.message);
+              return;
+            }
+            setError("");
+            ui.setCreate({ ...ui.create(), size: r.value });
+            setCustom(false);
+          }}
+          onBlur={() => setCustom(false)}
+        />
       }
-      onChange={(e) => {
-        const value = Number(e.currentTarget.value);
-        ui.setCreate({ ...ui.create(), size: value });
-      }}
     >
-      <For each={sizes()}>
-        {(s) => (
-          <option value={String(s.value)} selected={Math.abs(s.value - ui.create().size) < 1e-9}>
-            {label(s)}
-          </option>
-        )}
-      </For>
-    </select>
+      <select
+        class="tb-stock"
+        aria-label={ui.create().kind === "cylinder" ? "Stock diameter" : "Stock thickness"}
+        title={
+          ui.create().kind === "cylinder" ? "Diameter of the new part" : "Thickness of the new part"
+        }
+        onChange={(e) => {
+          if (e.currentTarget.value === "custom") {
+            setCustom(true);
+            return;
+          }
+          ui.setCreate({ ...ui.create(), size: Number(e.currentTarget.value) });
+        }}
+      >
+        <For each={sizes()}>
+          {(s) => (
+            <option value={String(s.value)} selected={Math.abs(s.value - ui.create().size) < 1e-9}>
+              {label(s)}
+            </option>
+          )}
+        </For>
+        <option value="custom">Other…</option>
+      </select>
+    </Show>
+  );
+}
+
+/** Sheet material for panels, non-wood material for solids [PART-03, PART-08]. */
+function CreateMaterial() {
+  const { ui, store } = useContext(SessionContext);
+  const options = () =>
+    ui.create().kind === "panel"
+      ? SHEET_MATERIALS.map((m) => ({ kind: "sheet" as const, id: m.id, name: m.name }))
+      : ui.create().kind === "solid"
+        ? NONWOOD.map((m) => ({ kind: "nonwood" as const, id: m.id, name: m.name }))
+        : [];
+  return (
+    <Show when={options().length}>
+      <select
+        class="tb-material"
+        aria-label="Material of the new part"
+        onChange={(e) => {
+          const m = options().find((o) => o.id === e.currentTarget.value);
+          if (!m) return;
+          const spec = { ...ui.create(), material: { kind: m.kind, id: m.id } };
+          // A panel takes the new sheet's nearest actual thickness.
+          if (m.kind === "sheet") {
+            const list = stockSizes("panel", store.current().settings.units, spec.material);
+            const near = list.reduce(
+              (a, b) => (Math.abs(b.value - spec.size) < Math.abs(a.value - spec.size) ? b : a),
+              list[0] ?? { value: spec.size },
+            );
+            spec.size = near.value;
+          }
+          ui.setCreate(spec);
+        }}
+      >
+        <For each={options()}>
+          {(o) => (
+            <option value={o.id} selected={ui.create().material?.id === o.id}>
+              {o.name}
+            </option>
+          )}
+        </For>
+      </select>
+    </Show>
   );
 }
 
@@ -117,6 +199,7 @@ export function Toolbar() {
         <ToolButton action="create.cylinder" icon="cylinder" />
         <ToolButton action="create.solid" icon="solid" />
         <StockPicker />
+        <CreateMaterial />
       </Group>
       <Group label="Edit">
         <ToolButton action="tool.select" icon="select" />
