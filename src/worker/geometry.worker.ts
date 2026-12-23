@@ -1,28 +1,78 @@
 /// <reference lib="webworker" />
 /**
- * Geometry worker [ARCH-11]: owns the manifold-3d WASM kernel. Phase 0 exposes only the spike.
+ * Geometry worker [ARCH-11]: owns the manifold-3d kernel and the GeometryService (design §7.1).
  */
 import * as Comlink from "comlink";
+import type { Patch } from "immer";
 import wasmUrl from "manifold-3d/manifold.wasm?url";
+import type { EvaluatedPart } from "../geometry/evaluate.ts";
 import type { Kernel } from "../geometry/kernel/interface.ts";
 import { createManifoldKernel } from "../geometry/kernel/manifold.ts";
 import { buildLegCorner, type SpikeResult } from "../geometry/spike/legCorner.ts";
+import type { InstId, Model } from "../model/types.ts";
 import { BenchEvaluator, type EvalStats, type InstanceEval } from "../spike/bench/evaluate.ts";
 import type { BenchModel } from "../spike/bench/model.ts";
+import { type EvalResponse, GeometryService } from "./service.ts";
 
-let bench: BenchEvaluator | undefined;
 let kernelPromise: Promise<Kernel> | undefined;
 const kernel = () => {
   kernelPromise ??= createManifoldKernel({ wasmUrl });
   return kernelPromise;
 };
+let servicePromise: Promise<GeometryService> | undefined;
+const service = () => {
+  servicePromise ??= kernel().then((k) => new GeometryService(k));
+  return servicePromise;
+};
+let bench: BenchEvaluator | undefined;
+
+/** Copy a cached part's arrays so they can be transferred (the cache keeps its own). */
+function transferable(parts: Record<string, EvaluatedPart>): {
+  parts: Record<string, EvaluatedPart>;
+  buffers: ArrayBuffer[];
+} {
+  const out: Record<string, EvaluatedPart> = {};
+  const buffers: ArrayBuffer[] = [];
+  for (const [key, p] of Object.entries(parts)) {
+    const mesh = {
+      positions: p.mesh.positions.slice(),
+      indices: p.mesh.indices.slice(),
+      tags: p.mesh.tags.slice(),
+    };
+    const edges = p.edges.slice();
+    out[key] = { ...p, mesh, edges };
+    buffers.push(mesh.positions.buffer, mesh.indices.buffer, mesh.tags.buffer, edges.buffer);
+  }
+  return { parts: out, buffers };
+}
 
 export interface SpikeRun extends SpikeResult {
-  /** Time to load and initialize the WASM module (first call only, else 0). */
   initMs: number;
 }
 
+interface BenchResult {
+  results: InstanceEval[];
+  stats: EvalStats;
+  meshes: Record<string, { positions: Float32Array; indices: Uint32Array; tags: Uint16Array }>;
+}
+
 const api = {
+  async init(model: Model): Promise<void> {
+    (await service()).init(model);
+  },
+  async applyPatches(patches: Patch[]): Promise<void> {
+    (await service()).applyPatches(patches);
+  },
+  async evaluate(ids?: InstId[]): Promise<EvalResponse> {
+    const r = (await service()).evaluate(ids);
+    const { parts, buffers } = transferable(r.parts);
+    return Comlink.transfer({ ...r, parts }, buffers);
+  },
+  async forget(keys: string[]): Promise<void> {
+    (await service()).forget(keys);
+  },
+
+  // ---- Phase 0 spikes ----
   async legCorner(): Promise<SpikeRun> {
     const t0 = performance.now();
     const first = !kernelPromise;
@@ -36,29 +86,16 @@ const api = {
     ]);
     return Comlink.transfer({ ...result, initMs }, buffers as ArrayBuffer[]);
   },
-
-  /** Load a bench model and evaluate every instance (plan task 0.7). */
   async benchLoad(model: BenchModel, useCache: boolean): Promise<BenchResult> {
     const k = await kernel();
     bench = new BenchEvaluator(k, model);
-    const r = bench.evaluate(undefined, useCache);
-    return withMeshes(bench, r);
+    return withMeshes(bench, bench.evaluate(undefined, useCache));
   },
-
-  /** Widen one instance by `delta` (making it unique) and re-evaluate what it touches. */
   benchEdit(instId: string, delta: number): BenchResult {
     if (!bench) throw new Error("bench not loaded");
-    const r = bench.editWidth(instId, delta);
-    return withMeshes(bench, r);
+    return withMeshes(bench, bench.editWidth(instId, delta));
   },
 };
-
-interface BenchResult {
-  results: InstanceEval[];
-  stats: EvalStats;
-  /** Meshes for keys the main thread hasn't seen; typed arrays are transferred. */
-  meshes: Record<string, { positions: Float32Array; indices: Uint32Array; tags: Uint16Array }>;
-}
 
 function withMeshes(
   ev: BenchEvaluator,
@@ -69,7 +106,6 @@ function withMeshes(
   for (const key of r.newKeys) {
     const m = ev.mesh(key);
     if (!m) continue;
-    // Copy, so the worker's cache keeps its own arrays after the transfer.
     const copy = {
       positions: m.positions.slice(),
       indices: m.indices.slice(),
@@ -81,8 +117,7 @@ function withMeshes(
   return Comlink.transfer({ results: r.results, stats: r.stats, meshes }, buffers);
 }
 
-export type { BenchResult };
-
 export type GeometryWorkerApi = typeof api;
+export type { BenchResult };
 
 Comlink.expose(api);

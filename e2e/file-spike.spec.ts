@@ -71,7 +71,7 @@ test("a bad file is refused and the open model is kept", async ({ page }) => {
   await openSpike(page);
   await writeOpfs(page, "good.mnwd", bench);
   await loadOpfs(page, "good.mnwd");
-  await writeOpfs(page, "bad.mnwd", bench.replace('"length": ', '"length": "x", "was": '));
+  await writeOpfs(page, "bad.mnwd", bench.replace(/("shape": \{\s*"length": )/, '$1"x", "was": '));
   await loadOpfs(page, "bad.mnwd");
   await expect(page.getByTestId("file-error")).toContainText("damaged or incomplete");
   await expect(page.getByTestId("file-error")).toContainText(".shape.length");

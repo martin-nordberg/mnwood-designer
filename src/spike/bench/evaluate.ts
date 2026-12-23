@@ -5,6 +5,7 @@
  */
 
 import { Box3, type Matrix4, Vector3 } from "three";
+import { fnv1a64 } from "../../geometry/canonical.ts";
 import type { Kernel, MeshData, Solid } from "../../geometry/kernel/interface.ts";
 import { roundoverProfile } from "../../geometry/spike/legCorner.ts";
 import type { BoardShape, Joint, ParamValue } from "../../model/types.ts";
@@ -42,17 +43,7 @@ export const BENCH_TAG = { blank: 1, tenon: 2, mortise: 3, taper: 4, roundover: 
 
 const SEGMENTS_PER_CIRCLE = 32;
 
-/** 64-bit FNV-1a, as 16 hex digits. */
-export function fnv1a64(text: string): string {
-  let h = 0xcbf29ce484222325n;
-  const prime = 0x100000001b3n;
-  const mask = 0xffffffffffffffffn;
-  for (let i = 0; i < text.length; i++) {
-    h ^= BigInt(text.charCodeAt(i));
-    h = (h * prime) & mask;
-  }
-  return h.toString(16).padStart(16, "0");
-}
+export { fnv1a64 };
 
 const r6 = (x: number) => Math.round(x * 1e6) / 1e6 + 0;
 

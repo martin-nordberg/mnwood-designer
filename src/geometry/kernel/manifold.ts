@@ -131,6 +131,12 @@ class ManifoldKernel implements Kernel {
   }
 
   dispose(...solids: Solid[]): void {
-    for (const s of solids) asManifold(s).delete();
+    for (const s of solids) {
+      const m = asManifold(s);
+      // A tagged primitive's ID can be forgotten once it's freed: meshes are read before that.
+      const id = m.originalID();
+      if (id >= 0) this.tagByOriginalId.delete(id);
+      m.delete();
+    }
   }
 }

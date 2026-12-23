@@ -1,0 +1,129 @@
+/**
+ * The geometry service (design §7.1): a mirror of the model kept current by patches, dirty
+ * tracking, evaluation keys and an LRU of evaluated parts. The worker exposes it through Comlink;
+ * tests use it directly.
+ */
+
+import { applyPatches, enablePatches, type Patch } from "immer";
+import {
+  type ContributionSource,
+  type EvaluatedPart,
+  evalInputs,
+  evaluatePart,
+  evaluationKey,
+  noContributions,
+} from "../geometry/evaluate.ts";
+import type { Kernel } from "../geometry/kernel/interface.ts";
+import type { InstId, JointId, Model } from "../model/types.ts";
+import { affectedInstances } from "./dirty.ts";
+
+enablePatches();
+
+export interface EvalResult {
+  instId: InstId;
+  /** Absent when the instance was removed. */
+  key?: string;
+  /** Joint IDs in the order of the key's contributions (tag table "joint" entries). */
+  jointIds?: JointId[];
+}
+
+export interface EvalResponse {
+  results: EvalResult[];
+  /** Parts for keys the caller hasn't been sent yet. */
+  parts: Record<string, EvaluatedPart>;
+  stats: { evaluated: number; cached: number; ms: number };
+}
+
+export class GeometryService {
+  private model: Model | undefined;
+  private dirty = new Set<InstId>();
+  private readonly cache = new Map<string, EvaluatedPart>();
+  private readonly sent = new Set<string>();
+
+  constructor(
+    private readonly kernel: Kernel,
+    private readonly contributions: ContributionSource = noContributions,
+  ) {}
+
+  init(model: Model): void {
+    this.model = model;
+    this.sent.clear();
+    this.markAll();
+  }
+
+  applyPatches(patches: Patch[]): void {
+    const prev = this.requireModel();
+    const next = applyPatches(prev, patches);
+    this.model = next;
+    const affected = affectedInstances(prev, next, patches);
+    if (affected === "all") this.markAll(prev);
+    else for (const id of affected) this.dirty.add(id);
+  }
+
+  /** Evaluate the given instances, or everything dirty. */
+  evaluate(ids?: InstId[]): EvalResponse {
+    const t0 = performance.now();
+    const model = this.requireModel();
+    const todo = ids ?? [...this.dirty];
+    for (const id of todo) this.dirty.delete(id);
+    const results: EvalResult[] = [];
+    const parts: Record<string, EvaluatedPart> = {};
+    let evaluated = 0;
+    let cached = 0;
+    for (const instId of todo) {
+      if (!model.instances[instId]) {
+        results.push({ instId });
+        continue;
+      }
+      const { inputs, jointIds } = evalInputs(model, instId, this.contributions);
+      const key = evaluationKey(inputs);
+      let part = this.cache.get(key);
+      if (part) {
+        cached++;
+        this.cache.delete(key); // refresh LRU position
+      } else {
+        part = evaluatePart(this.kernel, inputs);
+        evaluated++;
+      }
+      this.cache.set(key, part);
+      if (!this.sent.has(key)) {
+        parts[key] = part;
+        this.sent.add(key);
+      }
+      results.push({ instId, key, jointIds });
+    }
+    this.trim(Object.keys(model.instances).length);
+    return { results, parts, stats: { evaluated, cached, ms: performance.now() - t0 } };
+  }
+
+  /** The caller dropped these keys; send them again if they come back. */
+  forget(keys: string[]): void {
+    for (const k of keys) this.sent.delete(k);
+  }
+
+  dirtyCount(): number {
+    return this.dirty.size;
+  }
+
+  current(): Model | undefined {
+    return this.model;
+  }
+
+  private markAll(prev?: Model): void {
+    for (const id of Object.keys(this.requireModel().instances)) this.dirty.add(id);
+    if (prev) for (const id of Object.keys(prev.instances)) this.dirty.add(id);
+  }
+
+  private trim(instanceCount: number): void {
+    const capacity = Math.max(64, instanceCount * 2);
+    for (const key of this.cache.keys()) {
+      if (this.cache.size <= capacity) break;
+      this.cache.delete(key);
+    }
+  }
+
+  private requireModel(): Model {
+    if (!this.model) throw new Error("GeometryService: init() first");
+    return this.model;
+  }
+}
