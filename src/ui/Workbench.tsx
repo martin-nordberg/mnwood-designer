@@ -81,10 +81,50 @@ export function Workbench() {
       // Undo/redo and save work everywhere; single-key shortcuts only outside text fields.
       if (isTyping(e.target) && !(e.ctrlKey || e.metaKey)) return;
       if (isTyping(e.target) && /^[zyxcva]$/i.test(e.key)) return; // the field's own clipboard/undo
+      // Copy, cut and paste of parts go through the browser's clipboard events (below), so the
+      // system clipboard carries them between windows without a permission prompt [FILE-11].
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[cxv]$/i.test(e.key)) {
+        if (e.key.toLowerCase() === "v") {
+          pasteShift = e.shiftKey;
+          // Some environments send no paste event; fall back to the last copy.
+          pastePending = setTimeout(() => {
+            pastePending = undefined;
+            actions.clipboard.paste(undefined, pasteShift);
+          }, 150);
+        }
+        return;
+      }
       if (actions.handleKey(e)) e.preventDefault();
     };
+    let pasteShift = false;
+    let pastePending: ReturnType<typeof setTimeout> | undefined;
+    const typingIn = (e: Event) => isTyping(e.target) || isTyping(document.activeElement);
+    const onCopy = (e: ClipboardEvent) => {
+      if (typingIn(e)) return;
+      const text = actions.clipboard.copyText();
+      if (!text) return;
+      e.clipboardData?.setData("text/plain", text);
+      e.preventDefault();
+      if (e.type === "cut") actions.clipboard.remove();
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      if (typingIn(e)) return;
+      clearTimeout(pastePending);
+      pastePending = undefined;
+      const text = e.clipboardData?.getData("text/plain");
+      if (actions.clipboard.paste(text || undefined, pasteShift)) e.preventDefault();
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("copy", onCopy);
+    document.addEventListener("cut", onCopy);
+    document.addEventListener("paste", onPaste);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("copy", onCopy);
+      document.removeEventListener("cut", onCopy);
+      document.removeEventListener("paste", onPaste);
+      clearTimeout(pastePending);
+    };
   });
 
   return (

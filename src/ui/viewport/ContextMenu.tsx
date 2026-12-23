@@ -16,7 +16,7 @@ const PART_ITEMS = [
   "-",
   "view.fitSelection",
 ];
-const EMPTY_ITEMS = ["edit.paste", "edit.selectAll", "-", "view.fit", "view.showAll"];
+const EMPTY_ITEMS = ["edit.pasteAtCursor", "edit.selectAll", "-", "view.fit", "view.showAll"];
 
 export function ContextMenu() {
   const { ui } = useContext(SessionContext);

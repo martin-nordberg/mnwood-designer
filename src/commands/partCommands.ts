@@ -84,6 +84,7 @@ export const setSize = defineCommand<SetSizeArgs>({
     const inst = draft.instances[args.inst];
     const def = inst && draft.definitions[inst.defId];
     if (!inst || !def) return missing("part");
+    if (inst.locked) return { error: `${inst.name} is locked.` }; // [SEL-22]
     if (!(args.value > 0) || !Number.isFinite(args.value))
       return { error: "A size must be greater than zero." };
     const before = bodySize(def as PartDefinition);

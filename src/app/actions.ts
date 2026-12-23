@@ -7,6 +7,7 @@ import { type Accessor, createSignal } from "solid-js";
 import { setUcsOrigin } from "../commands/modelCommands.ts";
 import { updateInstances } from "../commands/partCommands.ts";
 import type { PartKind } from "../model/types.ts";
+import { createClipboard, type PartsClipboard } from "./clipboard.ts";
 import type { Session } from "./session.ts";
 import { defaultCreateSpec, type ToolId, type ViewName } from "./ui.ts";
 
@@ -38,6 +39,8 @@ export interface ActionRegistry {
   bind(id: string, impl: Impl): void;
   /** Run the action whose shortcut matches; true if one did. */
   handleKey(e: KeyboardEvent): boolean;
+  /** The parts clipboard behind copy, cut, paste and delete. */
+  clipboard: PartsClipboard;
 }
 
 interface Def {
@@ -87,7 +90,13 @@ const DEFS: Def[] = [
   { id: "edit.redo2", label: "Redo", shortcut: "Ctrl+Shift+Z" },
   { id: "edit.cut", label: "Cut", shortcut: "Ctrl+X" },
   { id: "edit.copy", label: "Copy", shortcut: "Ctrl+C" },
-  { id: "edit.paste", label: "Paste", shortcut: "Ctrl+V" },
+  { id: "edit.paste", label: "Paste", shortcut: "Ctrl+V", hint: "Paste in place" },
+  {
+    id: "edit.pasteAtCursor",
+    label: "Paste at cursor",
+    shortcut: "Ctrl+Shift+V",
+    hint: "Paste with the parts' corner at the pointer",
+  },
   { id: "edit.duplicate", label: "Duplicate", shortcut: "Ctrl+D" },
   { id: "edit.delete", label: "Delete", shortcut: "Delete" },
   { id: "edit.selectAll", label: "Select all", shortcut: "Ctrl+A" },
@@ -174,7 +183,9 @@ export function createActions(session: Session): ActionRegistry {
   });
   const actions = new Map(DEFS.map((d) => [d.id, make(d)]));
 
+  const clipboard = createClipboard(session);
   const registry: ActionRegistry = {
+    clipboard,
     get(id) {
       const a = actions.get(id);
       if (!a) throw new Error(`Unknown action ${id}`);
@@ -284,6 +295,12 @@ export function createActions(session: Session): ActionRegistry {
         store.dispatch(updateInstances, { insts: hidden, changes: { visible: true } });
     },
   });
+  const someSelected = () => session.selection.instances().length > 0;
+  registry.bind("edit.copy", { run: () => clipboard.copy(), enabled: someSelected });
+  registry.bind("edit.cut", { run: () => clipboard.cut(), enabled: someSelected });
+  registry.bind("edit.delete", { run: () => clipboard.remove(), enabled: someSelected });
+  registry.bind("edit.paste", { run: () => void clipboard.pasteFromSystem(false) });
+  registry.bind("edit.pasteAtCursor", { run: () => void clipboard.pasteFromSystem(true) });
   registry.bind("edit.selectAll", {
     run: () => {
       const iso = ui.isolated();

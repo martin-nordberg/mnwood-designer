@@ -29,6 +29,7 @@ export const MENUS: MenuDef[] = [
       "edit.cut",
       "edit.copy",
       "edit.paste",
+      "edit.pasteAtCursor",
       "edit.duplicate",
       "edit.delete",
       "-",
