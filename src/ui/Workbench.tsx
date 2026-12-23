@@ -1,9 +1,10 @@
 /** The main window: the shell filled with the menu bar, toolbar, panes and viewports. */
 
-import { createMemo, onCleanup, onSettled, useContext } from "solid-js";
+import { createEffect, createMemo, onCleanup, onSettled, Show, useContext } from "solid-js";
 import { createActions } from "../app/actions.ts";
 import { createCollisionWatcher, setCollisionWatcher } from "../app/collisions.ts";
 import { ActionsContext } from "../app/context.ts";
+import { windowTitle } from "../app/files.ts";
 import { registerJointProblems } from "../app/jointProblems.ts";
 import type { Problem } from "../app/problems.ts";
 import { SessionContext } from "../app/session.ts";
@@ -38,6 +39,26 @@ export function Workbench() {
   const actions = createActions(session);
   onSettled(() => registerOverlay("origin", OriginMarker, -10));
   onSettled(() => registerOverlay("dimensions", Dimensions, -5));
+  // The title shows unsaved changes; leaving with them asks first [FILE-05].
+  createEffect(
+    () =>
+      windowTitle(
+        session.files.fileName() ?? session.store.model().meta.title,
+        session.store.dirty(),
+      ),
+    (title) => {
+      document.title = title;
+    },
+  );
+  onSettled(() => {
+    const beforeUnload = (e: BeforeUnloadEvent) => {
+      if (!session.store.dirty()) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => window.removeEventListener("beforeunload", beforeUnload);
+  });
   const geometry = session.geometry;
   if (geometry) {
     // Contained evaluation failures [NFR-23]: the part is shown without the failed feature.
@@ -156,7 +177,13 @@ export function Workbench() {
         menubar={
           <div class="menubar-row">
             <MenuBar />
-            <span class="doc-title">{session.store.model().meta.title}</span>
+            <span class="doc-title" data-dirty={session.store.dirty() ? "true" : "false"}>
+              {session.store.dirty() ? "• " : ""}
+              {session.store.model().meta.title}
+              <Show when={session.files.fileName()}>
+                {(name) => <span class="doc-file"> — {name()}.mnwd</span>}
+              </Show>
+            </span>
           </div>
         }
         toolbar={<Toolbar />}

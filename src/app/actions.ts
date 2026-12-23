@@ -243,6 +243,9 @@ export function createActions(session: Session): ActionRegistry {
         }),
       checked: () => prefs.prefs().layout.viewports === layout,
     });
+  registry.bind("file.open", { run: () => void session.files.open() });
+  registry.bind("file.save", { run: () => void session.files.save() });
+  registry.bind("file.saveAs", { run: () => void session.files.saveAs() });
   registry.bind("view.restoreDims", {
     run: () => {
       const m = store.current();

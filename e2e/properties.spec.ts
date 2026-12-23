@@ -11,7 +11,7 @@ test("nothing selected shows the model's settings [PROP-04]", async ({ page }) =
   await expect(p.getByText("Inches")).toBeVisible();
   await p.getByRole("textbox", { name: "Title" }).fill("Hall table");
   await p.getByRole("textbox", { name: "Title" }).press("Enter");
-  await expect(page.locator(".doc-title")).toHaveText("Hall table");
+  await expect(page.locator(".doc-title")).toHaveText("• Hall table");
   await page.keyboard.press("Control+z");
   await expect(page.locator(".doc-title")).toHaveText("Side table");
 });

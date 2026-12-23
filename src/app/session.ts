@@ -9,6 +9,7 @@ import { createGeometryClient, type GeometryApi, type GeometryClient } from "../
 import { createEmptyModel } from "../model/factory.ts";
 import type { Model } from "../model/types.ts";
 import { createDialogs, type Dialogs } from "./dialogs.ts";
+import { createFileOps, type FileOps } from "./files.ts";
 import type { PrefsStore } from "./prefs.ts";
 import { createProblems, type Problems } from "./problems.ts";
 import { createSelection, type Selection } from "./selection.ts";
@@ -21,6 +22,8 @@ export interface Session {
   selection: Selection;
   problems: Problems;
   dialogs: Dialogs;
+  /** The window's file: Open, Save, Save As [FILE-01..05]. */
+  files: FileOps;
   /** Evaluated geometry; absent where there is no worker (unit tests). */
   geometry?: GeometryClient;
 }
@@ -36,7 +39,7 @@ export function createSession(prefs: PrefsStore, model?: Model, worker?: Geometr
       settings: steps ? { sliderStep: steps.slider, arrowStep: steps.arrow } : undefined,
     });
   const store = createModelStore(initial);
-  return {
+  const session = {
     store,
     prefs,
     ui: createUiState(initial.settings.units),
@@ -48,7 +51,9 @@ export function createSession(prefs: PrefsStore, model?: Model, worker?: Geometr
           onError: (e) => console.error("Geometry evaluation failed", e),
         })
       : undefined,
-  };
+  } as Omit<Session, "files"> as Session;
+  session.files = createFileOps(session);
+  return session;
 }
 
 export const SessionContext = createContext<Session>();

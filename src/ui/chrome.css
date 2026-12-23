@@ -215,3 +215,6 @@
   width: 6rem;
   accent-color: var(--c-accent);
 }
+.doc-file {
+  color: var(--c-gray-500);
+}
