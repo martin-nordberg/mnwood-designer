@@ -1,8 +1,9 @@
 /** The main window: the shell filled with the menu bar, toolbar, panes and viewports. */
 
-import { onSettled, useContext } from "solid-js";
+import { createMemo, onSettled, useContext } from "solid-js";
 import { createActions } from "../app/actions.ts";
 import { ActionsContext } from "../app/context.ts";
+import type { Problem } from "../app/problems.ts";
 import { SessionContext } from "../app/session.ts";
 import { DialogHost, Toasts } from "./dialogs/DialogHost.tsx";
 import { About, ShortcutReference } from "./dialogs/help.tsx";
@@ -29,6 +30,25 @@ export function isTyping(target: EventTarget | null): boolean {
 export function Workbench() {
   const session = useContext(SessionContext);
   const actions = createActions(session);
+  const geometry = session.geometry;
+  if (geometry) {
+    // Contained evaluation failures [NFR-23]: the part is shown without the failed feature.
+    const failures = createMemo(() => {
+      const out: Problem[] = [];
+      const model = session.store.model();
+      for (const [id, info] of geometry.instances())
+        for (const e of geometry.part(info.key)?.errors ?? [])
+          out.push({
+            id: `geometry:${id}:${e.feature}`,
+            kind: "geometry",
+            severity: "error",
+            message: `${model.instances[id]?.name ?? "Part"}: ${e.feature} could not be built (${e.message})`,
+            items: [{ kind: "inst", id }],
+          });
+      return out;
+    });
+    session.problems.register("geometry", failures);
+  }
   actions.bind("help.shortcuts", {
     run: () =>
       void session.dialogs.ask({

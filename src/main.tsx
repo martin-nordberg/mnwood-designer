@@ -3,6 +3,7 @@ import { App } from "./app/App.tsx";
 import { createPrefsStore, loadPrefs } from "./app/prefs.ts";
 import { startPwa } from "./app/pwa.ts";
 import { createSession } from "./app/session.ts";
+import { geometryWorker } from "./worker/client.ts";
 import "./app/theme.css";
 import "./ui/shell/shell.css";
 import "./ui/chrome.css";
@@ -17,7 +18,7 @@ const prefs = createPrefsStore(await loadPrefs());
 const params = new URLSearchParams(location.search);
 const demo =
   params.get("demo") === "table" ? (await import("./app/demo.ts")).demoTable() : undefined;
-const session = createSession(prefs, demo);
+const session = createSession(prefs, demo, geometryWorker());
 const select = params.get("select");
 if (select) {
   const inst = Object.values(session.store.current().instances).find((i) => i.name === select);

@@ -10,6 +10,7 @@ import { SessionContext } from "../../app/session.ts";
 import { attachNavigation } from "../../input/navigation.ts";
 import { modelBox } from "../../model/transforms.ts";
 import { Renderer, type Viewport } from "../../render/renderer.ts";
+import { SceneSync } from "../../render/sceneSync.ts";
 import type { ViewKind } from "../../render/views.ts";
 
 const VIEW_LABELS: Record<ViewKind, string> = {
@@ -47,6 +48,7 @@ export function Viewports() {
   let container: HTMLDivElement | undefined;
   let canvas: HTMLCanvasElement | undefined;
   let renderer: Renderer | undefined;
+  const [scene, setScene] = createSignal<SceneSync | undefined>(undefined, { ownedWrite: true });
 
   /** Bounds of what is shown: visible (and isolated) parts, or a default box. */
   const visibleBox = (ids?: string[]) => {
@@ -98,16 +100,36 @@ export function Viewports() {
       }
     });
     setCurrentRenderer(r);
+    const sceneSync = session.geometry ? new SceneSync(r, session.geometry) : undefined;
+    setScene(sceneSync);
     if (new URLSearchParams(location.search).has("e2e"))
-      (window as unknown as { __mnwd: unknown }).__mnwd = { renderer: r, session };
+      (window as unknown as { __mnwd: unknown }).__mnwd = {
+        renderer: r,
+        session,
+        scene: sceneSync,
+      };
     return () => {
       offRequests();
       offViews();
       detach();
       setCurrentRenderer(undefined);
+      setScene(undefined);
+      sceneSync?.dispose();
       r.dispose();
     };
   });
+
+  // Keep the scene in step with the model, the evaluated geometry and the display options.
+  createEffect(
+    () => ({
+      scene: scene(),
+      model: store.model(),
+      evaluated: session.geometry?.instances(),
+      isolated: ui.isolated(),
+      highlightJoints: ui.jointHighlight(),
+    }),
+    (s) => s.scene?.sync(s.model, { isolated: s.isolated, highlightJoints: s.highlightJoints }),
+  );
 
   // Layout changes from the toolbar, menu or preferences.
   createEffect(

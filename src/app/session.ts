@@ -5,6 +5,7 @@
 
 import { createContext } from "solid-js";
 import { createModelStore, type ModelStore } from "../commands/store.ts";
+import { createGeometryClient, type GeometryApi, type GeometryClient } from "../geometry/client.ts";
 import { createEmptyModel } from "../model/factory.ts";
 import type { Model } from "../model/types.ts";
 import { createDialogs, type Dialogs } from "./dialogs.ts";
@@ -20,9 +21,11 @@ export interface Session {
   selection: Selection;
   problems: Problems;
   dialogs: Dialogs;
+  /** Evaluated geometry; absent where there is no worker (unit tests). */
+  geometry?: GeometryClient;
 }
 
-export function createSession(prefs: PrefsStore, model?: Model): Session {
+export function createSession(prefs: PrefsStore, model?: Model, worker?: GeometryApi): Session {
   const p = prefs.current();
   const units = p.newModelUnits;
   const steps = p.steps[units];
@@ -40,6 +43,11 @@ export function createSession(prefs: PrefsStore, model?: Model): Session {
     selection: createSelection(store.model),
     problems: createProblems(),
     dialogs: createDialogs(),
+    geometry: worker
+      ? createGeometryClient(store, worker, {
+          onError: (e) => console.error("Geometry evaluation failed", e),
+        })
+      : undefined,
   };
 }
 
