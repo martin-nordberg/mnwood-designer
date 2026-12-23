@@ -7,7 +7,14 @@
  */
 
 import { Matrix4, Vector3 } from "three";
-import { affineToMatrix, localBox, worldMatrix } from "../model/transforms.ts";
+import {
+  affineToMatrix,
+  bodySize,
+  faceWorld,
+  localBox,
+  resolvedPlacement,
+  worldMatrix,
+} from "../model/transforms.ts";
 import type { DefId, InstId, Model } from "../model/types.ts";
 import { eps } from "../model/units.ts";
 import { allowedPair } from "./narrow.ts";
@@ -286,4 +293,48 @@ export function maxStretch(
     free = Math.min(free, d);
   }
   return free;
+}
+
+/**
+ * The largest a size can get with the "-" face fixed (the default for the properties' fields)
+ * before the "+" face meets another part [MEAS-05]. A cylinder's diameter grows on W and T.
+ */
+export function sizeLimit(model: Model, inst: InstId, axis: "L" | "W" | "T"): number | undefined {
+  const i = model.instances[inst];
+  const def = i && model.definitions[i.defId];
+  if (!def) return undefined;
+  const size = bodySize(def);
+  const now = size[{ L: 0, W: 1, T: 2 }[axis]] ?? 0;
+  const ids = sharingDefinitions(model, [inst]);
+  const set = movingSetOf(model, ids);
+  if (!set.obstacles.length) return undefined;
+  const axes: ("L" | "W" | "T")[] = def.kind === "cylinder" && axis !== "L" ? ["W", "T"] : [axis];
+  const reach = Math.max(now * 4, model.settings.units === "in" ? 48 : 1200);
+  let free = reach;
+  for (const a of axes) {
+    const faces = ids.map((id) => ({ id, normal: faceWorld(model, id, `${a}+`).normal }));
+    free = Math.min(free, maxStretch(set, faces, reach));
+  }
+  return free >= reach - 1e-9 ? undefined : now + free;
+}
+
+/** How far a part can move along world axis k each way, as absolute positions [MEAS-05]. */
+export function positionLimits(
+  model: Model,
+  inst: InstId,
+  k: 0 | 1 | 2,
+): { min?: number; max?: number } {
+  const i = model.instances[inst];
+  if (!i) return {};
+  const set = movingSet(model, [inst]);
+  if (!set.obstacles.length) return {};
+  const reach = model.settings.units === "in" ? 120 : 3000;
+  const dir = new Vector3().setComponent(k, 1);
+  const up = maxMove(set, dir.clone().multiplyScalar(reach)).getComponent(k);
+  const down = maxMove(set, dir.clone().multiplyScalar(-reach)).getComponent(k);
+  const at = resolvedPlacement(model, i).position[k];
+  return {
+    min: down <= -reach + 1e-9 ? undefined : at + down,
+    max: up >= reach - 1e-9 ? undefined : at + up,
+  };
 }

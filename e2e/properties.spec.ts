@@ -69,3 +69,21 @@ test("material, grain and flags edit the part", async ({ page }) => {
   await expect(p.getByRole("checkbox", { name: "In cut list" })).not.toBeChecked();
   await expect(p.getByRole("combobox", { name: "Grain direction" })).toHaveValue("W");
 });
+
+test("size and position arrows stop at the nearest part; typing goes past [MEAS-05, COLL-03]", async ({
+  page,
+}) => {
+  await page.goto("/?demo=table&e2e&select=Top");
+  const p = page.locator(".shell-right");
+  const z = p.getByRole("textbox", { name: "Position Z", exact: true });
+  await expect(z).toHaveValue("27 1/4");
+  // The top rests on the legs: Decrease does nothing.
+  await p.getByRole("button", { name: "Decrease Position Z" }).click();
+  await expect(z).toHaveValue("27 1/4");
+  await p.getByRole("button", { name: "Increase Position Z" }).click();
+  await expect(z).not.toHaveValue("27 1/4");
+  // Typed values are accepted even into another part.
+  await z.fill("27");
+  await z.press("Enter");
+  await expect(z).toHaveValue("27");
+});

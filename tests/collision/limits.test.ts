@@ -97,3 +97,18 @@ describe("drag limits [COLL-02, COLL-05, COLL-06]", () => {
     expect(maxStretch(set, [{ id: apron, normal: lp.normal }], 3)).toBeCloseTo(0, 9);
   });
 });
+
+describe("property limits [MEAS-05]", () => {
+  test("sizes and positions stop at the nearest part", async () => {
+    const { sizeLimit, positionLimits } = await import("../../src/collision/limits.ts");
+    const m = demoTable();
+    // The apron's ends already touch the legs.
+    expect(sizeLimit(m, id(m, "Front apron"), "L")).toBeCloseTo(16.5, 9);
+    // The top rests on the legs and aprons: it can go up freely, not down.
+    const top = positionLimits(m, id(m, "Top"), 2);
+    expect(top.min).toBeCloseTo(27.25, 9);
+    expect(top.max).toBeUndefined();
+    // The shelf can drop to the floor? Nothing is under it: no lower limit.
+    expect(positionLimits(m, id(m, "Shelf"), 2).min).toBeUndefined();
+  });
+});

@@ -8,6 +8,7 @@ import { For, Show, useContext } from "solid-js";
 import { Euler, Quaternion } from "three";
 import { SessionContext } from "../../app/session.ts";
 import { stockSizes } from "../../app/ui.ts";
+import { positionLimits, sizeLimit } from "../../collision/limits.ts";
 import {
   moveTo,
   setRotation,
@@ -99,6 +100,23 @@ export function PartProperties(props: { inst: InstId }) {
     return nominalThickness(size()[2], s().allowances.thickness, s().units, s().nominalThicknesses);
   };
 
+  // Collision limits cap the sliders and arrows (typing goes past them) [MEAS-05, COLL-03];
+  // none in sketch mode [COLL-07].
+  const sizeMax = (axis: Axis) => {
+    if (s().sketchMode) return undefined;
+    const max = sizeLimit(store.current(), props.inst, axis);
+    return max === undefined ? undefined : { max };
+  };
+  const positionLimit = (k: 0 | 1 | 2) => {
+    if (s().sketchMode) return undefined;
+    const l = positionLimits(store.current(), props.inst, k);
+    const o = m().ucsOrigin[k];
+    return {
+      min: l.min === undefined ? undefined : l.min - o,
+      max: l.max === undefined ? undefined : l.max - o,
+    };
+  };
+
   const sizeInput = (axis: Axis, label: string, field: "length" | "thickness") => (
     <Row label={label}>
       <MeasureInput
@@ -106,6 +124,7 @@ export function PartProperties(props: { inst: InstId }) {
         field={field}
         value={size()[axis === "L" ? 0 : axis === "W" ? 1 : 2]}
         settings={s()}
+        limit={sizeMax(axis)}
         quickPicks={
           field === "thickness" && def()
             ? stockSizes(def()?.kind ?? "board", s().units, def()?.material)
@@ -125,6 +144,7 @@ export function PartProperties(props: { inst: InstId }) {
         slider={false}
         value={position(k)}
         settings={s()}
+        limit={positionLimit(k)}
         onCommit={(v) => {
           const p = placement();
           if (!p) return;
@@ -193,6 +213,7 @@ export function PartProperties(props: { inst: InstId }) {
                     field="thickness"
                     value={size()[1]}
                     settings={s()}
+                    limit={sizeMax("W")}
                     quickPicks={stockSizes("cylinder", s().units)}
                     onPreview={(value) =>
                       edit.preview(setSize, { inst: props.inst, axis: "W", value })
