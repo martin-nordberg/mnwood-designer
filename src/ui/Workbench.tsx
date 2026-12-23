@@ -4,6 +4,7 @@ import { createMemo, onCleanup, onSettled, useContext } from "solid-js";
 import { createActions } from "../app/actions.ts";
 import { createCollisionWatcher, setCollisionWatcher } from "../app/collisions.ts";
 import { ActionsContext } from "../app/context.ts";
+import { registerJointProblems } from "../app/jointProblems.ts";
 import type { Problem } from "../app/problems.ts";
 import { SessionContext } from "../app/session.ts";
 import { DialogHost, Toasts } from "./dialogs/DialogHost.tsx";
@@ -54,6 +55,7 @@ export function Workbench() {
     });
     session.problems.register("geometry", failures);
   }
+  onCleanup(registerJointProblems(session));
   // Overlaps after every change, and on demand [COLL-01, COLL-10].
   const collisions = createCollisionWatcher(session);
   setCollisionWatcher(collisions);

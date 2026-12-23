@@ -118,9 +118,10 @@ export function findContact(
   if (!pick)
     return {
       ok: false,
-      reason: cands.length
-        ? "The parts no longer touch at the joint's faces."
-        : "The parts don't touch face to face.",
+      reason:
+        cands.length || faces
+          ? "The parts no longer touch at the joint's faces."
+          : "The parts don't touch face to face.",
     };
   const { k, side } = pick;
   const [ku, kv] = ([0, 1, 2] as const).filter((x) => x !== k) as [0 | 1 | 2, 0 | 1 | 2];

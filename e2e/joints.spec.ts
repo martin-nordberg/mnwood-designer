@@ -118,3 +118,49 @@ test("joint properties: auto values, pinning, no matching tool, reset [JOIN-02, 
   await expect(thickness).toContainText("1/4");
   await expect(props.locator('[data-param="haunchDepth"]')).toHaveCount(0);
 });
+
+test("joint highlight, dowels listed, and an invalid joint in the problems [JOIN-06, JOIN-09, JOIN-13]", async ({
+  page,
+}) => {
+  await page.goto("/?demo=table&e2e");
+  await ready(page);
+  await page.getByRole("combobox", { name: "Joint type" }).selectOption("dowel");
+  const leg = await frontPoint(page, [19, 0, 15]);
+  await page.mouse.click(leg.x, leg.y);
+  const apron = await frontPoint(page, [10, 0, 25]);
+  await page.mouse.click(apron.x, apron.y);
+  await expect(page.locator(".shell-right [data-derived]")).toHaveText("2 dowels, 3/8 × 2");
+  // The highlight colors the holes.
+  const colors = () =>
+    page.evaluate(() => {
+      // biome-ignore lint/suspicious/noExplicitAny: test hook
+      const w = (window as any).__mnwd;
+      const m = w.session.store.current();
+      const id = (Object.values(m.instances) as { id: string; name: string }[]).find(
+        (i) => i.name === "Leg 2",
+      )?.id;
+      const c = w.scene.objects.get(id).mesh.geometry.getAttribute("color");
+      const seen = new Set<string>();
+      for (let i = 0; i < c.count; i++)
+        seen.add(`${c.getX(i).toFixed(3)},${c.getY(i).toFixed(3)},${c.getZ(i).toFixed(3)}`);
+      return seen.size;
+    });
+  await expect.poll(colors).toBeGreaterThan(0);
+  const plain = await colors();
+  await page.getByRole("button", { name: "Highlight joints" }).click();
+  await expect.poll(colors).toBeGreaterThan(plain);
+  // Move the apron off the leg (typed, so nothing stops it): the joint stays, flagged.
+  await page.locator(".tree-name", { hasText: "Front apron" }).click();
+  const x = page.locator(".shell-right").getByRole("textbox", { name: "Position X", exact: true });
+  await x.fill("1");
+  await x.press("Enter");
+  await expect(
+    page.locator(".problem", { hasText: "Dowel joining Front apron to Leg 2" }),
+  ).toContainText("no longer touch");
+  expect(
+    await page.evaluate(() => {
+      // biome-ignore lint/suspicious/noExplicitAny: test hook
+      return Object.keys((window as any).__mnwd.session.store.current().joints).length;
+    }),
+  ).toBe(1);
+});

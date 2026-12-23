@@ -111,3 +111,28 @@ export function overallLength(model: Model, instId: InstId): number {
 }
 
 export { boxUnder };
+
+export interface DerivedLine {
+  kind: "dowel";
+  diameter: number;
+  length: number;
+  count: number;
+  joints: string[];
+}
+
+/** Loose items the joints call for (dowels now; loose tenons, splines, biscuits later) [JOIN-13]. */
+export function derivedItems(model: Model, joints?: readonly string[]): DerivedLine[] {
+  const only = joints && new Set(joints);
+  const lines = new Map<string, DerivedLine>();
+  for (const b of builtJoints(model)) {
+    if (only && !only.has(b.joint.id)) continue;
+    for (const d of b.build.derived) {
+      const key = `${d.kind}:${d.diameter}:${d.length}`;
+      const line = lines.get(key) ?? { ...d, count: 0, joints: [] };
+      line.count++;
+      if (!line.joints.includes(b.joint.id)) line.joints.push(b.joint.id);
+      lines.set(key, line);
+    }
+  }
+  return [...lines.values()].sort((a, b) => a.diameter - b.diameter || a.length - b.length);
+}

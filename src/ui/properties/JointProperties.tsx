@@ -3,6 +3,7 @@
 import { For, Match, Show, Switch, useContext } from "solid-js";
 import { SessionContext } from "../../app/session.ts";
 import { resetJointParams, setJointParam } from "../../commands/partCommands.ts";
+import { derivedItems } from "../../joints/contributions.ts";
 import { JOINT_PARAMS, type ParamSpec } from "../../joints/params.ts";
 import { jointState } from "../../joints/state.ts";
 import { formatForSettings } from "../../model/format.ts";
@@ -150,6 +151,7 @@ export function JointProperties(props: { joint: JointId }) {
   const { store, selection } = useContext(SessionContext);
   const m = () => store.model();
   const joint = () => m().joints[props.joint];
+  const derived = () => derivedItems(m(), [props.joint]);
   const shared = () => {
     const j = joint();
     return j ? Object.values(m().joints).filter((o) => o.familyId === j.familyId).length : 0;
@@ -182,6 +184,18 @@ export function JointProperties(props: { joint: JointId }) {
             <Show when={shared() > 1}>
               <Row label="Shared with">
                 <span class="prop-readonly">{shared() - 1} linked joints</span>
+              </Row>
+            </Show>
+            <Show when={derived().length}>
+              <Row label="Makes">
+                <span class="prop-readonly" data-derived>
+                  {derived()
+                    .map(
+                      (d) =>
+                        `${d.count} dowel${d.count === 1 ? "" : "s"}, ${formatForSettings(d.diameter, m().settings, { joinery: true })} × ${formatForSettings(d.length, m().settings, { joinery: true })}`,
+                    )
+                    .join("; ")}
+                </span>
               </Row>
             </Show>
             <Row label="Fit clearance" hint="A model setting [JOIN-07]">
