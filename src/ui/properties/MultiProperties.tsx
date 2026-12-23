@@ -6,6 +6,7 @@ import { setSize, updateDefinitions, updateInstances } from "../../commands/part
 import { bodySize } from "../../model/transforms.ts";
 import type { Axis, Grain, InstId } from "../../model/types.ts";
 import { MeasureInput } from "../measure/MeasureInput.tsx";
+import { FinishField } from "./FinishField.tsx";
 import { Check, Choice, MaterialChoice, Row, Section } from "./fields.tsx";
 import { materialKey, parseMaterialKey } from "./materials.ts";
 
@@ -86,6 +87,7 @@ export function MultiProperties(props: { insts: InstId[] }) {
             }
           />
         </Row>
+        <FinishField defs={defs().map((d) => d.id)} />
       </Section>
       <Section title="Options">
         <Check

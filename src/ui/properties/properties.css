@@ -177,3 +177,153 @@ textarea.prop-text {
   color: var(--c-gray-200);
   font-size: 0.8rem;
 }
+
+/* Finish and the paint picker [MAT-07, MAT-08]. */
+.finish {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  width: 100%;
+}
+.paint-current {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 32px;
+  padding: 0 0.4rem;
+  background: var(--c-navy-900);
+  color: var(--c-gray-200);
+  border: 1px solid var(--c-navy-600);
+  border-radius: 4px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.paint-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.swatch {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 1px solid var(--c-gray-400);
+  border-radius: 3px;
+}
+.paint-picker {
+  margin: 0.3rem 0 0;
+  padding: 0.5rem;
+  border: 1px solid var(--c-navy-600);
+  border-radius: 6px;
+  min-width: 0;
+}
+.paint-picker-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-bottom: 0.4rem;
+}
+.paint-picker-label {
+  margin: 0.4rem 0 0.2rem;
+  color: var(--c-gray-400);
+  font-size: 0.78rem;
+}
+.paint-note {
+  margin: 0.2rem 0;
+  color: var(--c-gray-400);
+  font-size: 0.78rem;
+}
+.swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(28px, 1fr));
+  gap: 4px;
+  max-height: 12rem;
+  overflow-y: auto;
+}
+.swatch-cell {
+  aspect-ratio: 1;
+  min-width: 28px;
+  border: 1px solid rgb(0 0 0 / 0.35);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.swatch-cell.current {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 1px;
+}
+.paint-picker-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+.paint-picker-foot input[type="color"] {
+  width: 36px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: none;
+}
+.paint-picker button.link {
+  background: none;
+  border: none;
+  color: var(--c-accent);
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0.2rem;
+}
+
+/* Palette manager [MAT-08, MAT-13]. */
+.palette-manager {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr);
+  gap: 1rem;
+  min-height: 22rem;
+}
+.palette-list select {
+  width: 100%;
+  background: var(--c-navy-900);
+  color: var(--c-gray-200);
+  border: 1px solid var(--c-navy-600);
+  border-radius: 4px;
+}
+.palette-list-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.4rem;
+}
+.palette-detail {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.palette-colors {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.4rem 0;
+}
+.palette-colors th {
+  text-align: left;
+  color: var(--c-gray-400);
+  font-weight: 500;
+  font-size: 0.8rem;
+}
+.palette-colors input[type="text"] {
+  width: 100%;
+  min-height: 28px;
+  background: var(--c-navy-900);
+  color: var(--c-gray-200);
+  border: 1px solid var(--c-navy-600);
+  border-radius: 4px;
+  padding: 0 0.3rem;
+  font: inherit;
+}
+.palette-colors input[type="color"] {
+  width: 36px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: none;
+}

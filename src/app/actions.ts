@@ -157,6 +157,7 @@ const DEFS: Def[] = [
     hint: "Sketch mode: parts may pass through each other; overlaps are still flagged",
   },
   { id: "tools.cutList", label: "Cut list…" },
+  { id: "tools.palettes", label: "Paint palettes…" },
   { id: "tools.checkModel", label: "Check model" },
   { id: "help.shortcuts", label: "Shortcuts and pen reference" },
   { id: "help.about", label: "About Emmenwood Designer" },
@@ -289,6 +290,22 @@ export function createActions(session: Session): ActionRegistry {
           body: () => CutListView({ session }),
           buttons: [{ label: "Close", value: "close", primary: true }],
           dismissValue: "close",
+        }),
+      ),
+  });
+  registry.bind("tools.palettes", {
+    run: () =>
+      void import("../ui/dialogs/palettes.tsx").then(({ PaletteManager }) =>
+        session.dialogs.ask({
+          title: "Paint palettes",
+          wide: true,
+          body: () =>
+            PaletteManager({
+              palettes: session.palettes,
+              notify: (m) => session.ui.notify(m, "info"),
+            }),
+          buttons: [{ label: "Done", value: "done", primary: true }],
+          dismissValue: "done",
         }),
       ),
   });

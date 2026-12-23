@@ -10,6 +10,7 @@ import { createEmptyModel } from "../model/factory.ts";
 import type { Model } from "../model/types.ts";
 import { createDialogs, type Dialogs } from "./dialogs.ts";
 import { createFileOps, type FileOps } from "./files.ts";
+import { createPaletteStore, type PaletteStore } from "./palettes.ts";
 import type { PrefsStore } from "./prefs.ts";
 import { createProblems, type Problems } from "./problems.ts";
 import { createSelection, type Selection } from "./selection.ts";
@@ -18,6 +19,8 @@ import { createUiState, type UiState } from "./ui.ts";
 export interface Session {
   store: ModelStore;
   prefs: PrefsStore;
+  /** Paint palettes and recent colors, shared by every model in this browser [MAT-13]. */
+  palettes: PaletteStore;
   ui: UiState;
   selection: Selection;
   problems: Problems;
@@ -42,6 +45,7 @@ export function createSession(prefs: PrefsStore, model?: Model, worker?: Geometr
   const session = {
     store,
     prefs,
+    palettes: createPaletteStore(typeof indexedDB !== "undefined"),
     ui: createUiState(initial.settings.units),
     selection: createSelection(store.model),
     problems: createProblems(),

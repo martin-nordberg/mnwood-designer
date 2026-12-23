@@ -23,6 +23,7 @@ import { extensions } from "../../joints/contributions.ts";
 import { bodySize, resolvedPlacement } from "../../model/transforms.ts";
 import type { Axis, Grain, InstId, Vec3 } from "../../model/types.ts";
 import { MeasureInput } from "../measure/MeasureInput.tsx";
+import { FinishField } from "./FinishField.tsx";
 import {
   Accordion,
   Check,
@@ -357,6 +358,7 @@ export function PartProperties(props: { inst: InstId }) {
                   }
                 />
               </Row>
+              <FinishField defs={[d().id]} />
               <Row label="Opacity">
                 <div class="opacity">
                   <input

@@ -21,6 +21,7 @@ import {
 } from "three";
 import { materialInfo } from "../data/index.ts";
 import type { GeometryClient } from "../geometry/client.ts";
+import { displayColor } from "../model/paint.ts";
 import { bodySize, worldMatrix } from "../model/transforms.ts";
 import type { InstId, Model, PartDefinition } from "../model/types.ts";
 import {
@@ -186,7 +187,7 @@ export class SceneSync {
       }
       obj.mesh.matrixWorldNeedsUpdate = true;
       const info = materialInfo(def.material);
-      obj.material.color.set(info.color);
+      obj.material.color.set(displayColor(model, def));
       this.applyOpacity(
         obj,
         this.xray ? XRAY_OPACITY : effectiveOpacity(model, inst.id) * info.opacity,
