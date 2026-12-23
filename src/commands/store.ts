@@ -55,7 +55,8 @@ export interface ModelStore {
   history: Accessor<{ labels: string[]; undone: number }>;
 
   /** Replace the whole model (open, new); clears history. */
-  reset(model: Model): void;
+  /** Replace the model and clear history; `dirty` for unsaved work (a recovered autosave). */
+  reset(model: Model, options?: { dirty?: boolean }): void;
   /** Mark the current state as saved. */
   markSaved(): void;
   dirty: Accessor<boolean>;
@@ -228,12 +229,12 @@ export function createModelStore(initial: Model, options: StoreOptions = {}): Mo
     canRedo: () => historySig().undone > 0,
     history: historySig,
 
-    reset(next) {
+    reset(next, options) {
       preview = undefined;
       undoStack.length = 0;
       redoStack = [];
       seq++;
-      savedSeq = 0;
+      savedSeq = options?.dirty ? -1 : 0;
       model = next;
       setModelSig(() => next);
       for (const l of listeners) l([{ op: "replace", path: [], value: next }], next);

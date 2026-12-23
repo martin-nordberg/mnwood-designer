@@ -36,6 +36,8 @@ export interface FileOps {
   openSomewhere(handle: FileSystemFileHandle): Promise<void>;
   /** Load the file handed to this window by another one, if any. */
   adoptHandoff(): Promise<void>;
+  /** Take a recovered model as unsaved work, with the file it came from, if any. */
+  adopt(model: Model, file?: OpenedFile): void;
   /** An empty model in a new window. */
   newWindow(): void;
   save(): Promise<boolean>;
@@ -145,6 +147,12 @@ export function createFileOps(session: Session): FileOps {
     if (handle) await openHandle(handle);
   };
 
+  const adopt = (model: Model, file?: OpenedFile) => {
+    session.selection.clear();
+    store.reset(model, { dirty: true });
+    setOpened(file);
+  };
+
   const newWindow = () => {
     const url = new URL("/", location.origin);
     for (const [k, v] of new URLSearchParams(location.search))
@@ -226,6 +234,7 @@ export function createFileOps(session: Session): FileOps {
     openHandle,
     openSomewhere,
     adoptHandoff,
+    adopt,
     newWindow,
     save,
     saveAs,

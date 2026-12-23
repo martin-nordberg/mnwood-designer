@@ -2,6 +2,7 @@
 
 import { createEffect, createMemo, onCleanup, onSettled, Show, useContext } from "solid-js";
 import { createActions } from "../app/actions.ts";
+import { type Autosaver, offerRecovery, startAutosave } from "../app/autosave.tsx";
 import { createCollisionWatcher, setCollisionWatcher } from "../app/collisions.ts";
 import { ActionsContext } from "../app/context.ts";
 import { windowTitle } from "../app/files.ts";
@@ -50,6 +51,15 @@ export function Workbench() {
       document.title = title;
     },
   );
+  // Autosave and crash recovery [FILE-08, NFR-20].
+  onSettled(() => {
+    const saver = startAutosave(session);
+    if (!saver) return;
+    if (new URLSearchParams(location.search).has("e2e"))
+      (window as unknown as { __autosave: Autosaver }).__autosave = saver;
+    void offerRecovery(session, saver);
+    return () => saver.stop();
+  });
   onSettled(() => {
     const beforeUnload = (e: BeforeUnloadEvent) => {
       if (!session.store.dirty()) return;

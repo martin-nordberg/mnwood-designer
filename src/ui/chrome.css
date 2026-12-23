@@ -218,3 +218,11 @@
 .doc-file {
   color: var(--c-gray-500);
 }
+.recover-list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.2rem;
+  font-size: 0.9rem;
+}
+.recover-list li {
+  margin: 0.2rem 0;
+}
