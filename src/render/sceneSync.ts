@@ -9,21 +9,25 @@ import {
   BoxGeometry,
   type BufferGeometry,
   Color,
+  DataTexture,
   EdgesGeometry,
   GreaterDepth,
   LessEqualDepth,
+  LinearFilter,
+  LinearMipmapLinearFilter,
   LineBasicMaterial,
   LineDashedMaterial,
   LineSegments,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
+  RepeatWrapping,
 } from "three";
 import { materialInfo } from "../data/index.ts";
 import type { GeometryClient } from "../geometry/client.ts";
 import { displayColor } from "../model/paint.ts";
 import { bodySize, worldMatrix } from "../model/transforms.ts";
-import type { InstId, Model, PartDefinition } from "../model/types.ts";
+import type { InstId, Model, PartDefinition, Units } from "../model/types.ts";
 import {
   buildPartGeometry,
   disposePartGeometry,
@@ -31,12 +35,47 @@ import {
   shadeGeometry,
 } from "./partGeometry.ts";
 import type { Renderer } from "./renderer.ts";
+import { FIGURE_MEAN, figureFor, figureKey, figurePixels } from "./woodFigure.ts";
+import { type SurfaceMode, TILE } from "./woodUv.ts";
 
 export interface SceneOptions {
   isolated?: ReadonlySet<InstId>;
   highlightJoints: boolean;
   /** Faces at 15%, hidden edges dashed [VIEW-07]. */
   xray?: boolean;
+  /** Wood grain textures instead of flat colors [MAT-05]. */
+  textures?: boolean;
+}
+
+/** How a material's surfaces are textured: wood grain, plywood (plies on the edges) or flat. */
+export function surfaceMode(def: PartDefinition): SurfaceMode {
+  const info = materialInfo(def.material);
+  if (info.kind === "sheet" && info.plies) return "sheet";
+  return info.hasGrain ? "wood" : "none";
+}
+
+/**
+ * Texture mode's shader: the map is an atlas of three cells (long grain, end grain, ply edge)
+ * picked by the per-vertex surface; each cell tiles by fract(), with the unwrapped UV's
+ * derivatives so mipmapping doesn't seam at tile edges.
+ */
+function patchAtlas(shader: { vertexShader: string; fragmentShader: string }): void {
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      "#include <common>",
+      "#include <common>\nattribute float surface;\nvarying float vSurface;",
+    )
+    .replace("#include <uv_vertex>", "#include <uv_vertex>\nvSurface = surface;");
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", "#include <common>\nvarying float vSurface;")
+    .replace(
+      "#include <map_fragment>",
+      `#ifdef USE_MAP
+  vec2 cellUv = vec2(fract(vMapUv.x), (fract(vMapUv.y) + floor(vSurface + 0.5)) / 3.0);
+  vec2 cellScale = vec2(1.0, 1.0 / 3.0);
+  diffuseColor *= textureGrad(map, cellUv, dFdx(vMapUv) * cellScale, dFdy(vMapUv) * cellScale);
+#endif`,
+    );
 }
 
 /** Face opacity in X-ray mode (design §10.5). */
@@ -87,7 +126,10 @@ const SIBLING_EDGE = new Color("#5d86b0");
 
 export class SceneSync {
   readonly objects = new Map<InstId, PartObject>();
-  private readonly cache = new Map<string, PartGeometry>();
+  private readonly cache = new Map<string, PartGeometry & { evalKey: string }>();
+  /** Figure atlases by figure key [MAT-05]; generated on first use. */
+  private readonly figures = new Map<string, DataTexture>();
+  private textures = false;
   private readonly edgeMaterial = new LineBasicMaterial({ color: EDGE_COLOR });
   /** X-ray: visible edges after the faces, then hidden edges where something is in front. */
   private readonly xrayEdgeMaterial = new LineBasicMaterial({
@@ -120,6 +162,8 @@ export class SceneSync {
     for (const id of [...this.objects.keys()]) this.remove(id);
     for (const g of this.cache.values()) disposePartGeometry(g);
     this.cache.clear();
+    for (const t of this.figures.values()) t.dispose();
+    this.figures.clear();
     this.edgeMaterial.dispose();
     this.xrayEdgeMaterial.dispose();
     this.hiddenEdgeMaterial.dispose();
@@ -162,6 +206,7 @@ export class SceneSync {
       this.reshadeAll();
     }
     this.xray = options.xray ?? false;
+    this.textures = options.textures ?? false;
     const geo = this.client.instances();
     for (const id of this.objects.keys()) if (!model.instances[id]) this.remove(id);
     for (const inst of Object.values(model.instances)) {
@@ -172,9 +217,10 @@ export class SceneSync {
       // its new geometry, the blank box stands in (§7.4).
       const g = geo.get(inst.id);
       const part = g ? this.client.part(g.key) : undefined;
-      const key = g ? `${g.key}|${def.grain}` : "";
-      if (part && obj.geometryKey !== key) {
-        this.useEvaluated(obj, key, part, def);
+      const mode = surfaceMode(def);
+      const key = g ? `${g.key}|${def.grain}|${mode}|${model.settings.units}` : "";
+      if (part && g && obj.geometryKey !== key) {
+        this.useEvaluated(obj, key, g.key, part, def, mode, model.settings.units);
         obj.shownShape = def.shape;
         obj.shownShaping = def.shaping;
       } else if (!part || obj.shownShape !== def.shape || obj.shownShaping !== def.shaping) {
@@ -187,7 +233,14 @@ export class SceneSync {
       }
       obj.mesh.matrixWorldNeedsUpdate = true;
       const info = materialInfo(def.material);
+      const map = this.textures && def.finish.kind !== "paint" ? this.figureFor(def) : null;
+      if (obj.material.map !== map) {
+        obj.material.map = map;
+        obj.material.needsUpdate = true;
+      }
       obj.material.color.set(displayColor(model, def));
+      // The figure averages a little under white; raise the color to keep the same tone.
+      if (map) obj.material.color.multiplyScalar(1 / FIGURE_MEAN);
       this.applyOpacity(
         obj,
         this.xray ? XRAY_OPACITY : effectiveOpacity(model, inst.id) * info.opacity,
@@ -234,6 +287,8 @@ export class SceneSync {
       polygonOffsetFactor: 1,
       polygonOffsetUnits: 1,
     });
+    material.onBeforeCompile = patchAtlas;
+    material.customProgramCacheKey = () => "wood-atlas";
     const mesh = new Mesh(UNIT_BOX, material);
     mesh.matrixAutoUpdate = false;
     const edges = new LineSegments(UNIT_BOX_EDGES, this.edgeMaterial);
@@ -262,16 +317,42 @@ export class SceneSync {
     this.objects.delete(instId);
   }
 
+  /** The figure atlas for a part's material, or null for materials drawn flat. */
+  private figureFor(def: PartDefinition): DataTexture | null {
+    const f = figureFor(def.material, materialInfo(def.material).hasGrain);
+    if (!f) return null;
+    const key = figureKey(f);
+    let t = this.figures.get(key);
+    if (!t) {
+      const size = 512;
+      t = new DataTexture(figurePixels(f, size, TILE.pliesPerTile), size, size * 3);
+      t.wrapS = RepeatWrapping;
+      t.magFilter = LinearFilter;
+      t.minFilter = LinearMipmapLinearFilter;
+      t.generateMipmaps = true;
+      t.anisotropy = 4;
+      t.needsUpdate = true;
+      this.figures.set(key, t);
+    }
+    return t;
+  }
+
   private useEvaluated(
     obj: PartObject,
     key: string,
+    evalKey: string,
     part: NonNullable<ReturnType<GeometryClient["part"]>>,
     def: PartDefinition,
+    mode: SurfaceMode,
+    units: Units,
   ): void {
     if (obj.geometryKey === key) return;
     let g = this.cache.get(key);
     if (!g) {
-      g = buildPartGeometry(part, def.grain, this.highlightJoints);
+      g = {
+        ...buildPartGeometry(part, def.grain, this.highlightJoints, { mode, units }),
+        evalKey,
+      };
       this.cache.set(key, g);
     }
     g.users++;
@@ -312,11 +393,9 @@ export class SceneSync {
   }
 
   private reshadeAll(): void {
-    for (const [key, g] of this.cache) {
-      const evalKey = key.slice(0, key.lastIndexOf("|"));
-      const grain = key.slice(key.lastIndexOf("|") + 1) as PartDefinition["grain"];
-      const part = this.client.part(evalKey);
-      if (part) shadeGeometry(g.geometry, part, g.tags, grain, this.highlightJoints);
+    for (const g of this.cache.values()) {
+      const part = this.client.part(g.evalKey);
+      if (part) shadeGeometry(g.geometry, part, g.tags, g.grain, this.highlightJoints);
     }
   }
 }

@@ -118,3 +118,53 @@ test("the Sherwin-Williams palette loads on demand and can be hidden [MAT-14]", 
   // The painted part keeps its color: the model has its own copy [MAT-13].
   await expect(p.getByRole("button", { name: "Paint color: SW 7008 Alabaster" })).toBeVisible();
 });
+
+test("wood grain textures toggle; stain tints the wood; paint covers the grain [MAT-05, MAT-09]", async ({
+  page,
+}) => {
+  await page.goto("/?e2e&demo=table&select=Top");
+  // biome-ignore lint/suspicious/noExplicitAny: test hook
+  await page.waitForFunction(() => ((window as any).__mnwd?.scene?.objects.size ?? 0) > 0);
+  const hasMap = (name: string) =>
+    page.evaluate((n) => {
+      // biome-ignore lint/suspicious/noExplicitAny: test hook
+      const w = window as any;
+      const model = w.__mnwd.session.store.model();
+      const inst = Object.values(model.instances).find((i: any) => i.name === n) as { id: string };
+      return !!w.__mnwd.scene.objects.get(inst.id).material.map;
+    }, name);
+  expect(await hasMap("Top")).toBe(false);
+  await page.getByRole("menuitem", { name: "View" }).click();
+  await page.getByText("Wood grain textures").click();
+  await expect.poll(() => hasMap("Top")).toBe(true);
+  await expect.poll(() => hasMap("Shelf")).toBe(true); // plywood
+
+  const p = pane(page);
+  const natural = await drawnColor(page, "Top");
+  await p.getByRole("combobox", { name: "Finish" }).selectOption("stain");
+  await expect(p.getByRole("combobox", { name: "Stain" })).toHaveValue("Clear finish (amber)");
+  await p.getByRole("combobox", { name: "Stain" }).selectOption("Dark walnut");
+  await expect.poll(() => drawnColor(page, "Top")).not.toBe(natural);
+  const finish = await page.evaluate(() => {
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    const m = (window as any).__mnwd.session.store.model();
+    const inst = Object.values(m.instances).find((i: any) => i.name === "Top") as { defId: string };
+    return m.definitions[inst.defId].finish;
+  });
+  expect(finish).toMatchObject({ kind: "stain", tint: "#5b3a24", strength: 0.75 });
+  expect(await hasMap("Top")).toBe(true); // the grain shows through stain
+
+  await p.getByRole("combobox", { name: "Finish" }).selectOption("paint");
+  await p
+    .getByRole("group", { name: "Paint colors" })
+    .getByRole("button", { name: "Navy" })
+    .click();
+  await expect.poll(() => hasMap("Top")).toBe(false);
+
+  // The choice is a preference: still on after a reload.
+  await page.waitForTimeout(500);
+  await page.reload();
+  // biome-ignore lint/suspicious/noExplicitAny: test hook
+  await page.waitForFunction(() => ((window as any).__mnwd?.scene?.objects.size ?? 0) > 0);
+  await expect.poll(() => hasMap("Leg 1")).toBe(true);
+});

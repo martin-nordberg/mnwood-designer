@@ -68,6 +68,8 @@ export interface MaterialInfo {
   kind: MaterialRef["kind"];
   /** Wood movement and grain direction apply. */
   hasGrain: boolean;
+  /** Plywood: its edges show the plies in texture mode. */
+  plies?: boolean;
   opacity: number;
 }
 
@@ -103,6 +105,7 @@ export function materialInfo(ref: MaterialRef): MaterialInfo {
         density: m.density,
         kind: "sheet",
         hasGrain: m.grain,
+        plies: m.plies,
         opacity: 1,
       };
     }

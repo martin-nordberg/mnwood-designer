@@ -299,12 +299,14 @@ export function Viewports() {
       isolated: ui.isolated(),
       highlightJoints: ui.jointHighlight(),
       xray: ui.xray(),
+      textures: session.prefs.prefs().appearance === "texture",
     }),
     (s) =>
       s.scene?.sync(s.model, {
         isolated: s.isolated,
         highlightJoints: s.highlightJoints,
         xray: s.xray,
+        textures: s.textures,
       }),
   );
 

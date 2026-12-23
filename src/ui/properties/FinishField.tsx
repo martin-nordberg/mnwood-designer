@@ -7,7 +7,13 @@ import { createMemo, createSignal, For, Show, untrack, useContext } from "solid-
 import { ActionsContext } from "../../app/context.ts";
 import { SessionContext } from "../../app/session.ts";
 import { setFinish } from "../../commands/finishCommands.ts";
-import { colorLabel, customColor, type Palette, paintColor } from "../../model/paint.ts";
+import {
+  colorLabel,
+  customColor,
+  type Palette,
+  paintColor,
+  STAIN_PRESETS,
+} from "../../model/paint.ts";
 import type { DefId, PaintColor } from "../../model/types.ts";
 import { Row, useEdit } from "./fields.tsx";
 
@@ -27,6 +33,10 @@ export function FinishField(props: { defs: DefId[] }) {
     const [only] = ids;
     return ids.size === 1 && only ? store.model().colors[only] : undefined;
   };
+  const stain = () => {
+    const f = finishes()[0];
+    return f?.kind === "stain" ? f : undefined;
+  };
   const apply = (c: PaintColor) => {
     edit.run(setFinish, { defs: props.defs, finish: { kind: "paint", colorId: c.id }, color: c });
     palettes.used(c);
@@ -39,8 +49,16 @@ export function FinishField(props: { defs: DefId[] }) {
             class="prop-select"
             aria-label="Finish"
             onChange={(e) => {
-              if (e.currentTarget.value === "natural") {
-                edit.run(setFinish, { defs: props.defs, finish: { kind: "natural" } });
+              const v = e.currentTarget.value;
+              if (v === "natural" || v === "stain") {
+                const preset = STAIN_PRESETS[0] as (typeof STAIN_PRESETS)[number];
+                edit.run(setFinish, {
+                  defs: props.defs,
+                  finish:
+                    v === "natural"
+                      ? { kind: "natural" }
+                      : { kind: "stain", tint: preset.tint, strength: preset.strength },
+                });
                 setOpen(false);
               } else setOpen(true);
             }}
@@ -55,6 +73,9 @@ export function FinishField(props: { defs: DefId[] }) {
             </option>
             <option value="paint" selected={kind() === "paint" || (open() && kind() !== "paint")}>
               Paint
+            </option>
+            <option value="stain" selected={kind() === "stain" && !open()}>
+              Stain or clear finish
             </option>
           </select>
           <Show when={kind() === "paint" || open()}>
@@ -76,6 +97,67 @@ export function FinishField(props: { defs: DefId[] }) {
       <Show when={open()}>
         <PaintPicker current={color()?.id} onPick={apply} />
       </Show>
+      <Show when={kind() === "stain" && !open() && stain()}>
+        {(st) => <StainFields defs={props.defs} tint={st().tint} strength={st().strength} />}
+      </Show>
+    </>
+  );
+}
+
+/** Stain [MAT-09]: a preset or a free tint, and how strongly it takes. */
+function StainFields(props: { defs: DefId[]; tint: string; strength: number }) {
+  const edit = useEdit();
+  const set = (tint: string, strength: number, preview = false) =>
+    (preview ? edit.preview : edit.run)(setFinish, {
+      defs: props.defs,
+      finish: { kind: "stain", tint, strength },
+    });
+  const preset = () => STAIN_PRESETS.find((p) => p.tint === props.tint)?.name ?? "";
+  return (
+    <>
+      <Row label="Stain">
+        <select
+          class="prop-select"
+          aria-label="Stain"
+          onChange={(e) => {
+            const p = STAIN_PRESETS.find((x) => x.name === e.currentTarget.value);
+            if (p) set(p.tint, p.strength);
+          }}
+        >
+          <Show when={!preset()}>
+            <option value="" selected>
+              Custom tint
+            </option>
+          </Show>
+          <For each={STAIN_PRESETS}>
+            {(p) => (
+              <option value={p.name} selected={p.name === preset()}>
+                {p.name}
+              </option>
+            )}
+          </For>
+        </select>
+        <input
+          type="color"
+          class="stain-tint"
+          aria-label="Stain tint"
+          value={props.tint}
+          onChange={(e) => set(e.currentTarget.value, props.strength)}
+        />
+      </Row>
+      <Row label="Strength">
+        <input
+          type="range"
+          class="prop-range"
+          aria-label="Stain strength"
+          min="0.05"
+          max="1"
+          step="0.05"
+          value={String(props.strength)}
+          onInput={(e) => set(props.tint, Number(e.currentTarget.value), true)}
+          onChange={(e) => set(props.tint, Number(e.currentTarget.value))}
+        />
+      </Row>
     </>
   );
 }

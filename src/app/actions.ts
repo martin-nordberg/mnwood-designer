@@ -122,6 +122,7 @@ const DEFS: Def[] = [
     hint: "Bring back deleted dimensions and put moved ones back: for the selected parts, or all",
   },
   { id: "view.xray", label: "X-ray", shortcut: "X" },
+  { id: "view.textures", label: "Wood grain textures" },
   { id: "view.grain", label: "Grain arrows", shortcut: "G" },
   { id: "view.jointHighlight", label: "Highlight joints" },
   { id: "view.panel.parts", label: "Parts pane" },
@@ -276,6 +277,13 @@ export function createActions(session: Session): ActionRegistry {
     checked: ui.dimensionsVisible,
   });
   registry.bind("view.xray", { run: () => ui.setXray(!ui.xray()), checked: ui.xray });
+  registry.bind("view.textures", {
+    run: () =>
+      prefs.update((p) => {
+        p.appearance = p.appearance === "texture" ? "flat" : "texture";
+      }),
+    checked: () => prefs.prefs().appearance === "texture",
+  });
   registry.bind("view.grain", {
     run: () => ui.setGrainArrows(!ui.grainArrows()),
     checked: ui.grainArrows,

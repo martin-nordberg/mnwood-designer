@@ -327,3 +327,11 @@ textarea.prop-text {
   border: none;
   background: none;
 }
+.stain-tint {
+  flex: none;
+  width: 36px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: none;
+}

@@ -8,7 +8,8 @@
 import { BufferAttribute, BufferGeometry, Float32BufferAttribute } from "three";
 import { computeBoundsTree, disposeBoundsTree } from "three-mesh-bvh";
 import type { EvaluatedPart } from "../geometry/evaluate.ts";
-import type { Grain } from "../model/types.ts";
+import type { Grain, Units } from "../model/types.ts";
+import { type SurfaceMode, woodUvs } from "./woodUv.ts";
 
 BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -18,6 +19,7 @@ export const JOINT_HIGHLIGHT: [number, number, number] = [1.35, 0.62, 0.35];
 
 export interface PartGeometry {
   geometry: BufferGeometry;
+  grain: Grain;
   edges: BufferGeometry;
   /** Per-triangle tags, for picking faces (§10.4). */
   tags: Uint16Array;
@@ -45,6 +47,7 @@ export function buildPartGeometry(
   part: EvaluatedPart,
   grain: Grain,
   highlightJoints: boolean,
+  surfaces: { mode: SurfaceMode; units: Units } = { mode: "none", units: "in" },
 ): PartGeometry {
   const { positions, indices, tags } = part.mesh;
   const triangles = indices.length / 3;
@@ -59,6 +62,10 @@ export function buildPartGeometry(
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(pos, 3));
   geometry.setAttribute("color", new Float32BufferAttribute(new Float32Array(triangles * 9), 3));
+  // Texture mode [MAT-05]: grain-aligned UVs and the atlas cell per triangle.
+  const { uv, surface } = woodUvs(pos, grain, surfaces.mode, surfaces.units);
+  geometry.setAttribute("uv", new BufferAttribute(uv, 2));
+  geometry.setAttribute("surface", new BufferAttribute(surface, 1));
   shadeGeometry(geometry, part, tags, grain, highlightJoints);
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
@@ -66,7 +73,7 @@ export function buildPartGeometry(
   geometry.computeBoundsTree();
   const edges = new BufferGeometry();
   edges.setAttribute("position", new BufferAttribute(part.edges, 3));
-  return { geometry, edges, tags, users: 0 };
+  return { geometry, grain, edges, tags, users: 0 };
 }
 
 /** Rewrite the per-triangle shades (joint highlight toggled). */
