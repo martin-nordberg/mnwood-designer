@@ -8,8 +8,10 @@ import { For, useContext } from "solid-js";
 import { ActionsContext } from "../../app/context.ts";
 import { SessionContext } from "../../app/session.ts";
 import { stockSizes } from "../../app/ui.ts";
+import { setSettings } from "../../commands/modelCommands.ts";
 import { formatForSettings } from "../../model/format.ts";
 import { Icon } from "../icons.tsx";
+import { useEdit } from "../properties/fields.tsx";
 
 function ToolButton(props: { action: string; icon?: string; text?: string }) {
   const actions = useContext(ActionsContext);
@@ -70,6 +72,27 @@ function StockPicker() {
   );
 }
 
+/** Model-wide opacity [VIEW-05]: previews while dragging, one undo step on release. */
+function OpacitySlider() {
+  const { store } = useContext(SessionContext);
+  const edit = useEdit();
+  return (
+    <label class="tb-opacity" title="Opacity of the whole model (parts can override it)">
+      <span>Opacity</span>
+      <input
+        type="range"
+        aria-label="Model opacity"
+        min="0.1"
+        max="1"
+        step="0.05"
+        value={String(store.model().settings.opacity)}
+        onInput={(e) => edit.preview(setSettings, { opacity: Number(e.currentTarget.value) })}
+        onChange={(e) => edit.run(setSettings, { opacity: Number(e.currentTarget.value) })}
+      />
+    </label>
+  );
+}
+
 export function Toolbar() {
   return (
     <div class="toolbar" role="toolbar" aria-label="Tools">
@@ -115,6 +138,7 @@ export function Toolbar() {
         <ToolButton action="view.dimensions" icon="dims" />
         <ToolButton action="view.xray" icon="xray" />
         <ToolButton action="view.jointHighlight" icon="highlight" />
+        <OpacitySlider />
       </Group>
     </div>
   );

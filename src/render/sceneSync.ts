@@ -7,9 +7,13 @@
 
 import {
   BoxGeometry,
+  type BufferGeometry,
   Color,
   EdgesGeometry,
+  GreaterDepth,
+  LessEqualDepth,
   LineBasicMaterial,
+  LineDashedMaterial,
   LineSegments,
   Matrix4,
   Mesh,
@@ -30,12 +34,25 @@ import type { Renderer } from "./renderer.ts";
 export interface SceneOptions {
   isolated?: ReadonlySet<InstId>;
   highlightJoints: boolean;
+  /** Faces at 15%, hidden edges dashed [VIEW-07]. */
+  xray?: boolean;
+}
+
+/** Face opacity in X-ray mode (design §10.5). */
+export const XRAY_OPACITY = 0.15;
+
+/** The part's override, or else the model's opacity [VIEW-05]. */
+export function effectiveOpacity(model: Model, instId: InstId): number {
+  const o = model.instances[instId]?.opacity ?? model.settings.opacity;
+  return Math.min(1, Math.max(0.05, o));
 }
 
 export interface PartObject {
   instId: InstId;
   mesh: Mesh;
   edges: LineSegments;
+  /** Hidden-line edges, drawn in X-ray mode. */
+  hidden?: LineSegments;
   material: MeshStandardMaterial;
   /** Geometry cache key in use, or "blank:…" for the stand-in box. */
   geometryKey: string;
@@ -47,6 +64,8 @@ export interface PartObject {
 }
 
 export const EDGE_COLOR = new Color("#121a26");
+/** In X-ray the faces are faint, so visible edges are light against the background. */
+export const XRAY_EDGE_COLOR = new Color("#e4ebf5");
 
 /** A unit box at the local origin, scaled to the body size for the stand-in. */
 const UNIT_BOX = new BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0.5);
@@ -56,7 +75,24 @@ export class SceneSync {
   readonly objects = new Map<InstId, PartObject>();
   private readonly cache = new Map<string, PartGeometry>();
   private readonly edgeMaterial = new LineBasicMaterial({ color: EDGE_COLOR });
+  /** X-ray: visible edges after the faces, then hidden edges where something is in front. */
+  private readonly xrayEdgeMaterial = new LineBasicMaterial({
+    color: XRAY_EDGE_COLOR,
+    transparent: true,
+    opacity: 1,
+    depthFunc: LessEqualDepth,
+  });
+  private readonly hiddenEdgeMaterial = new LineDashedMaterial({
+    color: new Color("#8fa6c4"),
+    transparent: true,
+    opacity: 0.55,
+    dashSize: 0.12,
+    gapSize: 0.08,
+    depthFunc: GreaterDepth,
+    depthWrite: false,
+  });
   private highlightJoints = false;
+  private xray = false;
 
   constructor(
     private readonly renderer: Renderer,
@@ -68,6 +104,14 @@ export class SceneSync {
     for (const g of this.cache.values()) disposePartGeometry(g);
     this.cache.clear();
     this.edgeMaterial.dispose();
+    this.xrayEdgeMaterial.dispose();
+    this.hiddenEdgeMaterial.dispose();
+  }
+
+  /** Dash size in model units: about 6 px on screen at the given scale. */
+  setDashScale(unitsPerPx: number): void {
+    this.hiddenEdgeMaterial.dashSize = 6 * unitsPerPx;
+    this.hiddenEdgeMaterial.gapSize = 4 * unitsPerPx;
   }
 
   /** Bring the scene in line with the model and the evaluated geometry. */
@@ -76,6 +120,7 @@ export class SceneSync {
       this.highlightJoints = options.highlightJoints;
       this.reshadeAll();
     }
+    this.xray = options.xray ?? false;
     const geo = this.client.instances();
     for (const id of this.objects.keys()) if (!model.instances[id]) this.remove(id);
     for (const inst of Object.values(model.instances)) {
@@ -102,11 +147,39 @@ export class SceneSync {
       obj.mesh.matrixWorldNeedsUpdate = true;
       const info = materialInfo(def.material);
       obj.material.color.set(info.color);
+      this.applyOpacity(
+        obj,
+        this.xray ? XRAY_OPACITY : effectiveOpacity(model, inst.id) * info.opacity,
+      );
       obj.mesh.visible = inst.visible && (!options.isolated || options.isolated.has(inst.id));
       obj.mesh.userData = { instId: inst.id };
     }
     this.collect();
     this.renderer.requestRender();
+  }
+
+  private applyOpacity(obj: PartObject, opacity: number): void {
+    const transparent = opacity < 0.999;
+    const m = obj.material;
+    if (m.transparent !== transparent) m.needsUpdate = true;
+    m.transparent = transparent;
+    m.opacity = opacity;
+    // Transparent parts draw in the sorted second pass without depth writes; in X-ray the faces
+    // still write depth, so hidden edges can be found by the greater-depth test.
+    m.depthWrite = !transparent || this.xray;
+    obj.edges.material = this.xray ? this.xrayEdgeMaterial : this.edgeMaterial;
+    obj.edges.renderOrder = this.xray ? 2 : 0;
+    if (this.xray) {
+      if (!obj.hidden) {
+        obj.hidden = new LineSegments(obj.edges.geometry, this.hiddenEdgeMaterial);
+        obj.hidden.matrixAutoUpdate = false;
+        obj.hidden.renderOrder = 3;
+        obj.mesh.add(obj.hidden);
+      }
+      if (obj.hidden.geometry !== obj.edges.geometry) obj.hidden.geometry = obj.edges.geometry;
+      withLineDistances(obj.hidden);
+      obj.hidden.visible = true;
+    } else if (obj.hidden) obj.hidden.visible = false;
   }
 
   private add(instId: InstId): PartObject {
@@ -115,6 +188,10 @@ export class SceneSync {
       roughness: 0.85,
       metalness: 0,
       vertexColors: true,
+      // Keep faces just behind their own edge lines.
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
     });
     const mesh = new Mesh(UNIT_BOX, material);
     mesh.matrixAutoUpdate = false;
@@ -201,4 +278,10 @@ export class SceneSync {
       if (part) shadeGeometry(g.geometry, part, g.tags, grain, this.highlightJoints);
     }
   }
+}
+
+/** Dashed lines need per-vertex distances; computed once per shared geometry. */
+function withLineDistances(lines: LineSegments): void {
+  const g = lines.geometry as BufferGeometry;
+  if (!g.getAttribute("lineDistance")) lines.computeLineDistances();
 }

@@ -561,7 +561,7 @@ With up to 500 meshes, that's about 1,000 draw calls, which fits easily on the b
 
 - **Flat mode**: `MeshStandardMaterial` in the species' representative color, with a slightly darker tint on end grain (from the tags). Paint uses the palette's hex color [MAT-05, MAT-07].
 - **Texture mode**: CC0 grain textures, loaded lazily per species and cached by the service worker [NFR-05]. UVs come from the worker: box projection in the **part's local frame**, aligned with the grain axis, with end-grain faces mapped to the end-grain texture.
-- **Opacity** [VIEW-05] = the model's opacity × the part's override. Transparent parts render in a second pass (depth writes off, sorted back to front). Edges are always drawn opaque so the outline stays readable.
+- **Opacity** [VIEW-05] = the part's override if it has one, otherwise the model's opacity. Transparent parts render in a second pass (depth writes off, sorted back to front). Edges are always drawn opaque so the outline stays readable.
 - **Joint highlight** [JOIN-09]: when on, triangles tagged with a joint cutter are colored with the highlight color through a vertex-color attribute.
 - **Sheet goods**: edges show a ply-stripe texture in texture mode. Edge banding is a thin extra solid in the blank [PART-03, MAT-03].
 

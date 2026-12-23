@@ -102,6 +102,11 @@ export function Viewports() {
     setCurrentRenderer(r);
     const sceneSync = session.geometry ? new SceneSync(r, session.geometry) : undefined;
     setScene(sceneSync);
+    // Dashes of hidden lines stay about the same size on screen as the views zoom.
+    const offCamera = r.onCameraChange(() => {
+      const vp = r.getViewports()[0];
+      if (vp) sceneSync?.setDashScale(r.frameOf(vp).unitsPerPx);
+    });
     if (new URLSearchParams(location.search).has("e2e"))
       (window as unknown as { __mnwd: unknown }).__mnwd = {
         renderer: r,
@@ -110,6 +115,7 @@ export function Viewports() {
       };
     return () => {
       offRequests();
+      offCamera();
       offViews();
       detach();
       setCurrentRenderer(undefined);
@@ -127,8 +133,14 @@ export function Viewports() {
       evaluated: session.geometry?.instances(),
       isolated: ui.isolated(),
       highlightJoints: ui.jointHighlight(),
+      xray: ui.xray(),
     }),
-    (s) => s.scene?.sync(s.model, { isolated: s.isolated, highlightJoints: s.highlightJoints }),
+    (s) =>
+      s.scene?.sync(s.model, {
+        isolated: s.isolated,
+        highlightJoints: s.highlightJoints,
+        xray: s.xray,
+      }),
   );
 
   // Layout changes from the toolbar, menu or preferences.

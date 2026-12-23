@@ -200,3 +200,16 @@
   accent-color: var(--c-accent);
   touch-action: none;
 }
+
+.tb-opacity {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--c-gray-400);
+}
+.tb-opacity input {
+  width: 6rem;
+  accent-color: var(--c-accent);
+}
