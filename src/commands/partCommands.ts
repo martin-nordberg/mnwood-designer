@@ -316,6 +316,47 @@ export const updateShaping = defineCommand<{
   },
 });
 
+/** A shaping op as the Shape tool makes it, before it has an ID. */
+export type NewShapingOp = ShapingOp extends infer T
+  ? T extends unknown
+    ? Omit<T, "id">
+    : never
+  : never;
+
+/**
+ * Add a shaping op to a definition (so every linked copy gets it) [SHAPE-01..03, SHAPE-14]. An
+ * edge op of the same type and size takes the new edges instead of making another op; likewise
+ * a taper from the same end takes another face.
+ */
+export const addShaping = defineCommand<{ def: DefId; op: NewShapingOp; id?: ShapingOpId }>({
+  id: "shaping.add",
+  label: (a) => `Add ${a.op.type}`,
+  apply(draft, args, ctx) {
+    const def = draft.definitions[args.def];
+    if (!def) return missing("part");
+    const op = args.op;
+    if (op.type === "taper") {
+      if (def.kind === "cylinder") return { error: "Tapers are for square parts." };
+      const same = def.shaping.find((s) => s.type === "taper" && s.startFrom === op.startFrom);
+      if (same?.type === "taper") {
+        for (const f of op.faces) if (!same.faces.includes(f)) same.faces.push(f);
+        Object.assign(same.endSize, op.endSize);
+        return undefined;
+      }
+    } else {
+      const same = def.shaping.find(
+        (s) => s.type === op.type && JSON.stringify(s.params) === JSON.stringify(op.params),
+      );
+      if (same && same.type !== "taper") {
+        for (const e of op.edges) if (!same.edges.includes(e)) same.edges.push(e);
+        return undefined;
+      }
+    }
+    def.shaping.push({ ...structuredClone(op), id: args.id ?? ctx.newId() } as Draft<ShapingOp>);
+    return undefined;
+  },
+});
+
 export const removeShaping = defineCommand<{ def: DefId; op: ShapingOpId }>({
   id: "shaping.remove",
   label: (a, m) =>

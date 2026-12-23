@@ -7,6 +7,7 @@ import { jointTool } from "./joint.tsx";
 import { mirrorTool } from "./mirror.tsx";
 import { originTool } from "./origin.tsx";
 import { selectTool } from "./select.tsx";
+import { shapeTool } from "./shape.tsx";
 import type { Tool, ToolContext } from "./tool.ts";
 
 export function toolFactories(ctx: ToolContext): Partial<Record<ToolId, () => Tool>> {
@@ -17,5 +18,6 @@ export function toolFactories(ctx: ToolContext): Partial<Record<ToolId, () => To
     joint: () => jointTool(ctx),
     duplicate: () => duplicateTool(ctx),
     mirror: () => mirrorTool(ctx),
+    shape: () => shapeTool(ctx),
   };
 }

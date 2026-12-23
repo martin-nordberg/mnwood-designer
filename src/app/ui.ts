@@ -65,6 +65,9 @@ export interface UiState {
   setXray(v: boolean): void;
   jointHighlight: Accessor<boolean>;
   setJointHighlight(v: boolean): void;
+  /** What the Shape tool adds [SHAPE-01..03]. */
+  shapeType: Accessor<"roundover" | "chamfer" | "taper">;
+  setShapeType(t: "roundover" | "chamfer" | "taper"): void;
   /** The joint type the Joint tool makes [JOIN-01]. */
   jointType: Accessor<JointTypeId>;
   setJointType(t: JointTypeId): void;
@@ -153,6 +156,7 @@ export function createUiState(units: Units): UiState {
   const [xray, setXray] = createSignal(false);
   const [jointHighlight, setJointHighlight] = createSignal(false);
   const [jointType, setJointType] = createSignal<JointTypeId>("mortiseTenon");
+  const [shapeType, setShapeType] = createSignal<"roundover" | "chamfer" | "taper">("roundover");
   const [prompt, setPrompt] = createSignal("");
   const [notices, setNotices] = createSignal<Notice[]>([]);
   const [hover, setHover] = createSignal<SelItem | undefined>(undefined);
@@ -174,6 +178,8 @@ export function createUiState(units: Units): UiState {
     setJointHighlight: (v) => setJointHighlight(v),
     jointType,
     setJointType: (t) => setJointType(t),
+    shapeType,
+    setShapeType: (t) => setShapeType(t),
     viewRequests: createEmitter<ViewRequest>(),
     prompt,
     setPrompt: (t) => setPrompt(t),

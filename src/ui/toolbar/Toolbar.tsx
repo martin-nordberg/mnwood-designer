@@ -195,6 +195,26 @@ function JointTypePicker() {
   );
 }
 
+/** What the Shape tool adds; choosing one starts the tool [SHAPE-01..03]. */
+function ShapeTypePicker() {
+  const { ui } = useContext(SessionContext);
+  return (
+    <select
+      class="tb-joint-type"
+      aria-label="Shaping type"
+      value={ui.shapeType()}
+      onChange={(e) => {
+        ui.setShapeType(e.currentTarget.value as "roundover" | "chamfer" | "taper");
+        ui.setTool("shape");
+      }}
+    >
+      <option value="roundover">Roundover</option>
+      <option value="chamfer">Chamfer</option>
+      <option value="taper">Taper</option>
+    </select>
+  );
+}
+
 export function Toolbar() {
   return (
     <div class="toolbar" role="toolbar" aria-label="Tools">
@@ -232,6 +252,7 @@ export function Toolbar() {
         <ToolButton action="tool.joint" icon="joint" />
         <JointTypePicker />
         <ToolButton action="tool.shape" icon="shape" />
+        <ShapeTypePicker />
       </Group>
       <Group label="Dimension and measure">
         <ToolButton action="tool.dimension" icon="dimension" />
