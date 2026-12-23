@@ -164,3 +164,30 @@ test("joint highlight, dowels listed, and an invalid joint in the problems [JOIN
     }),
   ).toBe(1);
 });
+
+test("editing a length carries the parts joined at its end [PARAM-03]", async ({ page }) => {
+  await page.goto("/?demo=table&e2e");
+  await ready(page);
+  await page.getByRole("combobox", { name: "Joint type" }).selectOption("butt");
+  const leg = await frontPoint(page, [19, 0, 15]);
+  await page.mouse.click(leg.x, leg.y);
+  const apron = await frontPoint(page, [10, 0, 25]);
+  await page.mouse.click(apron.x, apron.y);
+  await page.locator(".tree-name", { hasText: "Front apron" }).click();
+  const length = page.locator(".shell-right").getByRole("textbox", { name: "Length", exact: true });
+  const legX = () =>
+    page.evaluate(() => {
+      // biome-ignore lint/suspicious/noExplicitAny: test hook
+      const w = (window as any).__mnwd;
+      const insts = Object.values(w.session.store.current().instances) as {
+        id: string;
+        name: string;
+      }[];
+      return w.boxOf(insts.find((i) => i.name === "Leg 2")?.id).min[0];
+    });
+  expect(await legX()).toBe(18.25);
+  // Shorter by 1: Leg 2 comes in with the apron's end (the top only touches it).
+  await length.fill("15 1/2");
+  await length.press("Enter");
+  await expect.poll(legX).toBe(17.25);
+});

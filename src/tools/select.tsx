@@ -12,8 +12,7 @@ import {
   maxRotate,
   maxStretch,
   movingSet,
-  movingSetOf,
-  sharingDefinitions,
+  stretchLimiter,
 } from "../collision/limits.ts";
 import { formatForSettings } from "../model/format.ts";
 import { faceWorld } from "../model/transforms.ts";
@@ -57,7 +56,7 @@ interface HandleDrag {
   previewed: boolean;
   candidates?: Candidates;
   moveSet?: MovingSet;
-  stretchSet?: MovingSet;
+  stretchLimit?: (delta: number) => number;
 }
 
 interface BoxState {
@@ -121,10 +120,8 @@ export function selectTool(ctx: ToolContext): Tool {
         return maxRotate(d.moveSet, axis, pivot, angle);
       },
       stretch: (g, delta) => {
-        const ids = sharingDefinitions(m, [g.spec.inst]);
-        d.stretchSet ??= movingSetOf(m, ids);
-        const faces = ids.map((id) => ({ id, normal: faceWorld(m, id, g.spec.face).normal }));
-        return maxStretch(d.stretchSet, faces, delta);
+        d.stretchLimit ??= stretchLimiter(m, g.spec.inst, g.spec.face);
+        return d.stretchLimit(delta);
       },
     };
   };

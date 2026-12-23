@@ -59,7 +59,7 @@ test("stretch arrows keep the opposite face and snap flush with other parts; one
   const after = await shelf(page);
   expect(after.shape.length).toBeCloseTo(before.shape.length + 1.75, 6);
   expect(after.box.min[0]).toBe(before.box.min[0]);
-  expect(after.undo).toBe("Resize Shelf");
+  expect(after.undo).toBe("Stretch Shelf");
   await page.keyboard.press("Control+z");
   await expect
     .poll(async () => (await shelf(page)).shape.length)

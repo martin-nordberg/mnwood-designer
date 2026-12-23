@@ -7,6 +7,7 @@
  */
 
 import { Matrix4, Vector3 } from "three";
+import { planStretch } from "../commands/propagate.ts";
 import {
   affineToMatrix,
   bodySize,
@@ -15,7 +16,7 @@ import {
   resolvedPlacement,
   worldMatrix,
 } from "../model/transforms.ts";
-import type { DefId, InstId, Model } from "../model/types.ts";
+import type { DefId, FaceName, InstId, Model } from "../model/types.ts";
 import { eps } from "../model/units.ts";
 import { allowedPair } from "./narrow.ts";
 
@@ -296,6 +297,45 @@ export function maxStretch(
 }
 
 /**
+ * The free growth of a face stretched with propagation (design §6.3 rule 4): the face itself,
+ * its definition's other instances, the stretching bridges and the parts carried along all stop
+ * at the nearest obstacle outside the change [COLL-06].
+ */
+export function stretchLimiter(
+  model: Model,
+  inst: InstId,
+  face: FaceName,
+): (delta: number) => number {
+  const plan = planStretch(model, inst, face);
+  const own = sharingDefinitions(model, [inst]);
+  const bridges = plan.stretches.flatMap((s) => sharingDefinitions(model, [s.inst]));
+  const carried = withLinkedCopies(model, plan.moves);
+  const inChange = new Set([...own, ...bridges, ...carried]);
+  const outside = (s: MovingSet): MovingSet => ({
+    ...s,
+    obstacles: s.obstacles.filter((o) => !inChange.has(o.id)),
+  });
+  const growing = [
+    ...own.map((id) => ({ id, normal: faceWorld(model, id, face).normal })),
+    ...plan.stretches.flatMap((s) =>
+      sharingDefinitions(model, [s.inst]).map((id) => ({
+        id,
+        normal: faceWorld(model, id, s.face).normal,
+      })),
+    ),
+  ];
+  const growSet = outside(movingSetOf(model, [...own, ...bridges]));
+  const moveSet = carried.length ? outside(movingSet(model, plan.moves)) : undefined;
+  return (delta) => {
+    if (delta <= 0) return delta;
+    let free = maxStretch(growSet, growing, delta);
+    if (moveSet)
+      free = Math.min(free, maxMove(moveSet, plan.normal.clone().multiplyScalar(delta)).length());
+    return free;
+  };
+}
+
+/**
  * The largest a size can get with the "-" face fixed (the default for the properties' fields)
  * before the "+" face meets another part [MEAS-05]. A cylinder's diameter grows on W and T.
  */
@@ -305,11 +345,16 @@ export function sizeLimit(model: Model, inst: InstId, axis: "L" | "W" | "T"): nu
   if (!def) return undefined;
   const size = bodySize(def);
   const now = size[{ L: 0, W: 1, T: 2 }[axis]] ?? 0;
+  const reach = Math.max(now * 4, model.settings.units === "in" ? 48 : 1200);
+  if (def.kind !== "cylinder" || axis === "L") {
+    // Carrying the parts joined at the face [PARAM-03].
+    const free = stretchLimiter(model, inst, `${axis}+`)(reach);
+    return free >= reach - 1e-9 ? undefined : now + free;
+  }
   const ids = sharingDefinitions(model, [inst]);
   const set = movingSetOf(model, ids);
   if (!set.obstacles.length) return undefined;
-  const axes: ("L" | "W" | "T")[] = def.kind === "cylinder" && axis !== "L" ? ["W", "T"] : [axis];
-  const reach = Math.max(now * 4, model.settings.units === "in" ? 48 : 1200);
+  const axes: ("L" | "W" | "T")[] = ["W", "T"];
   let free = reach;
   for (const a of axes) {
     const faces = ids.map((id) => ({ id, normal: faceWorld(model, id, `${a}+`).normal }));

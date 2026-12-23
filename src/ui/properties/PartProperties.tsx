@@ -16,6 +16,7 @@ import {
   updateDefinitions,
   updateInstances,
 } from "../../commands/partCommands.ts";
+import { stretchFace } from "../../commands/propagate.ts";
 import { nominalThickness, species } from "../../data/index.ts";
 import { extensions } from "../../joints/contributions.ts";
 import { bodySize, resolvedPlacement } from "../../model/transforms.ts";
@@ -137,10 +138,10 @@ export function PartProperties(props: { inst: InstId }) {
             return l?.max === undefined ? undefined : { max: l.max + ext() };
           })()}
           onPreview={(value) =>
-            edit.preview(setSize, { inst: props.inst, axis: "L", value: value - ext() })
+            edit.preview(stretchFace, { inst: props.inst, face: "L+", value: value - ext() })
           }
           onCommit={(value) =>
-            edit.run(setSize, { inst: props.inst, axis: "L", value: value - ext() })
+            edit.run(stretchFace, { inst: props.inst, face: "L+", value: value - ext() })
           }
           onCancel={() => edit.cancel()}
         />
@@ -153,8 +154,10 @@ export function PartProperties(props: { inst: InstId }) {
             value={size()[0]}
             settings={s()}
             limit={sizeMax("L")}
-            onPreview={(value) => edit.preview(setSize, { inst: props.inst, axis: "L", value })}
-            onCommit={(value) => edit.run(setSize, { inst: props.inst, axis: "L", value })}
+            onPreview={(value) =>
+              edit.preview(stretchFace, { inst: props.inst, face: "L+", value })
+            }
+            onCommit={(value) => edit.run(stretchFace, { inst: props.inst, face: "L+", value })}
             onCancel={() => edit.cancel()}
           />
         </Row>
@@ -175,8 +178,10 @@ export function PartProperties(props: { inst: InstId }) {
             ? stockSizes(def()?.kind ?? "board", s().units, def()?.material)
             : undefined
         }
-        onPreview={(value) => edit.preview(setSize, { inst: props.inst, axis, value })}
-        onCommit={(value) => edit.run(setSize, { inst: props.inst, axis, value })}
+        onPreview={(value) =>
+          edit.preview(stretchFace, { inst: props.inst, face: `${axis}+`, value })
+        }
+        onCommit={(value) => edit.run(stretchFace, { inst: props.inst, face: `${axis}+`, value })}
         onCancel={() => edit.cancel()}
       />
     </Row>
