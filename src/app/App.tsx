@@ -1,4 +1,4 @@
-import { createSignal, Match, Switch } from "solid-js";
+import { createEffect, createSignal, Match, Switch } from "solid-js";
 import { onLaunchFiles } from "../persistence/windows.ts";
 import { BenchSpike } from "../spike/BenchSpike.tsx";
 import { FileSpike } from "../spike/FileSpike.tsx";
@@ -17,6 +17,14 @@ const [launched, setLaunched] = createSignal<FileSystemFileHandle>();
 onLaunchFiles((handle) => setLaunched(() => handle));
 
 export function App(props: { session: Session }) {
+  // Outside the spikes, a launched file opens in the workbench (navigate-new gives each launch
+  // its own window, so this one is new) [FILE-07]; one handed over by another window too.
+  if (!spike) {
+    createEffect(launched, (h) => {
+      if (h) void props.session.files.openSomewhere(h);
+    });
+    void props.session.files.adoptHandoff();
+  }
   return (
     <>
       <Switch
@@ -32,7 +40,7 @@ export function App(props: { session: Session }) {
         <Match when={spike === "bench"}>
           <BenchSpike />
         </Match>
-        <Match when={spike === "file" || launched()}>
+        <Match when={spike === "file"}>
           <FileSpike launched={launched()} />
         </Match>
         <Match when={spike === "measure"}>

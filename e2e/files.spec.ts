@@ -79,7 +79,13 @@ test("Save As, the dirty marker, Save, and Open in a fresh window [FILE-01..05]"
 });
 
 test("a bad file leaves the model alone and says why [NFR-22, FILE-09]", async ({ page }) => {
-  await demo(page);
+  // An empty window, so files open here.
+  await stubPickers(page);
+  await page.goto("/?e2e");
+  await page.waitForFunction(() => {
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    return !!(window as any).__mnwd?.session;
+  });
   await writeOpfs(page, "junk.mnwd", "{ this is not json");
   await writeOpfs(
     page,
@@ -103,7 +109,8 @@ test("a bad file leaves the model alone and says why [NFR-22, FILE-09]", async (
     const dialog = page.getByRole("dialog", { name: `Couldn't open ${name}` });
     await expect(dialog).toContainText(text as string);
     await dialog.getByRole("button", { name: "OK" }).click();
-    expect(await partCount(page)).toBe(8);
+    expect(await partCount(page)).toBe(0);
+    await expect(page).toHaveTitle("Untitled — Emmenwood Designer");
   }
 });
 
@@ -139,4 +146,57 @@ test("leaving with unsaved changes asks [FILE-05]", async ({ page }) => {
   });
   await page.close({ runBeforeUnload: true });
   await expect.poll(() => asked).toBe("beforeunload");
+});
+
+test("one model per window: Open from a busy window opens a new one [FILE-11]", async ({
+  page,
+  context,
+}) => {
+  await demo(page);
+  await page.evaluate(() => {
+    (window as unknown as Record<string, unknown>).__saveAs = "other.mnwd";
+  });
+  await page.keyboard.press("Control+Shift+S");
+  await expect(page.locator(".doc-file")).toHaveText(" — other.mnwd");
+  await page.evaluate(() => {
+    (window as unknown as Record<string, unknown>).__pick = "other.mnwd";
+  });
+  const [popup] = await Promise.all([
+    context.waitForEvent("page"),
+    page.keyboard.press("Control+o"),
+  ]);
+  await popup.waitForFunction(() => {
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    return (
+      Object.keys((window as any).__mnwd?.session.store.current().instances ?? {}).length === 8
+    );
+  });
+  await expect(popup).toHaveTitle("other — Emmenwood Designer");
+  // The one-time token is gone from the URL, and this window still has its own model.
+  expect(new URL(popup.url()).searchParams.has("handoff")).toBe(false);
+  expect(await partCount(page)).toBe(8);
+});
+
+test("copy in one window, paste in another [FILE-11]", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await demo(page);
+  await page.locator(".tree-name", { hasText: "Shelf" }).click();
+  await page.keyboard.press("Control+c");
+  const other = await context.newPage();
+  await other.goto("/?e2e");
+  await other.waitForFunction(() => {
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    return !!(window as any).__mnwd?.session;
+  });
+  await other.locator(".viewport-canvas").click({ position: { x: 5, y: 5 } });
+  await other.keyboard.press("Control+v");
+  await expect.poll(() => partCount(other)).toBe(1);
+  expect(
+    await other.evaluate(() => {
+      // biome-ignore lint/suspicious/noExplicitAny: test hook
+      return Object.values((window as any).__mnwd.session.store.current().instances).map(
+        (i: any) => i.name,
+      );
+    }),
+  ).toEqual(["Shelf"]);
 });

@@ -28,7 +28,7 @@ export async function openInNewWindow(
   const token = await putHandoff(handle);
   const url = new URL(path, location.origin);
   for (const [k, v] of new URLSearchParams(location.search))
-    if (k === "spike") url.searchParams.set(k, v);
+    if (k === "spike" || k === "e2e") url.searchParams.set(k, v);
   url.searchParams.set(HANDOFF_PARAM, token);
   return window.open(url, "_blank");
 }

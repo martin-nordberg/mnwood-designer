@@ -18,6 +18,7 @@ import {
   saveAs as saveAsPicker,
   saveToHandle,
 } from "../persistence/files.ts";
+import { openInNewWindow, takeHandoff } from "../persistence/windows.ts";
 import type { Session } from "./session.ts";
 
 export interface FileOps {
@@ -28,6 +29,15 @@ export interface FileOps {
   open(): Promise<void>;
   /** Load a handle (from Open, a launch or another window) into this window. */
   openHandle(handle: FileSystemFileHandle): Promise<boolean>;
+  /**
+   * Open a handle where it belongs: here if this window is pristine, otherwise in a new window
+   * (one model per window) [FILE-11].
+   */
+  openSomewhere(handle: FileSystemFileHandle): Promise<void>;
+  /** Load the file handed to this window by another one, if any. */
+  adoptHandoff(): Promise<void>;
+  /** An empty model in a new window. */
+  newWindow(): void;
   save(): Promise<boolean>;
   saveAs(): Promise<boolean>;
   /** True when this window holds a new, untouched model, so a file can replace it. */
@@ -100,22 +110,46 @@ export function createFileOps(session: Session): FileOps {
     } catch (e) {
       return void (await showError("Couldn't open a file", "The file picker failed.", [String(e)]));
     }
-    if (!handle) return;
-    if (!isPristine() && store.dirty()) {
-      const answer = await dialogs.ask({
-        title: "Discard unsaved changes?",
-        message: `“${store.current().meta.title}” has changes that haven't been saved.`,
-        buttons: [
-          { label: "Save first", value: "save", primary: true },
-          { label: "Discard", value: "discard", danger: true },
-          { label: "Cancel", value: "cancel" },
-        ],
-        dismissValue: "cancel",
-      });
-      if (answer === "cancel") return;
-      if (answer === "save" && !(await save())) return;
-    }
+    if (handle) await openSomewhere(handle);
+  };
+
+  const openSomewhere = async (handle: FileSystemFileHandle) => {
+    if (isPristine()) return void (await openHandle(handle));
+    const win = await openInNewWindow(handle).catch(() => null);
+    if (win) return;
+    // Pop-ups blocked: offer this window instead, keeping unsaved work safe.
+    const answer = await dialogs.ask({
+      title: "Open in this window?",
+      message: `A new window couldn't be opened for ${handle.name}.${
+        store.dirty() ? ` “${store.current().meta.title}” has changes that haven't been saved.` : ""
+      }`,
+      buttons: [
+        ...(store.dirty() ? [{ label: "Save, then open", value: "save", primary: true }] : []),
+        {
+          label: store.dirty() ? "Discard and open" : "Open here",
+          value: "here",
+          danger: store.dirty(),
+          primary: !store.dirty(),
+        },
+        { label: "Cancel", value: "cancel" },
+      ],
+      dismissValue: "cancel",
+    });
+    if (answer === "cancel") return;
+    if (answer === "save" && !(await save())) return;
     await openHandle(handle);
+  };
+
+  const adoptHandoff = async () => {
+    const handle = await takeHandoff().catch(() => undefined);
+    if (handle) await openHandle(handle);
+  };
+
+  const newWindow = () => {
+    const url = new URL("/", location.origin);
+    for (const [k, v] of new URLSearchParams(location.search))
+      if (k === "e2e") url.searchParams.set(k, v);
+    window.open(url, "_blank");
   };
 
   const finish = (r: SaveResult & { ok: true }) => {
@@ -185,7 +219,18 @@ export function createFileOps(session: Session): FileOps {
     }
   };
 
-  return { opened, fileName, open, openHandle, save, saveAs, isPristine };
+  return {
+    opened,
+    fileName,
+    open,
+    openHandle,
+    openSomewhere,
+    adoptHandoff,
+    newWindow,
+    save,
+    saveAs,
+    isPristine,
+  };
 }
 
 /** The window title: a dot while there are unsaved changes [FILE-05]. */
