@@ -1,0 +1,45 @@
+:root {
+  --c-navy-900: #0f1a2b;
+  --c-navy-800: #1b2a41;
+  --c-navy-600: #2f4a6d;
+  --c-gray-500: #8a94a3;
+  --c-gray-200: #d9dee5;
+  --c-white: #ffffff;
+  --c-accent: #6fa8dc;
+  --font-ui: system-ui, "Segoe UI", Roboto, sans-serif;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--c-navy-900);
+  color: var(--c-gray-200);
+  font-family: var(--font-ui);
+}
+
+.placeholder {
+  display: grid;
+  place-content: center;
+  height: 100%;
+  text-align: center;
+}
+
+.placeholder h1 {
+  color: var(--c-white);
+  font-weight: 500;
+}
+
+.placeholder .version {
+  color: var(--c-gray-500);
+  font-size: 0.85rem;
+}

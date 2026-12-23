@@ -1,0 +1,26 @@
+{
+  "name": "mnwood-designer",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "Emmenwood Designer: browser-based 3-D design for traditional woodworking",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "bun test",
+    "lint": "biome check ."
+  },
+  "dependencies": {
+    "@solidjs/web": "^2.0.6",
+    "solid-js": "^2.0.6"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

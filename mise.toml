@@ -1,0 +1,38 @@
+[tools]
+bun = "1.5.0"
+node = "26.15.1"
+gh = "2.107.0"
+wrangler = "4.177.0"
+
+[tasks.install]
+description = "Install dependencies"
+run = "bun install"
+
+[tasks.dev]
+description = "Start the Vite dev server"
+run = "bunx --bun vite"
+
+[tasks.build]
+description = "Type-check and build the production bundle into dist/"
+run = ["bunx tsc --noEmit", "bunx --bun vite build"]
+
+[tasks.preview]
+description = "Serve the production build locally"
+run = "bunx --bun vite preview"
+
+[tasks.test]
+description = "Run unit and geometry tests"
+run = "bun test"
+
+[tasks.lint]
+description = "Lint and check formatting"
+run = "bunx biome check ."
+
+[tasks.format]
+description = "Apply formatting and safe lint fixes"
+run = "bunx biome check --write ."
+
+[tasks.check]
+description = "Lint, type-check and test"
+depends = ["lint"]
+run = ["bunx tsc --noEmit", "bun test"]

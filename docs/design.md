@@ -69,8 +69,8 @@ flowchart LR
 | Concern | Choice | Notes |
 |---|---|---|
 | Language | TypeScript (strict, `noUncheckedIndexedAccess`) | [ARCH-03] |
-| UI | SolidJS | [ARCH-04] |
-| Build / dev server | Vite + `vite-plugin-solid`, run with Bun (`bunx --bun vite`) | [ARCH-05] |
+| UI | SolidJS 2 (`solid-js` + `@solidjs/web`) | [ARCH-04] |
+| Build / dev server | Vite 8 + `@solidjs/vite-plugin` (the Solid 2 successor to `vite-plugin-solid`), run with Bun (`bunx --bun vite`) | [ARCH-05] |
 | Runtime tooling | Bun (install, scripts, `bun test`) | [DEV-01] |
 | Tool versions | Mise (`mise.toml`): bun, node LTS (for Wrangler/Playwright), gh | [ARCH-06, DEV-02] |
 | 3-D rendering | Three.js (WebGL2), driven imperatively | [ARCH-09] |

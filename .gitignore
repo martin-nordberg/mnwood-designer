@@ -155,3 +155,10 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Emmenwood Designer
+dist/
+dev-dist/
+.wrangler/
+test-results/
+playwright-report/
