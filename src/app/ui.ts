@@ -63,6 +63,9 @@ export interface UiState {
   setDimensionsVisible(v: boolean): void;
   xray: Accessor<boolean>;
   setXray(v: boolean): void;
+  /** Hidden-line display [VIEW-07]; X-ray and hidden lines are exclusive. */
+  hiddenLine: Accessor<boolean>;
+  setHiddenLine(v: boolean): void;
   /** Explode factor [VIEW-06]: 0 = assembled. Render-only. */
   explode: Accessor<number>;
   setExplode(v: number): void;
@@ -160,6 +163,7 @@ export function createUiState(units: Units): UiState {
   const [create, setCreate] = createSignal<CreateSpec>(defaultCreateSpec("board", units));
   const [dimensionsVisible, setDimensionsVisible] = createSignal(true);
   const [xray, setXray] = createSignal(false);
+  const [hiddenLine, setHiddenLine] = createSignal(false);
   const [explode, setExplode] = createSignal(0);
   const [grainArrows, setGrainArrows] = createSignal(false);
   const [jointHighlight, setJointHighlight] = createSignal(false);
@@ -181,7 +185,15 @@ export function createUiState(units: Units): UiState {
     dimensionsVisible,
     setDimensionsVisible: (v) => setDimensionsVisible(v),
     xray,
-    setXray: (v) => setXray(v),
+    setXray: (v) => {
+      setXray(v);
+      if (v) setHiddenLine(false);
+    },
+    hiddenLine,
+    setHiddenLine: (v) => {
+      setHiddenLine(v);
+      if (v) setXray(false);
+    },
     explode,
     setExplode: (v) => setExplode(Math.max(0, Math.min(1.5, v))),
     grainArrows,

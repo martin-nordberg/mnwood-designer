@@ -101,6 +101,12 @@ const paths: Record<string, JSX.Element> = {
       <rect x="7" y="3" width="10" height="10" stroke-dasharray="2 2" />
     </>
   ),
+  hiddenLine: (
+    <>
+      <path d="M3 7l7-4 7 4v8l-7 4-7-4zM3 7l7 4 7-4M10 11v8" />
+      <path d="M3 15l7-4" stroke-dasharray="1.5 1.5" />
+    </>
+  ),
   explode: (
     <>
       <rect x="7" y="7" width="6" height="6" />

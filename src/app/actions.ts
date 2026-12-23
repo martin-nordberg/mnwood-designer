@@ -122,6 +122,7 @@ const DEFS: Def[] = [
     hint: "Bring back deleted dimensions and put moved ones back: for the selected parts, or all",
   },
   { id: "view.xray", label: "X-ray", shortcut: "X" },
+  { id: "view.hiddenLine", label: "Hidden lines", shortcut: "H" },
   { id: "view.textures", label: "Wood grain textures" },
   { id: "view.explode", label: "Exploded view", shortcut: "E" },
   { id: "view.grain", label: "Grain arrows", shortcut: "G" },
@@ -287,6 +288,10 @@ export function createActions(session: Session): ActionRegistry {
       } else ui.setExplode(lastExplode);
     },
     checked: () => ui.explode() > 0,
+  });
+  registry.bind("view.hiddenLine", {
+    run: () => ui.setHiddenLine(!ui.hiddenLine()),
+    checked: ui.hiddenLine,
   });
   registry.bind("view.textures", {
     run: () =>

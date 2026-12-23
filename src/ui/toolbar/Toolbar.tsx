@@ -283,6 +283,7 @@ export function Toolbar() {
       <Group label="Display">
         <ToolButton action="view.dimensions" icon="dims" />
         <ToolButton action="view.xray" icon="xray" />
+        <ToolButton action="view.hiddenLine" icon="hiddenLine" />
         <ToolButton action="view.explode" icon="explode" />
         <ExplodeSlider />
         <ToolButton action="view.jointHighlight" icon="highlight" />

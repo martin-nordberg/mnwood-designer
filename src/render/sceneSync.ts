@@ -45,6 +45,8 @@ export interface SceneOptions {
   xray?: boolean;
   /** Wood grain textures instead of flat colors [MAT-05]. */
   textures?: boolean;
+  /** Hidden-line display: plain opaque faces, dark edges, hidden edges dashed [VIEW-07]. */
+  hiddenLine?: boolean;
   /** Render-only offsets of the exploded view [VIEW-06]. */
   explode?: ReadonlyMap<InstId, Vec3>;
 }
@@ -109,6 +111,8 @@ export const EDGE_COLOR = new Color("#121a26");
 const BLACK = new Color(0, 0, 0);
 /** In X-ray the faces are faint, so visible edges are light against the background. */
 export const XRAY_EDGE_COLOR = new Color("#e4ebf5");
+/** Hidden-line display: faces in paper white, like a drawing [VIEW-07]. */
+export const PAPER_COLOR = new Color("#f3f1ea");
 
 /** A unit box at the local origin, scaled to the body size for the stand-in. */
 const UNIT_BOX = new BoxGeometry(1, 1, 1).translate(0.5, 0.5, 0.5);
@@ -149,10 +153,19 @@ export class SceneSync {
     depthFunc: GreaterDepth,
     depthWrite: false,
   });
+  /** Hidden-line display's dashes: dark on the white faces. */
+  private readonly hiddenLineDashMaterial = new LineDashedMaterial({
+    color: new Color("#4a5566"),
+    dashSize: 0.12,
+    gapSize: 0.08,
+    depthFunc: GreaterDepth,
+    depthWrite: false,
+  });
   private readonly selectedEdgeMaterial = new LineBasicMaterial({ color: SELECTED_EDGE });
   private readonly siblingEdgeMaterial = new LineBasicMaterial({ color: SIBLING_EDGE });
   private highlightJoints = false;
   private xray = false;
+  private hiddenLine = false;
   private highlight: HighlightState = { selected: new Set(), siblings: new Set() };
 
   constructor(
@@ -168,6 +181,7 @@ export class SceneSync {
     this.figures.clear();
     this.edgeMaterial.dispose();
     this.xrayEdgeMaterial.dispose();
+    this.hiddenLineDashMaterial.dispose();
     this.hiddenEdgeMaterial.dispose();
     this.selectedEdgeMaterial.dispose();
     this.siblingEdgeMaterial.dispose();
@@ -197,8 +211,10 @@ export class SceneSync {
 
   /** Dash size in model units: about 6 px on screen at the given scale. */
   setDashScale(unitsPerPx: number): void {
-    this.hiddenEdgeMaterial.dashSize = 6 * unitsPerPx;
-    this.hiddenEdgeMaterial.gapSize = 4 * unitsPerPx;
+    for (const m of [this.hiddenEdgeMaterial, this.hiddenLineDashMaterial]) {
+      m.dashSize = 6 * unitsPerPx;
+      m.gapSize = 4 * unitsPerPx;
+    }
   }
 
   /** Bring the scene in line with the model and the evaluated geometry. */
@@ -208,6 +224,7 @@ export class SceneSync {
       this.reshadeAll();
     }
     this.xray = options.xray ?? false;
+    this.hiddenLine = !this.xray && (options.hiddenLine ?? false);
     this.textures = options.textures ?? false;
     const geo = this.client.instances();
     for (const id of this.objects.keys()) if (!model.instances[id]) this.remove(id);
@@ -237,7 +254,10 @@ export class SceneSync {
       }
       obj.mesh.matrixWorldNeedsUpdate = true;
       const info = materialInfo(def.material);
-      const map = this.textures && def.finish.kind !== "paint" ? this.figureFor(def) : null;
+      const map =
+        this.textures && !this.hiddenLine && def.finish.kind !== "paint"
+          ? this.figureFor(def)
+          : null;
       if (obj.material.map !== map) {
         obj.material.map = map;
         obj.material.needsUpdate = true;
@@ -245,9 +265,20 @@ export class SceneSync {
       obj.material.color.set(displayColor(model, def));
       // The figure averages a little under white; raise the color to keep the same tone.
       if (map) obj.material.color.multiplyScalar(1 / FIGURE_MEAN);
+      // Hidden-line display: no shading by grain or joints, just paper and lines.
+      const vertexColors = !this.hiddenLine && obj.tags !== undefined;
+      if (obj.material.vertexColors !== vertexColors) {
+        obj.material.vertexColors = vertexColors;
+        obj.material.needsUpdate = true;
+      }
+      if (this.hiddenLine) obj.material.color.copy(PAPER_COLOR);
       this.applyOpacity(
         obj,
-        this.xray ? XRAY_OPACITY : effectiveOpacity(model, inst.id) * info.opacity,
+        this.xray
+          ? XRAY_OPACITY
+          : this.hiddenLine
+            ? 1
+            : effectiveOpacity(model, inst.id) * info.opacity,
       );
       obj.mesh.visible = inst.visible && (!options.isolated || options.isolated.has(inst.id));
       obj.mesh.userData = { instId: inst.id };
@@ -267,7 +298,7 @@ export class SceneSync {
     m.depthWrite = !transparent || this.xray;
     obj.edges.material = this.xray ? this.xrayEdgeMaterial : this.edgeMaterial;
     obj.edges.renderOrder = this.xray ? 2 : 0;
-    if (this.xray) {
+    if (this.xray || this.hiddenLine) {
       if (!obj.hidden) {
         obj.hidden = new LineSegments(obj.edges.geometry, this.hiddenEdgeMaterial);
         obj.hidden.matrixAutoUpdate = false;
@@ -275,6 +306,7 @@ export class SceneSync {
         obj.mesh.add(obj.hidden);
       }
       if (obj.hidden.geometry !== obj.edges.geometry) obj.hidden.geometry = obj.edges.geometry;
+      obj.hidden.material = this.xray ? this.hiddenEdgeMaterial : this.hiddenLineDashMaterial;
       withLineDistances(obj.hidden);
       obj.hidden.visible = true;
     } else if (obj.hidden) obj.hidden.visible = false;
