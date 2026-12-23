@@ -1,4 +1,5 @@
 import { Match, Switch } from "solid-js";
+import { BenchSpike } from "../spike/BenchSpike.tsx";
 import { GeometrySpike } from "../spike/GeometrySpike.tsx";
 import { ViewportSpike } from "../spike/ViewportSpike.tsx";
 import { UpdateToast } from "./UpdateToast.tsx";
@@ -21,6 +22,9 @@ export function App() {
       >
         <Match when={spike === "geometry"}>
           <GeometrySpike />
+        </Match>
+        <Match when={spike === "bench"}>
+          <BenchSpike />
         </Match>
         <Match when={spike === "viewport"}>
           <ViewportSpike />

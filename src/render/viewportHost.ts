@@ -120,6 +120,11 @@ export class ViewportHost {
   private renderMs = 0;
   private statsStart = performance.now();
   private continuousUntil = 0;
+  private readonly geometries = new Map<
+    Float32Array,
+    { geometry: BufferGeometry; edges: BufferGeometry }
+  >();
+  private readonly edgeMaterial = new LineBasicMaterial({ color: 0x101820 });
   private bounds = new Box3(new Vector3(0, 0, 0), new Vector3(24, 24, 24));
   private boundingRadius = 24;
   onStats?: (s: FrameStats) => void;
@@ -161,19 +166,8 @@ export class ViewportHost {
 
   setParts(inputs: readonly PartInput[]): void {
     this.clearParts();
-    const edgeMaterial = new LineBasicMaterial({ color: 0x101820 });
-    const shared = new Map<Float32Array, { geometry: BufferGeometry; edges: BufferGeometry }>();
     for (const p of inputs) {
-      let g = shared.get(p.positions);
-      if (!g) {
-        const geometry = new BufferGeometry();
-        geometry.setAttribute("position", new BufferAttribute(p.positions, 3));
-        geometry.setIndex(new BufferAttribute(p.indices, 1));
-        geometry.computeVertexNormals();
-        geometry.computeBoundsTree();
-        g = { geometry, edges: new EdgesGeometry(geometry, 20) };
-        shared.set(p.positions, g);
-      }
+      const g = this.geometryFor(p.positions, p.indices);
       const material = new MeshStandardMaterial({
         color: p.color,
         flatShading: true,
@@ -181,8 +175,7 @@ export class ViewportHost {
       });
       const mesh = new Mesh(g.geometry, material);
       mesh.userData = { id: p.id, name: p.name, tags: p.tags };
-      const edges = new LineSegments(g.edges, edgeMaterial);
-      mesh.add(edges);
+      mesh.add(new LineSegments(g.edges, this.edgeMaterial));
       if (p.matrix) {
         mesh.matrixAutoUpdate = false;
         mesh.matrix.copy(p.matrix);
@@ -194,19 +187,55 @@ export class ViewportHost {
     this.zoomToFit();
   }
 
+  /** Swap one part's geometry (after an edit). Geometry is shared by identical arrays. */
+  replaceGeometry(
+    partId: string,
+    positions: Float32Array,
+    indices: Uint32Array,
+    tags?: Uint16Array,
+  ): void {
+    const mesh = this.meshById(partId);
+    if (!mesh) return;
+    const g = this.geometryFor(positions, indices);
+    mesh.geometry = g.geometry;
+    (mesh.children[0] as LineSegments).geometry = g.edges;
+    mesh.userData.tags = tags;
+    this.requestRender();
+  }
+
+  /** Free geometries no part uses any more. */
+  collectGeometry(): void {
+    const used = new Set<BufferGeometry>();
+    for (const c of this.parts.children) used.add((c as Mesh).geometry);
+    for (const [key, g] of this.geometries) {
+      if (used.has(g.geometry)) continue;
+      g.geometry.disposeBoundsTree?.();
+      g.geometry.dispose();
+      g.edges.dispose();
+      this.geometries.delete(key);
+    }
+  }
+
+  private geometryFor(positions: Float32Array, indices: Uint32Array) {
+    let g = this.geometries.get(positions);
+    if (!g) {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new BufferAttribute(positions, 3));
+      geometry.setIndex(new BufferAttribute(indices, 1));
+      geometry.computeVertexNormals();
+      geometry.computeBoundsTree();
+      g = { geometry, edges: new EdgesGeometry(geometry, 20) };
+      this.geometries.set(positions, g);
+    }
+    return g;
+  }
+
   private clearParts(): void {
-    const geometries = new Set<BufferGeometry>();
     for (const child of [...this.parts.children]) {
-      const mesh = child as Mesh;
-      geometries.add(mesh.geometry);
-      for (const c of mesh.children) geometries.add((c as LineSegments).geometry);
-      (mesh.material as MeshStandardMaterial).dispose();
-      this.parts.remove(mesh);
+      ((child as Mesh).material as MeshStandardMaterial).dispose();
+      this.parts.remove(child);
     }
-    for (const g of geometries) {
-      g.disposeBoundsTree?.();
-      g.dispose();
-    }
+    this.collectGeometry();
     this.hovered = undefined;
     this.selected = undefined;
   }

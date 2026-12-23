@@ -144,3 +144,13 @@ button.primary {
   color: var(--c-gray-200);
   text-transform: capitalize;
 }
+
+.bench-log {
+  padding: 0.4rem 0.75rem;
+  background: var(--c-navy-800);
+  font:
+    0.8rem / 1.4 ui-monospace,
+    monospace;
+  max-height: 9rem;
+  overflow: auto;
+}
