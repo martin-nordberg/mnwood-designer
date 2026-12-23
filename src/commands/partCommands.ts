@@ -14,6 +14,7 @@ import {
   movedBase,
   placementMatrix,
   resolvedPlacement,
+  transformedPlacement,
   translated,
 } from "../model/transforms.ts";
 import type {
@@ -185,6 +186,46 @@ export const setRotation = defineCommand<{ inst: InstId; rotation: Quat }>({
     const q = new Quaternion(...args.rotation).normalize();
     const now = resolvedPlacement(draft as Model, inst as PartInstance);
     setResolvedPlacement(draft, inst, { ...now, rotation: [q.x, q.y, q.z, q.w] });
+    return undefined;
+  },
+});
+
+/**
+ * Rotate parts by `angle` (radians) about a world axis through `pivot` [PART-11]. Each link group
+ * turns once, keeping its pattern (base' = op⁻¹ · R · op · base).
+ */
+export const rotateAbout = defineCommand<{
+  insts: InstId[];
+  axis: Vec3;
+  angle: number;
+  pivot: Vec3;
+}>({
+  id: "part.rotateAbout",
+  label: (a, m) =>
+    a.insts.length === 1 && a.insts[0]
+      ? `Rotate ${nameOf(m, a.insts[0])}`
+      : `Rotate ${a.insts.length} parts`,
+  apply(draft, args) {
+    if (!Number.isFinite(args.angle)) return { error: "The angle must be a number." };
+    const axis = new Vector3(...args.axis);
+    if (axis.lengthSq() < 1e-12) return { error: "No rotation axis." };
+    const [px, py, pz] = args.pivot;
+    const r = new Matrix4()
+      .makeTranslation(px, py, pz)
+      .multiply(new Matrix4().makeRotationAxis(axis.normalize(), args.angle))
+      .multiply(new Matrix4().makeTranslation(-px, -py, -pz));
+    const groups = new Set<string>();
+    for (const id of args.insts) {
+      const inst = draft.instances[id];
+      if (!inst) return missing("part");
+      if (inst.locked) return { error: `${inst.name} is locked.` };
+      if (inst.link) {
+        if (groups.has(inst.link.groupId)) continue;
+        groups.add(inst.link.groupId);
+      }
+      const now = resolvedPlacement(draft as Model, inst as PartInstance);
+      setResolvedPlacement(draft, inst, transformedPlacement(now, r));
+    }
     return undefined;
   },
 });

@@ -102,3 +102,31 @@
   stroke: #7cc47c;
   stroke-dasharray: 5 3;
 }
+
+/* Selection handles (design §8.2). */
+.handle {
+  fill: var(--c-navy-900);
+  stroke: var(--c-accent);
+  stroke-width: 2;
+}
+.handle.move {
+  stroke: currentColor;
+  fill: currentColor;
+}
+.handle.rotate {
+  fill: none;
+  stroke: rgb(90 169 230 / 0.5);
+  stroke-dasharray: 2 4;
+}
+.handle.plane {
+  fill: rgb(90 169 230 / 0.25);
+}
+.handle.hovered,
+.handle.active {
+  stroke: var(--c-white);
+  stroke-width: 3;
+}
+.handle.rotate.hovered,
+.handle.rotate.active {
+  stroke-dasharray: none;
+}

@@ -151,3 +151,57 @@ describe("part commands", () => {
     expect(back && bodySize(back)[1]).toBe(4);
   });
 });
+
+describe("rotate about a pivot [PART-11]", () => {
+  test("a board turns 90° about Z through its center; linked mirror copies keep the pattern", async () => {
+    const { demoTable } = await import("../../src/app/demo.ts");
+    const { createModelStore } = await import("../../src/commands/store.ts");
+    const { rotateAbout } = await import("../../src/commands/partCommands.ts");
+    const { worldBox } = await import("../../src/model/transforms.ts");
+    const store = createModelStore(demoTable());
+    const m = store.current();
+    const id = (name: string) =>
+      Object.values(m.instances).find((i) => i.name === name)?.id as string;
+    const round = (b: { min: { toArray(): number[] }; max: { toArray(): number[] } }) => [
+      b.min.toArray().map((v) => Math.round(v * 1e6) / 1e6 + 0),
+      b.max.toArray().map((v) => Math.round(v * 1e6) / 1e6 + 0),
+    ];
+    const shelf = id("Shelf");
+    const c = worldBox(m, shelf).getCenter(new (await import("three")).Vector3());
+    expect(
+      store.dispatch(rotateAbout, {
+        insts: [shelf],
+        axis: [0, 0, 1],
+        angle: Math.PI / 2,
+        pivot: c.toArray() as [number, number, number],
+      }).ok,
+    ).toBe(true);
+    const before = round(worldBox(m, shelf));
+    const after = round(worldBox(store.current(), shelf));
+    // Same center, X and Y extents swapped.
+    expect(after[0]?.[2]).toBe(before[0]?.[2]);
+    expect((after[1]?.[0] ?? 0) - (after[0]?.[0] ?? 0)).toBeCloseTo(
+      (before[1]?.[1] ?? 0) - (before[0]?.[1] ?? 0),
+      6,
+    );
+    // Rotating Leg 1 by 90° about its own vertical axis keeps the four legs symmetric.
+    const leg1 = id("Leg 1");
+    const lc = worldBox(store.current(), leg1).getCenter(new (await import("three")).Vector3());
+    store.dispatch(rotateAbout, {
+      insts: [leg1],
+      axis: [0, 0, 1],
+      angle: Math.PI / 2,
+      pivot: lc.toArray() as [number, number, number],
+    });
+    const legs = ["Leg 1", "Leg 2", "Leg 3", "Leg 4"].map((n) =>
+      round(worldBox(store.current(), id(n))),
+    );
+    expect(legs[0]).toEqual(round(worldBox(m, leg1)));
+    // A locked part refuses.
+    const top = id("Top");
+    store.dispatch(updateInstances, { insts: [top], changes: { locked: true } });
+    expect(
+      store.dispatch(rotateAbout, { insts: [top], axis: [0, 0, 1], angle: 1, pivot: [0, 0, 0] }).ok,
+    ).toBe(false);
+  });
+});

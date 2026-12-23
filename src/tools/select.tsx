@@ -5,9 +5,37 @@
  * it touches (crossing); Shift adds to the selection, Ctrl toggles.
  */
 
-import { createSignal, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
+import { formatForSettings } from "../model/format.ts";
+import type { Model } from "../model/types.ts";
+import { snapshot } from "../render/projection.ts";
 import { boxMode, boxSelect, normalizeRect, type P2 } from "./boxSelect.ts";
-import type { Tool, ToolContext } from "./tool.ts";
+import { type DragCommand, dragCommand, moveAlong, rotateBy, stretchTo } from "./handleDrag.ts";
+import {
+  AXIS_NAMES,
+  type Glyph,
+  glyphAt,
+  type HandleSet,
+  handleSet,
+  layoutHandles,
+} from "./handles.ts";
+import type { Tool, ToolContext, ToolPointer } from "./tool.ts";
+
+const AXIS_COLORS = ["#e06c6c", "#7cc47c", "#6fa8dc"] as const;
+
+interface HandleDrag {
+  /** The model at the press: every preview starts from it. */
+  model: Model;
+  glyph: Glyph;
+  set: HandleSet;
+  vp: number;
+  start: P2;
+  last: P2;
+  angle: number;
+  unitsPerPx: number;
+  view: { right: number[]; up: number[]; dir: number[] };
+  previewed: boolean;
+}
 
 interface BoxState {
   vp: number;
@@ -20,6 +48,45 @@ export function selectTool(ctx: ToolContext): Tool {
   const { selection, prefs, store, ui } = ctx.session;
   const [box, setBox] = createSignal<BoxState | undefined>(undefined, { ownedWrite: true });
   let press: { x: number; y: number; vpId: number; origin: P2 } | undefined;
+  let drag: HandleDrag | undefined;
+  const [dragging, setDragging] = createSignal(false, { ownedWrite: true });
+  const [hovered, setHovered] = createSignal<string | undefined>(undefined, { ownedWrite: true });
+  const [readout, setReadout] = createSignal<DragCommand | undefined>(undefined, {
+    ownedWrite: true,
+  });
+  const handles = createMemo(() => handleSet(store.model(), selection.instances()));
+  const settings = () => store.current().settings;
+  const fmt = (c: DragCommand) =>
+    c.angle
+      ? `${Math.round(c.value * 10) / 10}°`
+      : formatForSettings(c.value, settings(), { withUnit: true });
+
+  /** The handles of one viewport and the pointer in its local pixels. */
+  const glyphsFor = (p: ToolPointer) => {
+    const set = handleSet(store.current(), selection.instances());
+    if (!set) return undefined;
+    const proj = snapshot(ctx.renderer, p.vp);
+    const local = { x: p.x - p.vp.rect.x, y: p.y - p.vp.rect.y };
+    return { set, proj, local, glyph: glyphAt(layoutHandles(proj, set), local) };
+  };
+
+  const endDrag = (keep: boolean) => {
+    if (!drag) return;
+    if (keep && drag.previewed) store.commit();
+    else store.cancel();
+    drag = undefined;
+    setDragging(false);
+    setReadout(undefined);
+  };
+
+  const apply = (c: DragCommand | undefined) => {
+    if (!drag || !c) return;
+    const r = store.preview(c.command, c.args);
+    if (r.ok) {
+      drag.previewed = true;
+      setReadout(c);
+    } else ui.notify(r.error, "error");
+  };
 
   const finishBox = (shift: boolean, ctrl: boolean) => {
     const b = box();
@@ -51,23 +118,79 @@ export function selectTool(ctx: ToolContext): Tool {
 
   return {
     id: "select",
+    cursor: () => (hovered() || dragging() ? "pointer" : ""),
     prompt: () =>
-      box()
-        ? boxMode((box() as BoxState).start, (box() as BoxState).end) === "window"
-          ? "Window: selects parts entirely inside the box"
-          : "Crossing: selects parts the box touches"
-        : selection.items().length
-          ? "Drag a handle to change the selection; Shift-click adds or removes"
-          : "Click a part to select it; Shift-click adds; drag a box to select several",
+      readout()
+        ? `${(readout() as DragCommand).what} ${fmt(readout() as DragCommand)} — type a value for an exact one; Shift: no snapping; Esc cancels`
+        : box()
+          ? boxMode((box() as BoxState).start, (box() as BoxState).end) === "window"
+            ? "Window: selects parts entirely inside the box"
+            : "Crossing: selects parts the box touches"
+          : selection.items().length
+            ? "Drag a handle to change the selection; Shift-click adds or removes"
+            : "Click a part to select it; Shift-click adds; drag a box to select several",
+    onHover(p) {
+      setHovered(glyphsFor(p)?.glyph?.id);
+    },
     onDown(p) {
+      const g = glyphsFor(p);
+      if (g?.glyph) {
+        const model = store.current();
+        store.beginPreview();
+        drag = {
+          model,
+          glyph: g.glyph,
+          set: g.set,
+          vp: p.vp.id,
+          start: g.local,
+          last: g.local,
+          angle: 0,
+          unitsPerPx: g.proj.unitsPerPx,
+          view: { right: g.proj.right, up: g.proj.up, dir: g.proj.dir },
+          previewed: false,
+        };
+        setDragging(true);
+        return;
+      }
       press = { x: p.x, y: p.y, vpId: p.vp.id, origin: { x: p.vp.rect.x, y: p.vp.rect.y } };
     },
     onDrag(p) {
+      if (drag) {
+        const vp = ctx.renderer.getViewports()[drag.vp];
+        if (!vp) return;
+        const now = { x: p.x - vp.rect.x, y: p.y - vp.rect.y };
+        if (drag.glyph.kind === "rotate") {
+          const c = drag.glyph.base;
+          const a0 = Math.atan2(-(drag.last.y - c.y), drag.last.x - c.x);
+          const a1 = Math.atan2(-(now.y - c.y), now.x - c.x);
+          let d = a1 - a0;
+          if (d > Math.PI) d -= 2 * Math.PI;
+          if (d < -Math.PI) d += 2 * Math.PI;
+          drag.angle += d;
+        }
+        drag.last = now;
+        apply(
+          dragCommand({
+            model: drag.model,
+            glyph: drag.glyph,
+            set: drag.set,
+            start: drag.start,
+            now,
+            unitsPerPx: drag.unitsPerPx,
+            view: drag.view,
+            angle: drag.angle,
+            step: settings().sliderStep,
+            snap: !p.shift,
+          }),
+        );
+        return;
+      }
       if (!press) return;
       const start = { x: press.x - press.origin.x, y: press.y - press.origin.y };
       setBox({ vp: press.vpId, start, end: { x: p.x - press.origin.x, y: p.y - press.origin.y } });
     },
     onUp(p, click) {
+      if (drag) return endDrag(!click);
       press = undefined;
       if (!click) return finishBox(p.shift, p.ctrl);
       const jitter =
@@ -83,6 +206,10 @@ export function selectTool(ctx: ToolContext): Tool {
       else selection.set([item]);
     },
     onKey(e) {
+      if (e.key === "Escape" && drag) {
+        endDrag(false);
+        return true;
+      }
       if (e.key === "Escape" && box()) {
         press = undefined;
         setBox(undefined);
@@ -90,25 +217,109 @@ export function selectTool(ctx: ToolContext): Tool {
       }
       return false;
     },
+    entry: () => {
+      if (!dragging() || !drag) return undefined;
+      const g = drag.glyph;
+      if (g.kind === "stretch") return { labels: [readout()?.what ?? "Size"] };
+      if (g.kind === "move") return { labels: [`${AXIS_NAMES[g.axis]} distance`] };
+      if (g.kind === "plane") return { labels: g.axes.map((a) => AXIS_NAMES[a]) };
+      return { labels: ["Angle"] };
+    },
+    onEntry(values) {
+      if (!drag) return;
+      const g = drag.glyph;
+      const [v0 = 0, v1 = 0] = values;
+      let c: DragCommand | undefined;
+      if (g.kind === "stretch") {
+        const before = stretchTo(drag.model, g, 0, 0);
+        c = before && { ...before, args: { ...(before.args as object), value: v0 }, value: v0 };
+      } else if (g.kind === "move") c = moveAlong(drag.set, g.dir, v0, "Move");
+      else if (g.kind === "plane") {
+        const delta: [number, number, number] = [0, 0, 0];
+        delta[g.axes[0]] = v0;
+        delta[g.axes[1]] = v1;
+        c = { ...moveAlong(drag.set, g.normal, 0, "Move"), args: { insts: drag.set.insts, delta } };
+      } else c = rotateBy(drag.set, g.axis, (v0 * Math.PI) / 180);
+      apply(c);
+      endDrag(true);
+    },
     onCancel() {
+      endDrag(false);
       press = undefined;
       setBox(undefined);
     },
     overlay: (props) => (
-      <Show when={box()?.vp === props.proj.id ? box() : undefined}>
-        {(b) => {
-          const r = () => normalizeRect(b().start, b().end);
-          return (
-            <rect
-              class={["select-box", boxMode(b().start, b().end)]}
-              x={r().x0}
-              y={r().y0}
-              width={r().x1 - r().x0}
-              height={r().y1 - r().y0}
-            />
-          );
-        }}
-      </Show>
+      <>
+        <Show when={!box() && handles()}>
+          {(set) => (
+            <g class="handles">
+              <For each={layoutHandles(props.proj, set())}>
+                {(g) => (
+                  <HandleGlyph
+                    glyph={g}
+                    hovered={hovered() === g.id}
+                    active={dragging() && drag?.glyph.id === g.id && drag.vp === props.proj.id}
+                  />
+                )}
+              </For>
+            </g>
+          )}
+        </Show>
+        <Show when={box()?.vp === props.proj.id ? box() : undefined}>
+          {(b) => {
+            const r = () => normalizeRect(b().start, b().end);
+            return (
+              <rect
+                class={["select-box", boxMode(b().start, b().end)]}
+                x={r().x0}
+                y={r().y0}
+                width={r().x1 - r().x0}
+                height={r().y1 - r().y0}
+              />
+            );
+          }}
+        </Show>
+      </>
     ),
   };
+}
+
+function HandleGlyph(props: { glyph: Glyph; hovered: boolean; active: boolean }) {
+  const cls = () => ["handle", props.glyph.kind, { hovered: props.hovered, active: props.active }];
+  const g = props.glyph;
+  switch (g.kind) {
+    case "stretch":
+      return (
+        <g class={cls()} data-handle={g.id}>
+          <line x1={g.base.x} y1={g.base.y} x2={g.tip.x} y2={g.tip.y} />
+          <circle cx={g.tip.x} cy={g.tip.y} r="5" />
+        </g>
+      );
+    case "move":
+      return (
+        <g class={cls()} data-handle={g.id} style={{ color: AXIS_COLORS[g.axis] }}>
+          <line x1={g.base.x} y1={g.base.y} x2={g.tip.x} y2={g.tip.y} />
+          <polygon points={arrowHead(g.tip, g.unit)} />
+        </g>
+      );
+    case "plane":
+      return (
+        <rect
+          class={cls()}
+          data-handle={g.id}
+          x={g.at.x - 6}
+          y={g.at.y - 6}
+          width="12"
+          height="12"
+        />
+      );
+    case "rotate":
+      return <circle class={cls()} data-handle={g.id} cx={g.base.x} cy={g.base.y} r={g.radius} />;
+  }
+}
+
+function arrowHead(tip: P2, u: P2): string {
+  const back = { x: tip.x - u.x * 10, y: tip.y - u.y * 10 };
+  const n = { x: -u.y * 5, y: u.x * 5 };
+  return `${tip.x},${tip.y} ${back.x + n.x},${back.y + n.y} ${back.x - n.x},${back.y - n.y}`;
 }
