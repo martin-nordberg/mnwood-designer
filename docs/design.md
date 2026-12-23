@@ -2,56 +2,24 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.1, for review |
+| **Status** | Draft v0.3: all review decisions (R-1 to R-7) recorded |
 | **Implements** | `docs/requirements.md` v0.3 (requirement IDs are cited in brackets, e.g. [SEL-06]) |
 | **Plan** | `docs/implementation-plan.md` |
 | **Last updated** | 2026-12-23 |
 
-## 0. Points for review
+## 0. Design decisions
 
-These are design choices the requirements don't settle directly. Each is explained in the section it links to. Answer inline as before. Everything else in this document follows directly from a requirement.
+These are design choices the requirements didn't settle directly. Each is explained in the section it links to, and the sections refer back to them by ID.
 
-**R-1. Joined parts that also connect to the fixed side** (§8.3). When a stretch moves a part that is joined on both sides (e.g. a shelf in dadoes in *both* case sides, where one side moves), the design **stretches** that part instead of moving it, so the shelf gets longer as the case gets wider. Agree?
-
-> **Answer:**
->
-> agree
-
-**R-2. How a board's length is stored** (§5.4). Requirement PART-13 says the stored length is the overall cut length. The design instead stores the **body** (shoulder-to-shoulder) length, and adds the tenon extensions when it evaluates the part. The properties pane and cut list still *show and edit* the overall length exactly as PART-13 describes. Storing the body length means changing a tenon can never move a shoulder by accident. Agree?
-
-> **Answer:**
->
-> good
-
-**R-3. Snapping-off modifier** [SEL-18]. Ctrl and Alt are taken by navigation, so holding **Shift during a drag** turns snapping off. (Shift-*click* still adds to the selection.) Agree?
-
-> **Answer:**
->
-> good
-
-**R-4. File encoding** [FILE-03]. Save as **plain, indented JSON** by default (readable, diff-friendly). Gzipped files are accepted on open, and a model setting turns on compressed saving. Agree?
-
-> **Answer:**
->
->
-
-**R-5. Rough thickness rule** [OUT-12]. Nominal thickness = the smallest quarter-inch size (4/4, 5/4, 6/4, 8/4, 10/4, 12/4, 16/4) that is at least the **finished thickness + 1/4″** (a model setting). So 3/4″ → 4/4 and 1″ → 5/4. Metric uses the same rule with a 6 mm allowance and a configurable list of nominal sizes. Agree?
-
-> **Answer:**
->
-> agree
-
-**R-6. First version of the exploded view** [VIEW-06] (§10.7). Phase 2 explodes parts **outward from their assembly's center**, level by level. Exploding along each joint's axis (e.g. a tenon pulling straight out of its mortise) comes later as a refinement. Acceptable?
-
-> **Answer:**
->
-> yes
-
-**R-7. Third-party libraries** (§2). Immer, Comlink, Valibot, three-mesh-bvh, vite-plugin-pwa and Biome, in addition to the required stack. All are MIT or Apache-2.0. OK?
-
-> **Answer:**
->
-> ok
+| ID | Decision | Section | Answer |
+|---|---|---|---|
+| R-1 | A part that the stretch would move but that is **also joined to the fixed side** gets **stretched** instead of moved. For example, a shelf in dadoes in both case sides grows when one side moves out | §6.3 | Agreed |
+| R-2 | A board stores its **body** (shoulder-to-shoulder) length. Tenon extensions are added when it's evaluated. The properties pane and cut list still show and edit the **overall** length, as PART-13 describes | §5.4 | Agreed |
+| R-3 | Holding **Shift during a drag** turns snapping off. Shift-*click* still adds to the selection | §8.4 | Agreed |
+| R-4 | Files are saved as **plain, indented JSON** by default. Gzipped files are accepted on open, and a model setting turns on compressed saving | §5.1, §15.1 | Agreed |
+| R-5 | Nominal rough thickness is the smallest of 4/4, 5/4, 6/4, 8/4, 10/4, 12/4, 16/4 that is at least the finished thickness + 1/4″ (a model setting). Metric uses a 6 mm allowance and a configurable list of nominal sizes | §14.2 | Agreed |
+| R-6 | The first exploded view (Phase 2) moves parts outward from their assembly's center, level by level. Exploding along each joint's axis comes later | §10.7 | Agreed |
+| R-7 | Third-party libraries: Immer, Comlink, Valibot, three-mesh-bvh, vite-plugin-pwa, Biome | §2 | Agreed |
 
 ---
 

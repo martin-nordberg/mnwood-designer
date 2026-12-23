@@ -354,6 +354,5 @@ Where each requirement area lands. **M** items marked *later phase* are still de
 
 ## 10. Immediate next steps
 
-1. Review `docs/design.md` §0 (R-1 to R-7) and answer inline.
-2. Run `wrangler login` and confirm that the `emmenwood.com` zone is on your Cloudflare account (needed for task 0.2).
-3. Start Phase 0 with tasks 0.1, then 0.4, 0.5 and 0.6. These four are independent once the scaffold exists.
+1. Run `wrangler login` and confirm that the `emmenwood.com` zone is on your Cloudflare account (needed for task 0.2).
+2. Start Phase 0 with tasks 0.1, then 0.4, 0.5 and 0.6. These four are independent once the scaffold exists.
