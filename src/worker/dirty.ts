@@ -1,7 +1,8 @@
 /**
  * Dirty tracking (design §7.4): which instances a set of patches can change. That covers the
  * instance itself, everything sharing its definition or link group, and both sides of every
- * joint touching any of them (a move changes the contact region on the partner).
+ * joint touching any of them (a move changes the contact region on the partner), and the other
+ * guests of an affected host (their tenons may be mitered against each other).
  */
 
 import type { Patch } from "immer";
@@ -82,5 +83,10 @@ export function affectedInstances(
       if (direct.has(j.host.inst)) out.add(j.guest.inst);
       if (direct.has(j.guest.inst)) out.add(j.host.inst);
     }
+  // Tenons sharing a host are mitered against each other [JOIN-10]: every guest of an affected
+  // host may change too.
+  const hosts = new Set(out);
+  for (const m of [prev, next])
+    for (const j of Object.values(m.joints)) if (hosts.has(j.host.inst)) out.add(j.guest.inst);
   return out;
 }

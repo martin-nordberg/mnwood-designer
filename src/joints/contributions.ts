@@ -5,7 +5,7 @@
  * contribute nothing; they're reported as problems [JOIN-06].
  */
 
-import { Vector3 } from "three";
+import { Box3, type Matrix4, Vector3 } from "three";
 import { materialInfo } from "../data/index.ts";
 import type { ContributionSource, JointContribution, SolidSpec } from "../geometry/evaluate.ts";
 import { bodySize } from "../model/transforms.ts";
@@ -15,6 +15,7 @@ import {
   DERIVED_NAMES,
   type DerivedItem,
   type FrameBuild,
+  type FramePlane,
   type FrameSolid,
 } from "./build.ts";
 import { boxUnder, type Contact, frameBox } from "./contact.ts";
@@ -72,11 +73,105 @@ export interface BuiltJoint {
   params: Record<string, number | boolean>;
 }
 
-/** Every valid joint built, for the joints touching `instId` (or all). */
+/**
+ * Every valid joint built, for the joints touching `instId` (or all). Tenons that would collide
+ * inside a shared host are mitered first [JOIN-10], so the other joints on those hosts are built
+ * too.
+ */
 export function builtJoints(model: Model, instId?: InstId): BuiltJoint[] {
+  const all = Object.values(model.joints);
+  const touches = (j: Joint) => !instId || j.host.inst === instId || j.guest.inst === instId;
+  const hosts = new Set(all.filter(touches).map((j) => j.host.inst));
+  const built = buildAll(
+    model,
+    all.filter((j) => touches(j) || hosts.has(j.host.inst)),
+  );
+  miterCollidingTenons(
+    built,
+    model.settings.units === "in" ? 1 / 32 : 1,
+    model.settings.fitClearance,
+  );
+  return built.filter((b) => touches(b.joint));
+}
+
+/** A box's eight corners in another frame. */
+function cornersUnder(m: Matrix4, s: Extract<FrameSolid, { kind: "box" }>): Vector3[] {
+  const out: Vector3[] = [];
+  for (const x of [s.min[0], s.max[0]])
+    for (const y of [s.min[1], s.max[1]])
+      for (const z of [s.min[2], s.max[2]]) out.push(new Vector3(x, y, z).applyMatrix4(m));
+  return out;
+}
+
+/** The host-local bounds of a joint's tenon boxes (its guest's additions), if any. */
+function tenonBounds(b: BuiltJoint): Box3 | undefined {
+  const boxes = b.build.guest.add.filter((s) => s.kind === "box");
+  if (!boxes.length) return undefined;
+  return new Box3().setFromPoints(boxes.flatMap((s) => cornersUnder(b.contact.toHost, s)));
+}
+
+/**
+ * Colliding tenons [JOIN-10, design §7.5]: when two joints' tenons overlap inside the same host,
+ * each is cut back by the plane bisecting their directions into the host, `gap` apart. In joint
+ * A's frame, depth into the host is n; B's depth is a linear function of A's frame coordinates,
+ * and A keeps the side where its depth is less than B's.
+ */
+function miterCollidingTenons(built: BuiltJoint[], gap: number, k: number): void {
+  const bounds = built.map(tenonBounds);
+  const planes = built.map(() => [] as FramePlane[]);
+  for (let i = 0; i < built.length; i++)
+    for (let j = i + 1; j < built.length; j++) {
+      const a = built[i] as BuiltJoint;
+      const b = built[j] as BuiltJoint;
+      const ba = bounds[i];
+      const bb = bounds[j];
+      if (!ba || !bb || a.joint.host.inst !== b.joint.host.inst) continue;
+      const overlap = ba.clone().intersect(bb);
+      if (overlap.isEmpty()) continue;
+      const size = overlap.getSize(new Vector3());
+      if (Math.min(size.x, size.y, size.z) < 1e-6) continue;
+      for (const [me, other, at] of [
+        [a, b, i],
+        [b, a, j],
+      ] as const) {
+        const m = other.contact.toHost.clone().invert().multiply(me.contact.toHost);
+        const e = m.elements; // column-major: row 2 is e[2], e[6], e[10], e[14]
+        const w = new Vector3(e[2] ?? 0, e[6] ?? 0, (e[10] ?? 0) - 1);
+        const len = w.length();
+        if (len < 1e-6) continue; // the same direction: side by side, not head on
+        planes[at]?.push({
+          normal: w.divideScalar(len).toArray().map(r9) as unknown as Vec3,
+          offset: r9(-(e[14] ?? 0) / len + gap / 2),
+        });
+      }
+    }
+  built.forEach((b, i) => {
+    const ps = planes[i];
+    if (!ps?.length) return;
+    const clip = (list: FrameSolid[], back: number) =>
+      list.map((s) =>
+        s.kind === "box"
+          ? {
+              ...s,
+              planes: [
+                ...(s.planes ?? []),
+                ...ps.map((p) => ({ normal: p.normal, offset: r9(p.offset - back) })),
+              ],
+            }
+          : s,
+      );
+    b.build = {
+      ...b.build,
+      guest: { ...b.build.guest, add: clip(b.build.guest.add, 0) },
+      // The mortise stops the fit clearance short of the tenon's end, as at its bottom.
+      host: { ...b.build.host, cut: clip(b.build.host.cut, k / 2) },
+    };
+  });
+}
+
+function buildAll(model: Model, joints: Joint[]): BuiltJoint[] {
   const out: BuiltJoint[] = [];
-  for (const joint of Object.values(model.joints)) {
-    if (instId && joint.host.inst !== instId && joint.guest.inst !== instId) continue;
+  for (const joint of joints) {
     const st = jointState(model, joint);
     if (!st.ok) continue;
     try {
