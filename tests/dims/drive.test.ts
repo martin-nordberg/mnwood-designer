@@ -54,3 +54,15 @@ describe("driving dimensions [DIM-09, PARAM-04]", () => {
     expect(drivenCommand(m, gap, -1)).toMatchObject({ ok: false });
   });
 });
+
+import { Vector3 } from "three";
+import { describeMeasurement } from "../../src/dims/measure.ts";
+
+describe("measure [DIM-14]", () => {
+  test("distance and its components", () => {
+    const d = describeMeasurement({ a: new Vector3(0, 0, 0), b: new Vector3(3, -4, 0) }, (v) =>
+      String(+v.toFixed(3)),
+    );
+    expect(d).toEqual({ distance: "5", parts: "ΔX 3, ΔY 4, ΔZ 0" });
+  });
+});

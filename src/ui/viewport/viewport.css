@@ -204,3 +204,19 @@
   background: #5a1f1f;
   border-radius: 3px;
 }
+
+/* Measure tool [DIM-14]. */
+.measure-line {
+  stroke: #ffb35c;
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+}
+.measure-end {
+  fill: #ffb35c;
+}
+.measure-text {
+  fill: #ffb35c;
+  paint-order: stroke;
+  stroke: var(--c-navy-900);
+  stroke-width: 3px;
+}

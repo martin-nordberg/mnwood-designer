@@ -4,6 +4,7 @@ import type { ToolId } from "../app/ui.ts";
 import { createTool } from "./create.tsx";
 import { duplicateTool } from "./duplicate.tsx";
 import { jointTool } from "./joint.tsx";
+import { measureTool } from "./measure.tsx";
 import { mirrorTool } from "./mirror.tsx";
 import { originTool } from "./origin.tsx";
 import { selectTool } from "./select.tsx";
@@ -19,5 +20,6 @@ export function toolFactories(ctx: ToolContext): Partial<Record<ToolId, () => To
     duplicate: () => duplicateTool(ctx),
     mirror: () => mirrorTool(ctx),
     shape: () => shapeTool(ctx),
+    measure: () => measureTool(ctx),
   };
 }
