@@ -12,6 +12,7 @@ import type { InstId, Joint, Model, Vec3 } from "../model/types.ts";
 import { buildJoint, type FrameBuild, type FrameSolid } from "./build.ts";
 import { boxUnder, type Contact, frameBox } from "./contact.ts";
 import { jointState } from "./state.ts";
+import "./types.ts"; // registers the Phase 1 builders
 
 const AXIS = ["L", "W", "T"] as const;
 const r9 = (x: number) => Math.round(x * 1e9) / 1e9 + 0;

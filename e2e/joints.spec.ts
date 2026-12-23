@@ -57,6 +57,31 @@ test("the Joint tool: type, host, guest; a bad spot says why [JOIN-01]", async (
   expect((await joints(page))[0]?.type).toBe("mortiseTenon");
   // The new joint is selected and shown in the properties.
   await expect(page.locator(".shell-right")).toContainText("Mortise and tenon");
+  // The apron's length now includes the tenon; shoulder to shoulder is the body [PART-13].
+  await page.locator(".tree-name", { hasText: "Front apron" }).click();
+  const props = page.locator(".shell-right");
+  await expect(props.getByRole("textbox", { name: "Length", exact: true })).toHaveValue("17 5/8");
+  await expect(
+    props.getByRole("textbox", { name: "Shoulder to shoulder", exact: true }),
+  ).toHaveValue("16 1/2");
+  // The leg's mesh now has the mortise: its geometry changed from the plain blank's.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        // biome-ignore lint/suspicious/noExplicitAny: test hook
+        const w = (window as any).__mnwd;
+        const insts = Object.values(w.session.store.current().instances) as {
+          id: string;
+          name: string;
+        }[];
+        const leg = insts.find((i) => i.name === "Leg 2");
+        const leg1 = insts.find((i) => i.name === "Leg 1");
+        return (
+          w.scene.objects.get(leg?.id).geometryKey !== w.scene.objects.get(leg1?.id).geometryKey
+        );
+      }),
+    )
+    .toBe(true);
   // One undo step.
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+z");
