@@ -34,9 +34,10 @@ export function ViewportSpike() {
     const h = new ViewportHost(canvas, container);
     host = h;
     (window as unknown as { __viewportHost?: ViewportHost }).__viewportHost = h; // e2e hook
-    h.onLayoutChange = (vps) =>
+    const syncViews = (vps: readonly Viewport[]) =>
       setViews(vps.map((v) => ({ id: v.id, kind: v.kind, rect: { ...v.rect } })));
-    h.onLayoutChange(h.getViewports());
+    h.onViewsChange(syncViews);
+    syncViews(h.getViewports());
     h.onStats = (s) =>
       setStats(
         `${s.fps.toFixed(0)} fps · ${s.avgRenderMs.toFixed(2)} ms/frame · ${s.drawCalls} draws · ${s.triangles} tris`,

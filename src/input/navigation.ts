@@ -11,8 +11,23 @@
  * The Wacom Intuos pen sends the same events: tip = left, side switches = middle / right.
  */
 
-import type { Hit, Viewport, ViewportHost } from "../render/viewportHost.ts";
+import type { Viewport } from "../render/renderer.ts";
 import type { ViewKind } from "../render/views.ts";
+
+/** What navigation needs from a renderer; picking is optional. */
+export interface NavHost<H> {
+  canvas: HTMLCanvasElement;
+  viewportAt(x: number, y: number): Viewport | undefined;
+  pan(vp: Viewport, dx: number, dy: number): void;
+  zoom(vp: Viewport, factor: number, anchor: { x: number; y: number }): void;
+  orbit(vp: Viewport, yaw: number, pitch: number): void;
+  setView(vp: Viewport, kind: Exclude<ViewKind, "free">): void;
+  zoomToFit(): void;
+  renderContinuously(ms: number): void;
+  pick?(x: number, y: number): H | undefined;
+  setHovered?(hit: H | undefined): void;
+  setSelected?(hit: H | undefined): void;
+}
 
 export type Gesture = "pan" | "zoom" | "orbit";
 
@@ -25,11 +40,11 @@ export interface PointerInfo {
   gesture: Gesture | undefined;
 }
 
-export interface NavigationCallbacks {
+export interface NavigationCallbacks<H> {
   onPointer?(info: PointerInfo): void;
-  onHover?(hit: Hit | undefined): void;
-  onSelect?(hit: Hit | undefined): void;
-  onContextMenu?(hit: Hit | undefined, x: number, y: number): void;
+  onHover?(hit: H | undefined): void;
+  onSelect?(hit: H | undefined): void;
+  onContextMenu?(hit: H | undefined, x: number, y: number): void;
   onActiveViewport?(vp: Viewport): void;
 }
 
@@ -37,9 +52,11 @@ export interface NavigationOptions {
   /** Movement (CSS px) below which a press counts as a click [INPUT-13]. */
   jitterPen: number;
   jitterMouse: number;
+  /** Handle the view keys (F, B, L, R, T, U, I, Z) here; off when the app's shortcuts do. */
+  viewKeys: boolean;
 }
 
-const DEFAULTS: NavigationOptions = { jitterPen: 4, jitterMouse: 2 };
+const DEFAULTS: NavigationOptions = { jitterPen: 4, jitterMouse: 2, viewKeys: true };
 const ORBIT_RADIANS_PER_PX = 0.008;
 const ZOOM_PER_PX = 0.006;
 const WHEEL_ZOOM = 0.0015;
@@ -55,9 +72,9 @@ const VIEW_KEYS: Record<string, Exclude<ViewKind, "free">> = {
 };
 
 /** Attach navigation to the host's canvas. Returns a function that detaches everything. */
-export function attachNavigation(
-  host: ViewportHost,
-  callbacks: NavigationCallbacks = {},
+export function attachNavigation<H>(
+  host: NavHost<H>,
+  callbacks: NavigationCallbacks<H> = {},
   options: Partial<NavigationOptions> = {},
 ): () => void {
   const opts = { ...DEFAULTS, ...options };
@@ -154,8 +171,8 @@ export function attachNavigation(
         if (!lastMove || gesture) return;
         const p = local(lastMove);
         setActive(host.viewportAt(p.x, p.y));
-        const hit = host.pick(p.x, p.y);
-        host.setHovered(hit?.partId);
+        const hit = host.pick?.(p.x, p.y);
+        host.setHovered?.(hit);
         callbacks.onHover?.(hit);
       });
     }
@@ -167,8 +184,8 @@ export function attachNavigation(
     } else if (press && e.button === 0) {
       if (!press.moved) {
         const p = local(e);
-        const hit = host.pick(p.x, p.y);
-        host.setSelected(hit?.partId);
+        const hit = host.pick?.(p.x, p.y);
+        host.setSelected?.(hit);
         callbacks.onSelect?.(hit);
       }
       press = undefined;
@@ -198,7 +215,7 @@ export function attachNavigation(
   const onContextMenu = (e: MouseEvent) => {
     e.preventDefault(); // our own menu instead of the browser's [INPUT-06, INPUT-07]
     const p = local(e);
-    callbacks.onContextMenu?.(host.pick(p.x, p.y), p.x, p.y);
+    callbacks.onContextMenu?.(host.pick?.(p.x, p.y), p.x, p.y);
   };
 
   // Middle-button defaults are tied to mousedown/auxclick, not only pointer events.
@@ -215,7 +232,7 @@ export function attachNavigation(
       e.preventDefault();
       return;
     }
-    if (!pointerInside || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!opts.viewKeys || !pointerInside || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     const key = e.key.toLowerCase();
     const view = VIEW_KEYS[key];
@@ -240,7 +257,7 @@ export function attachNavigation(
   const onLeave = () => {
     pointerInside = false;
     if (!gesture) {
-      host.setHovered(undefined);
+      host.setHovered?.(undefined);
       callbacks.onHover?.(undefined);
     }
   };

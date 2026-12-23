@@ -1,0 +1,430 @@
+/**
+ * The viewport renderer [UI-06, UI-12, VIEW-01, VIEW-02, VIEW-04] (design §10.1): one WebGL
+ * canvas drawing several scissored orthographic viewports, rendered on demand. Standard views
+ * share one drafting frame, so panning or zooming one keeps the others aligned on their shared
+ * axes; iso and orbited ("free") views keep their own frame and follow zoom-to-fit only.
+ *
+ * Scene content is added by others: `world` holds the parts (scene sync, 1C.2) and `overlay`
+ * holds handles and previews.
+ */
+
+import {
+  AmbientLight,
+  Box3,
+  Color,
+  DirectionalLight,
+  GridHelper,
+  Group,
+  type Intersection,
+  type Object3D,
+  OrthographicCamera,
+  type Quaternion,
+  Raycaster,
+  Scene,
+  Sphere,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from "three";
+import { LAYOUT_VIEWS, type Layout, layoutRects, type Rect } from "./layout.ts";
+import {
+  type Basis,
+  basisToQuaternion,
+  type Frame,
+  fitFrame,
+  isStandard,
+  orbit,
+  pan,
+  quaternionToBasis,
+  type ViewKind,
+  viewBasis,
+  worldAt,
+  zoomAt,
+} from "./views.ts";
+
+export type { Layout, Rect };
+
+export interface Viewport {
+  id: number;
+  kind: ViewKind;
+  rect: Rect;
+  /** Own frame, used by iso and free views. */
+  own: Frame;
+  q: Quaternion;
+  camera: OrthographicCamera;
+}
+
+export interface FrameStats {
+  fps: number;
+  avgRenderMs: number;
+  drawCalls: number;
+  triangles: number;
+}
+
+export const BACKGROUND = new Color("#16233a");
+const EMPTY_BOUNDS = new Box3(new Vector3(0, 0, 0), new Vector3(24, 24, 24));
+const VIEW_ANIMATION_MS = 200;
+export const MIN_UNITS_PER_PX = 1e-4;
+export const MAX_UNITS_PER_PX = 50;
+
+export class Renderer {
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  /** Parts. */
+  readonly world = new Group();
+  /** Handles, previews and guides. */
+  readonly overlay = new Group();
+  protected readonly raycaster = new Raycaster();
+  protected viewports: Viewport[] = [];
+  protected shared: Frame = { center: new Vector3(), unitsPerPx: 0.05 };
+  protected layout: Layout = "quad";
+  protected width = 1;
+  protected height = 1;
+  private grid: GridHelper;
+  private pending = false;
+  private readonly resizeObserver: ResizeObserver;
+  private frames = 0;
+  private renderMs = 0;
+  private statsStart = performance.now();
+  private continuousUntil = 0;
+  private readonly viewListeners = new Set<(vps: readonly Viewport[]) => void>();
+  private readonly cameraListeners = new Set<() => void>();
+  private readonly beforeRender = new Set<() => void>();
+  /** Model bounds for zoom to fit and the iso pivot. */
+  bounds: () => Box3 = () => EMPTY_BOUNDS.clone();
+  onStats?: (s: FrameStats) => void;
+
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    private readonly container: HTMLElement,
+    options: { layout?: Layout; kinds?: ViewKind[] } = {},
+  ) {
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: false });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // [NFR-11]
+    this.renderer.setScissorTest(true);
+    this.renderer.info.autoReset = false;
+
+    this.scene.add(new AmbientLight(0xffffff, 1.1));
+    const key = new DirectionalLight(0xffffff, 1.6);
+    key.position.set(1, -2, 3);
+    const fill = new DirectionalLight(0xffffff, 0.6);
+    fill.position.set(-2, 1, 1);
+    this.grid = this.makeGrid(96, 96);
+    this.scene.add(key, fill, this.grid, this.world, this.overlay);
+
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(container);
+    this.setLayout(options.layout ?? "quad", options.kinds);
+    this.resize();
+  }
+
+  dispose(): void {
+    this.resizeObserver.disconnect();
+    this.grid.geometry.dispose();
+    this.renderer.dispose();
+  }
+
+  /** The floor grid [VIEW-04]: `size` across, one line per `divisions`. */
+  setGrid(size: number, divisions: number): void {
+    this.scene.remove(this.grid);
+    this.grid.geometry.dispose();
+    this.grid = this.makeGrid(size, divisions);
+    this.scene.add(this.grid);
+    this.requestRender();
+  }
+
+  private makeGrid(size: number, divisions: number): GridHelper {
+    const grid = new GridHelper(size, divisions, 0x3a5578, 0x243652);
+    grid.rotation.x = Math.PI / 2; // GridHelper lies in XZ; the floor is XY (Z up)
+    return grid;
+  }
+
+  // ---- Listeners --------------------------------------------------------------------------
+
+  /** Layout, view kinds or viewport rectangles changed. */
+  onViewsChange(fn: (vps: readonly Viewport[]) => void): () => void {
+    this.viewListeners.add(fn);
+    return () => this.viewListeners.delete(fn);
+  }
+  /** Any camera moved (for screen-space overlays). */
+  onCameraChange(fn: () => void): () => void {
+    this.cameraListeners.add(fn);
+    return () => this.cameraListeners.delete(fn);
+  }
+  /** Called once per frame before drawing. */
+  onBeforeRender(fn: () => void): () => void {
+    this.beforeRender.add(fn);
+    return () => this.beforeRender.delete(fn);
+  }
+  protected viewsChanged(): void {
+    for (const fn of this.viewListeners) fn(this.viewports);
+    this.cameraChanged();
+  }
+  protected cameraChanged(): void {
+    for (const fn of this.cameraListeners) fn();
+    this.requestRender();
+  }
+
+  // ---- Layout and views -------------------------------------------------------------------
+
+  /** Change the layout; `kinds` overrides the default view of each viewport. */
+  setLayout(layout: Layout, kinds?: ViewKind[]): void {
+    this.layout = layout;
+    const defaults = LAYOUT_VIEWS[layout];
+    this.viewports = defaults.map((d, id) => {
+      const kind = kinds?.[id] ?? d;
+      return {
+        id,
+        kind,
+        rect: { x: 0, y: 0, width: 1, height: 1 },
+        own: { center: this.shared.center.clone(), unitsPerPx: this.shared.unitsPerPx },
+        q: basisToQuaternion(viewBasis(kind === "free" ? "iso" : kind)),
+        camera: new OrthographicCamera(),
+      };
+    });
+    this.layoutRects();
+    this.zoomToFit();
+  }
+
+  getLayout(): Layout {
+    return this.layout;
+  }
+
+  getViewports(): readonly Viewport[] {
+    return this.viewports;
+  }
+
+  /** Switch a viewport to a standard view or iso, animated [VIEW-02]. */
+  setView(vp: Viewport, kind: Exclude<ViewKind, "free">, animate = true): void {
+    const from = vp.q.clone();
+    const to = basisToQuaternion(viewBasis(kind));
+    const wasStandard = isStandard(vp.kind);
+    if (kind === "iso") {
+      const fit = fitFrame(this.bounds(), viewBasis("iso"), vp.rect.width, vp.rect.height);
+      vp.own = wasStandard || vp.kind === "free" ? fit : vp.own;
+    }
+    vp.kind = kind;
+    if (!animate || from.angleTo(to) < 1e-6) {
+      vp.q.copy(to);
+      this.viewsChanged();
+      return;
+    }
+    const start = performance.now();
+    const step = () => {
+      const t = Math.min(1, (performance.now() - start) / VIEW_ANIMATION_MS);
+      const e = t * t * (3 - 2 * t);
+      vp.q.slerpQuaternions(from, to, e);
+      this.cameraChanged();
+      if (t < 1) requestAnimationFrame(step);
+      else this.viewsChanged();
+    };
+    step();
+  }
+
+  frameOf(vp: Viewport): Frame {
+    return isStandard(vp.kind) ? this.shared : vp.own;
+  }
+
+  basisOf(vp: Viewport): Basis {
+    return quaternionToBasis(vp.q);
+  }
+
+  protected setFrame(vp: Viewport, frame: Frame): void {
+    if (isStandard(vp.kind)) this.shared = frame;
+    else vp.own = frame;
+    this.cameraChanged();
+  }
+
+  pan(vp: Viewport, dx: number, dy: number): void {
+    this.setFrame(vp, pan(this.frameOf(vp), this.basisOf(vp), dx, dy));
+  }
+
+  /** Zoom by `factor` (> 1 zooms out) about a point in CSS px from the viewport center. */
+  zoom(vp: Viewport, factor: number, anchor: { x: number; y: number }): void {
+    const f = this.frameOf(vp);
+    const next = Math.min(MAX_UNITS_PER_PX, Math.max(MIN_UNITS_PER_PX, f.unitsPerPx * factor));
+    this.setFrame(vp, zoomAt(f, this.basisOf(vp), next / f.unitsPerPx, anchor));
+  }
+
+  /** Orbit; a standard view becomes a free view first [INPUT-04]. */
+  orbit(
+    vp: Viewport,
+    yaw: number,
+    pitch: number,
+    pivot: Vector3 = this.bounds().getCenter(new Vector3()),
+  ): void {
+    if (isStandard(vp.kind)) {
+      vp.own = { center: this.shared.center.clone(), unitsPerPx: this.shared.unitsPerPx };
+      vp.kind = "free";
+      this.viewsChanged();
+    }
+    const r = orbit(vp.own, vp.q, pivot, yaw, pitch);
+    vp.own = r.frame;
+    vp.q.copy(r.q);
+    this.cameraChanged();
+  }
+
+  /** Fit `box` in every viewport: one shared frame for the standard views [VIEW-01]. */
+  fitBox(box: Box3): void {
+    if (box.isEmpty()) return;
+    let upp = 0;
+    for (const vp of this.viewports) {
+      const f = fitFrame(box, this.basisOf(vp), vp.rect.width, vp.rect.height);
+      if (isStandard(vp.kind)) upp = Math.max(upp, f.unitsPerPx);
+      else vp.own = f;
+    }
+    if (upp > 0) this.shared = { center: box.getCenter(new Vector3()), unitsPerPx: upp };
+    this.cameraChanged();
+  }
+
+  zoomToFit(): void {
+    this.fitBox(this.bounds());
+  }
+
+  viewportAt(x: number, y: number): Viewport | undefined {
+    return this.viewports.find(
+      (v) =>
+        x >= v.rect.x &&
+        x < v.rect.x + v.rect.width &&
+        y >= v.rect.y &&
+        y < v.rect.y + v.rect.height,
+    );
+  }
+
+  /** CSS-pixel offset of a canvas point from its viewport's center. */
+  anchorIn(vp: Viewport, x: number, y: number): { x: number; y: number } {
+    return { x: x - vp.rect.x - vp.rect.width / 2, y: y - vp.rect.y - vp.rect.height / 2 };
+  }
+
+  /** The world point under a canvas pixel, on the plane through the frame center. */
+  worldAt(vp: Viewport, x: number, y: number): Vector3 {
+    return worldAt(this.frameOf(vp), this.basisOf(vp), this.anchorIn(vp, x, y));
+  }
+
+  /** Project a world point to canvas CSS pixels in a viewport. */
+  toScreen(vp: Viewport, p: Vector3): { x: number; y: number } {
+    this.updateCamera(vp);
+    const v = p.clone().project(vp.camera);
+    return {
+      x: vp.rect.x + ((v.x + 1) / 2) * vp.rect.width,
+      y: vp.rect.y + ((1 - v.y) / 2) * vp.rect.height,
+    };
+  }
+
+  /** Ray-cast into `objects` at a canvas pixel. */
+  raycast(
+    x: number,
+    y: number,
+    objects: Object3D[],
+  ): { vp: Viewport; hits: Intersection[] } | undefined {
+    const vp = this.viewportAt(x, y);
+    if (!vp) return undefined;
+    this.updateCamera(vp);
+    const ndc = new Vector2(
+      ((x - vp.rect.x) / vp.rect.width) * 2 - 1,
+      -((y - vp.rect.y) / vp.rect.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(ndc, vp.camera);
+    return { vp, hits: this.raycaster.intersectObjects(objects, true) };
+  }
+
+  /** The current view state, for tests and saved views. */
+  viewState(): {
+    shared: { center: number[]; unitsPerPx: number };
+    views: { kind: ViewKind; rect: Rect; q: number[]; unitsPerPx: number }[];
+  } {
+    return {
+      shared: { center: this.shared.center.toArray(), unitsPerPx: this.shared.unitsPerPx },
+      views: this.viewports.map((v) => ({
+        kind: v.kind,
+        rect: { ...v.rect },
+        q: v.q.toArray(),
+        unitsPerPx: this.frameOf(v).unitsPerPx,
+      })),
+    };
+  }
+
+  private resize(): void {
+    const r = this.container.getBoundingClientRect();
+    this.width = Math.max(1, Math.floor(r.width));
+    this.height = Math.max(1, Math.floor(r.height));
+    this.renderer.setSize(this.width, this.height, false);
+    this.layoutRects();
+  }
+
+  protected layoutRects(): void {
+    const rects = layoutRects(this.layout, this.width, this.height);
+    for (const [i, vp] of this.viewports.entries()) vp.rect = rects[i] ?? vp.rect;
+    this.viewsChanged();
+  }
+
+  // ---- Rendering --------------------------------------------------------------------------
+
+  /** Schedule one frame (render on demand). */
+  requestRender(): void {
+    if (this.pending) return;
+    this.pending = true;
+    requestAnimationFrame(() => this.renderNow());
+  }
+
+  /** Keep rendering every frame for `ms` (while navigating). */
+  renderContinuously(ms: number): void {
+    this.continuousUntil = Math.max(this.continuousUntil, performance.now() + ms);
+    this.requestRender();
+  }
+
+  protected boundingRadius(): number {
+    return this.bounds().getBoundingSphere(new Sphere()).radius;
+  }
+
+  updateCamera(vp: Viewport): void {
+    const f = this.frameOf(vp);
+    const b = this.basisOf(vp);
+    const cam = vp.camera;
+    const halfW = (vp.rect.width / 2) * f.unitsPerPx;
+    const halfH = (vp.rect.height / 2) * f.unitsPerPx;
+    const distance = Math.max(1000, this.boundingRadius() * 10);
+    cam.left = -halfW;
+    cam.right = halfW;
+    cam.top = halfH;
+    cam.bottom = -halfH;
+    cam.near = 0.01;
+    cam.far = distance * 2;
+    cam.position.copy(f.center).addScaledVector(b.dir, -distance);
+    cam.quaternion.copy(vp.q);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld(true);
+  }
+
+  private renderNow(): void {
+    this.pending = false;
+    const t0 = performance.now();
+    for (const fn of this.beforeRender) fn();
+    this.renderer.info.reset();
+    for (const vp of this.viewports) {
+      this.updateCamera(vp);
+      const { x, y, width, height } = vp.rect;
+      const yGl = this.height - y - height; // WebGL origin is bottom-left
+      this.renderer.setViewport(x, yGl, width, height);
+      this.renderer.setScissor(x, yGl, width, height);
+      this.renderer.setClearColor(BACKGROUND);
+      this.renderer.clear();
+      this.renderer.render(this.scene, vp.camera);
+    }
+    this.renderMs += performance.now() - t0;
+    this.frames++;
+    const now = performance.now();
+    if (now - this.statsStart >= 1000) {
+      this.onStats?.({
+        fps: (this.frames * 1000) / (now - this.statsStart),
+        avgRenderMs: this.renderMs / this.frames,
+        drawCalls: this.renderer.info.render.calls,
+        triangles: this.renderer.info.render.triangles,
+      });
+      this.frames = 0;
+      this.renderMs = 0;
+      this.statsStart = now;
+    }
+    if (now < this.continuousUntil) this.requestRender();
+  }
+}
