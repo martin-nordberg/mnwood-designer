@@ -26,7 +26,7 @@ run = "bunx --bun vite preview"
 
 [tasks.test]
 description = "Run unit and geometry tests"
-run = "bun test"
+run = "bun test --conditions=browser"
 
 [tasks.lint]
 description = "Lint and check formatting"
@@ -44,7 +44,7 @@ run = "bunx playwright test"
 [tasks.check]
 description = "Lint, type-check and test"
 depends = ["lint"]
-run = ["bunx tsc --noEmit", "bun test"]
+run = ["bunx tsc --noEmit", "bun test --conditions=browser"]
 
 [tasks.deploy]
 description = "Build and deploy to designer.emmenwood.com"

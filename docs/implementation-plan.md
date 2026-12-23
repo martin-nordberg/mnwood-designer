@@ -65,6 +65,20 @@
 - A placeholder is live at `designer.emmenwood.com` and installs as a PWA.
 - If any of these fail, revisit the matching ADR before Phase 1 (e.g. fall back to `InstancedMesh`, or change the Alt binding).
 
+**Status (2026-12-23):** tasks 0.1 to 0.9 are done. Results are recorded in [ADRs 0001 to 0004](adr/README.md).
+
+- **Met on the development machine** (i7-7700, HD Graphics 630):
+  - Every leg-corner check passes, including the coplanar faces and the tags.
+  - Orbiting bench-500 in four views runs at 59.8 fps (vsync).
+  - One edit takes 17.6 ms to the next frame.
+  - The site is live and installs.
+- **Still to confirm by hand** on the Windows machine with the Intuos, in the installed PWA:
+  - the navigation gestures and suppression of browser behavior ([ADR 0003](adr/0003-renderer-and-viewports.md#to-verify))
+  - double-click launch of `.mnwd` files ([ADR 0002](adr/0002-file-format.md#to-verify))
+  - the bench numbers on that GPU
+
+  The spike pages are `/?spike=geometry`, `/?spike=viewport`, `/?spike=bench` and `/?spike=file`.
+
 ---
 
 ## 3. Phase 1: MVP (plywood bookcase)

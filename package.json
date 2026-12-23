@@ -15,6 +15,7 @@
   "dependencies": {
     "@solidjs/web": "^2.0.6",
     "comlink": "^4.4.2",
+    "immer": "^11.2.26",
     "manifold-3d": "^4.0.0",
     "solid-js": "^2.0.6",
     "three": "^0.188.0",

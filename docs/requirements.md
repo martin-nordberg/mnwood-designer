@@ -127,7 +127,7 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 - **ARCH-02** [M][C] Production URL: `designer.emmenwood.com`. This is the **only deployment environment**, with no staging or preview deployments [A].
 - **ARCH-03** [M][C] TypeScript (strict mode).
 - **ARCH-04** [M][C] SolidJS for the UI, using fine-grained reactivity.
-- **ARCH-05** [M][C] Bun for package management, scripts and tests. **Vite + vite-plugin-solid** (run with Bun) for the dev server and production build [A].
+- **ARCH-05** [M][C] Bun for package management, scripts and tests. **Vite + `@solidjs/vite-plugin`** (the Solid 2 successor to vite-plugin-solid; run with Bun) for the dev server and production build [A].
 - **ARCH-06** [M][C] Tool versions pinned with Mise (`mise.toml`), with Mise tasks for common commands. Use the **latest versions** of all tools, starting from scratch [A].
 - **ARCH-07** [M][D] Installable PWA: manifest, service worker, **fully offline** after first load, and an update prompt when a new version is deployed.
 - **ARCH-08** [M][D] All modeling runs client-side.
