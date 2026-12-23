@@ -1,0 +1,233 @@
+/**
+ * Actions: everything a menu item, toolbar button or shortcut can do (design §11.3, §12.2).
+ * Features register their implementation with `bind`; until then an action shows disabled.
+ */
+
+import { type Accessor, createSignal } from "solid-js";
+import type { PartKind } from "../model/types.ts";
+import type { Session } from "./session.ts";
+import { defaultCreateSpec, type ToolId, type ViewName } from "./ui.ts";
+
+export interface Action {
+  id: string;
+  label: string;
+  /** Display form, e.g. "Ctrl+Shift+Z". */
+  shortcut?: string;
+  /** Longer tooltip text [LIB-03]. */
+  hint?: string;
+  enabled: Accessor<boolean>;
+  /** For toggles and radio-style choices. */
+  checked?: Accessor<boolean>;
+  run(): void;
+}
+
+interface Impl {
+  run(): void;
+  enabled?: Accessor<boolean>;
+  checked?: Accessor<boolean>;
+}
+
+export interface ActionRegistry {
+  get(id: string): Action;
+  all(): Action[];
+  /** Provide or replace an action's implementation. */
+  bind(id: string, impl: Impl): void;
+  /** Run the action whose shortcut matches; true if one did. */
+  handleKey(e: KeyboardEvent): boolean;
+}
+
+interface Def {
+  id: string;
+  label: string;
+  shortcut?: string;
+  hint?: string;
+}
+
+const VIEW_KEYS: Record<ViewName, string> = {
+  front: "F",
+  back: "B",
+  left: "L",
+  right: "R",
+  top: "T",
+  bottom: "U",
+  iso: "I",
+};
+const KINDS: [PartKind, string][] = [
+  ["board", "Board"],
+  ["panel", "Sheet panel"],
+  ["cylinder", "Cylinder"],
+  ["solid", "Tile or glass"],
+];
+const TOOLS: [ToolId, string, string?][] = [
+  ["select", "Select", "Esc"],
+  ["move", "Move", "M"],
+  ["rotate", "Rotate", "Q"],
+  ["duplicate", "Duplicate"],
+  ["mirror", "Mirror"],
+  ["joint", "Joint"],
+  ["shape", "Shape edges"],
+  ["dimension", "Dimension"],
+  ["measure", "Measure"],
+  ["origin", "Set origin"],
+];
+
+const DEFS: Def[] = [
+  { id: "file.new", label: "New window", shortcut: "Ctrl+N" },
+  { id: "file.open", label: "Open…", shortcut: "Ctrl+O" },
+  { id: "file.save", label: "Save", shortcut: "Ctrl+S" },
+  { id: "file.saveAs", label: "Save As…", shortcut: "Ctrl+Shift+S" },
+  { id: "file.print", label: "Print…" },
+  { id: "file.settings", label: "Model settings…" },
+  { id: "edit.undo", label: "Undo", shortcut: "Ctrl+Z" },
+  { id: "edit.redo", label: "Redo", shortcut: "Ctrl+Y" },
+  { id: "edit.redo2", label: "Redo", shortcut: "Ctrl+Shift+Z" },
+  { id: "edit.cut", label: "Cut", shortcut: "Ctrl+X" },
+  { id: "edit.copy", label: "Copy", shortcut: "Ctrl+C" },
+  { id: "edit.paste", label: "Paste", shortcut: "Ctrl+V" },
+  { id: "edit.duplicate", label: "Duplicate", shortcut: "Ctrl+D" },
+  { id: "edit.delete", label: "Delete", shortcut: "Delete" },
+  { id: "edit.selectAll", label: "Select all", shortcut: "Ctrl+A" },
+  { id: "edit.preferences", label: "Preferences…" },
+  ...(Object.entries(VIEW_KEYS) as [ViewName, string][]).map(([v, key]) => ({
+    id: `view.${v}`,
+    label: v === "iso" ? "Iso" : v[0]?.toUpperCase() + v.slice(1),
+    shortcut: key,
+    hint: v === "bottom" ? "Bottom (U = underside)" : undefined,
+  })),
+  { id: "view.fit", label: "Zoom to fit", shortcut: "Z" },
+  { id: "view.fitSelection", label: "Zoom to selection", shortcut: "Shift+Z" },
+  { id: "view.layout.single", label: "One view" },
+  { id: "view.layout.side", label: "Two views" },
+  { id: "view.layout.quad", label: "Four views" },
+  { id: "view.dimensions", label: "Dimensions", shortcut: "D" },
+  { id: "view.xray", label: "X-ray", shortcut: "X" },
+  { id: "view.jointHighlight", label: "Highlight joints" },
+  { id: "view.panel.parts", label: "Parts pane" },
+  { id: "view.panel.properties", label: "Properties pane" },
+  { id: "view.panel.problems", label: "Problems drawer" },
+  ...KINDS.map(([kind, label]) => ({
+    id: `create.${kind}`,
+    label,
+    hint: `Create a ${label.toLowerCase()}: pick the stock size, then drag in a view`,
+  })),
+  ...TOOLS.map(([tool, label, shortcut]) => ({ id: `tool.${tool}`, label, shortcut })),
+  { id: "tools.cutList", label: "Cut list…" },
+  { id: "tools.checkModel", label: "Check model" },
+  { id: "help.shortcuts", label: "Shortcuts and pen reference" },
+  { id: "help.about", label: "About Emmenwood Designer" },
+];
+
+/** "Ctrl+Shift+Z" → a matcher. Ctrl also matches ⌘. Single letters ignore case. */
+export function shortcutMatches(
+  shortcut: string,
+  e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey">,
+): boolean {
+  const parts = shortcut.split("+");
+  const key = parts[parts.length - 1] ?? "";
+  const ctrl = parts.includes("Ctrl");
+  const shift = parts.includes("Shift");
+  if (ctrl !== (e.ctrlKey || e.metaKey) || shift !== e.shiftKey || e.altKey) return false;
+  return e.key.length === 1 ? e.key.toUpperCase() === key.toUpperCase() : e.key === key;
+}
+
+export function createActions(session: Session): ActionRegistry {
+  const impls = new Map<string, Impl>();
+  const [version, setVersion] = createSignal(0);
+  const defs = new Map(DEFS.map((d) => [d.id, d]));
+
+  const make = (d: Def): Action => ({
+    ...d,
+    enabled: () => {
+      version();
+      const impl = impls.get(d.id);
+      return !!impl && (impl.enabled?.() ?? true);
+    },
+    checked: () => {
+      version();
+      return impls.get(d.id)?.checked?.() ?? false;
+    },
+    run: () => {
+      const impl = impls.get(d.id);
+      if (impl && (impl.enabled?.() ?? true)) impl.run();
+    },
+  });
+  const actions = new Map(DEFS.map((d) => [d.id, make(d)]));
+
+  const registry: ActionRegistry = {
+    get(id) {
+      const a = actions.get(id);
+      if (!a) throw new Error(`Unknown action ${id}`);
+      return a;
+    },
+    all: () => [...actions.values()],
+    bind(id, impl) {
+      if (!defs.has(id)) throw new Error(`Unknown action ${id}`);
+      impls.set(id, impl);
+      setVersion((v) => v + 1);
+    },
+    handleKey(e) {
+      for (const a of actions.values()) {
+        if (a.shortcut && shortcutMatches(a.shortcut, e) && a.enabled()) {
+          a.run();
+          return true;
+        }
+      }
+      return false;
+    },
+  };
+
+  // ---- Built-in implementations -------------------------------------------------------------
+  const { store, prefs, ui } = session;
+  registry.bind("edit.undo", { run: () => store.undo(), enabled: store.canUndo });
+  registry.bind("edit.redo", { run: () => store.redo(), enabled: store.canRedo });
+  registry.bind("edit.redo2", { run: () => store.redo(), enabled: store.canRedo });
+  for (const v of Object.keys(VIEW_KEYS) as ViewName[])
+    registry.bind(`view.${v}`, { run: () => ui.viewRequests.emit({ kind: "view", view: v }) });
+  registry.bind("view.fit", { run: () => ui.viewRequests.emit({ kind: "fit" }) });
+  registry.bind("view.fitSelection", { run: () => ui.viewRequests.emit({ kind: "fitSelection" }) });
+  for (const layout of ["single", "side", "quad"] as const)
+    registry.bind(`view.layout.${layout}`, {
+      run: () =>
+        prefs.update((p) => {
+          p.layout.viewports = layout;
+        }),
+      checked: () => prefs.prefs().layout.viewports === layout,
+    });
+  registry.bind("view.dimensions", {
+    run: () => ui.setDimensionsVisible(!ui.dimensionsVisible()),
+    checked: ui.dimensionsVisible,
+  });
+  registry.bind("view.xray", { run: () => ui.setXray(!ui.xray()), checked: ui.xray });
+  registry.bind("view.jointHighlight", {
+    run: () => ui.setJointHighlight(!ui.jointHighlight()),
+    checked: ui.jointHighlight,
+  });
+  for (const [pane, key] of [
+    ["parts", "leftOpen"],
+    ["properties", "rightOpen"],
+    ["problems", "bottomOpen"],
+  ] as const)
+    registry.bind(`view.panel.${pane}`, {
+      run: () =>
+        prefs.update((p) => {
+          p.layout[key] = !p.layout[key];
+        }),
+      checked: () => prefs.prefs().layout[key],
+    });
+  for (const [kind] of KINDS)
+    registry.bind(`create.${kind}`, {
+      run: () => {
+        if (ui.create().kind !== kind)
+          ui.setCreate(defaultCreateSpec(kind, store.current().settings.units));
+        ui.setTool("create");
+      },
+      checked: () => ui.tool() === "create" && ui.create().kind === kind,
+    });
+  registry.bind("tool.select", {
+    run: () => ui.setTool("select"),
+    checked: () => ui.tool() === "select",
+  });
+  return registry;
+}
+
+export const VIEW_SHORTCUTS = VIEW_KEYS;

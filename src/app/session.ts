@@ -8,10 +8,12 @@ import { createModelStore, type ModelStore } from "../commands/store.ts";
 import { createEmptyModel } from "../model/factory.ts";
 import type { Model } from "../model/types.ts";
 import type { PrefsStore } from "./prefs.ts";
+import { createUiState, type UiState } from "./ui.ts";
 
 export interface Session {
   store: ModelStore;
   prefs: PrefsStore;
+  ui: UiState;
 }
 
 export function createSession(prefs: PrefsStore, model?: Model): Session {
@@ -24,7 +26,7 @@ export function createSession(prefs: PrefsStore, model?: Model): Session {
       units,
       settings: steps ? { sliderStep: steps.slider, arrowStep: steps.arrow } : undefined,
     });
-  return { store: createModelStore(initial), prefs };
+  return { store: createModelStore(initial), prefs, ui: createUiState(initial.settings.units) };
 }
 
 export const SessionContext = createContext<Session>();

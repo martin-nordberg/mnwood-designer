@@ -1,0 +1,139 @@
+/* Menu bar and toolbar [UI-02, UI-03, UI-08]. */
+
+.menubar-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.doc-title {
+  margin-left: auto;
+  padding-right: 1rem;
+  font-size: 0.85rem;
+  color: var(--c-gray-400);
+}
+
+.menubar {
+  display: flex;
+}
+.menu {
+  position: relative;
+}
+.menu-top {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--c-gray-200);
+  padding: 0.3rem 0.75rem;
+  font-size: 0.9rem;
+}
+.menu-top:hover,
+.menu-top.open,
+.menu-top:focus-visible {
+  background: var(--c-navy-700);
+  outline: none;
+}
+.menu-list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 50;
+  min-width: 15rem;
+  padding: 0.25rem 0;
+  background: var(--c-navy-800);
+  border: 1px solid var(--c-navy-600);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
+}
+.menu-item {
+  display: grid;
+  grid-template-columns: 1.2rem 1fr auto;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.35rem 0.75rem 0.35rem 0.5rem;
+  font-size: 0.88rem;
+  cursor: default;
+  min-height: 1.8rem;
+}
+.menu-item:hover,
+.menu-item:focus {
+  background: var(--c-accent);
+  color: var(--c-white);
+  outline: none;
+}
+.menu-item.disabled {
+  color: var(--c-gray-500);
+}
+.menu-item.disabled:hover {
+  background: transparent;
+  color: var(--c-gray-500);
+}
+.menu-shortcut {
+  font-size: 0.8rem;
+  color: var(--c-gray-400);
+}
+.menu-heading {
+  padding: 0.4rem 0.75rem 0.15rem 2.2rem;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--c-gray-400);
+}
+.menu-sep {
+  border: 0;
+  border-top: 1px solid var(--c-navy-600);
+  margin: 0.25rem 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+}
+.tb-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 0.5rem;
+  margin-right: 0.25rem;
+  border-right: 1px solid var(--c-navy-600);
+}
+.tb-group:last-child {
+  border-right: 0;
+}
+.tb-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 0.35rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--c-gray-200);
+  font-size: 0.82rem;
+}
+.tb-button.tb-text {
+  padding: 0 0.5rem;
+}
+.tb-button:disabled {
+  color: var(--c-gray-500);
+  opacity: 0.6;
+}
+.tb-button:hover:not(:disabled) {
+  background: var(--c-navy-700);
+  border-color: var(--c-navy-600);
+}
+.tb-button.active {
+  background: var(--c-accent);
+  color: var(--c-white);
+}
+.tb-stock {
+  height: 32px;
+  margin-left: 0.25rem;
+  background: var(--c-navy-900);
+  color: var(--c-gray-200);
+  border: 1px solid var(--c-navy-600);
+  border-radius: 4px;
+  padding: 0 0.25rem;
+}

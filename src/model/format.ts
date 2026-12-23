@@ -84,3 +84,31 @@ export function formatFraction(value: number, denominator: number): string {
   }
   return text;
 }
+
+/**
+ * Format a length the way a model's settings ask for: general or joinery precision [MODEL-06].
+ * For mm, the precision is the number of decimal places shown at most.
+ */
+export function formatForSettings(
+  value: number,
+  settings: {
+    units: Units;
+    display: "fraction" | "decimal";
+    precisionGeneral: number;
+    precisionJoinery: number;
+  },
+  options: { joinery?: boolean; withUnit?: boolean } = {},
+): string {
+  const precision = options.joinery ? settings.precisionJoinery : settings.precisionGeneral;
+  if (settings.units === "mm") {
+    const text = trimDecimal(value, Math.max(0, Math.min(3, precision)));
+    return (text === "-0" ? "0" : text) + (options.withUnit ? unitSuffix("mm") : "");
+  }
+  return formatLength(value, {
+    units: "in",
+    display: settings.display,
+    denominator: precision,
+    decimals: 3,
+    withUnit: options.withUnit,
+  });
+}

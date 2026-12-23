@@ -1,0 +1,137 @@
+/**
+ * Per-window UI state that is never part of undo [HIST-03]: the active tool, what the Create
+ * tool makes, display toggles, and requests to the viewports.
+ */
+
+import { type Accessor, createSignal } from "solid-js";
+import {
+  boardThicknesses,
+  cylinderDiameters,
+  sheetThicknesses,
+  solidThicknesses,
+} from "../data/index.ts";
+import type { MaterialRef, PartKind, Units } from "../model/types.ts";
+
+export type ToolId =
+  | "select"
+  | "create"
+  | "move"
+  | "rotate"
+  | "mirror"
+  | "duplicate"
+  | "joint"
+  | "shape"
+  | "dimension"
+  | "measure"
+  | "origin";
+
+export type ViewName = "front" | "back" | "left" | "right" | "top" | "bottom" | "iso";
+
+export interface CreateSpec {
+  kind: PartKind;
+  /** Thickness for boards, panels and solids; diameter for cylinders. */
+  size: number;
+  /** Panels use a sheet material, solids a non-wood material, boards and cylinders a species. */
+  material?: MaterialRef;
+}
+
+export type ViewRequest =
+  { kind: "view"; view: ViewName } | { kind: "fit" } | { kind: "fitSelection" };
+
+export function createEmitter<T>() {
+  const listeners = new Set<(value: T) => void>();
+  return {
+    emit(value: T) {
+      for (const l of listeners) l(value);
+    },
+    on(listener: (value: T) => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+export type Emitter<T> = ReturnType<typeof createEmitter<T>>;
+
+export interface UiState {
+  tool: Accessor<ToolId>;
+  setTool(tool: ToolId): void;
+  create: Accessor<CreateSpec>;
+  setCreate(spec: CreateSpec): void;
+  dimensionsVisible: Accessor<boolean>;
+  setDimensionsVisible(v: boolean): void;
+  xray: Accessor<boolean>;
+  setXray(v: boolean): void;
+  jointHighlight: Accessor<boolean>;
+  setJointHighlight(v: boolean): void;
+  /** Requests to the active viewport (standard views, zoom). */
+  viewRequests: Emitter<ViewRequest>;
+  /** Text for the status bar while a tool runs [UI-05]. */
+  prompt: Accessor<string>;
+  setPrompt(text: string): void;
+}
+
+/** The stock sizes offered for a part kind [SEL-02, SEL-03]. */
+export function stockSizes(
+  kind: PartKind,
+  units: Units,
+  material?: MaterialRef,
+): { label?: string; value: number }[] {
+  switch (kind) {
+    case "board":
+      return boardThicknesses(units).map((value) => ({ value }));
+    case "cylinder":
+      return cylinderDiameters(units).map((value) => ({ value }));
+    case "solid":
+      return solidThicknesses(units).map((value) => ({ value }));
+    case "panel":
+      return [
+        ...sheetThicknesses(material?.kind === "sheet" ? material.id : "baltic-birch", units),
+      ];
+  }
+}
+
+export function defaultCreateSpec(kind: PartKind, units: Units): CreateSpec {
+  const inch = units === "in";
+  switch (kind) {
+    case "board":
+      return { kind, size: inch ? 0.75 : 19 };
+    case "panel":
+      return {
+        kind,
+        size: inch
+          ? (sheetThicknesses("baltic-birch", "in").find((t) => t.label.startsWith("3/4"))?.value ??
+            0.709)
+          : 18,
+        material: { kind: "sheet", id: "baltic-birch" },
+      };
+    case "cylinder":
+      return { kind, size: inch ? 0.375 : 10 };
+    case "solid":
+      return { kind, size: inch ? 0.25 : 6, material: { kind: "nonwood", id: "ceramic-tile" } };
+  }
+}
+
+export function createUiState(units: Units): UiState {
+  const [tool, setTool] = createSignal<ToolId>("select");
+  const [create, setCreate] = createSignal<CreateSpec>(defaultCreateSpec("board", units));
+  const [dimensionsVisible, setDimensionsVisible] = createSignal(true);
+  const [xray, setXray] = createSignal(false);
+  const [jointHighlight, setJointHighlight] = createSignal(false);
+  const [prompt, setPrompt] = createSignal("");
+  return {
+    tool,
+    setTool: (t) => setTool(t),
+    create,
+    setCreate: (s) => setCreate(s),
+    dimensionsVisible,
+    setDimensionsVisible: (v) => setDimensionsVisible(v),
+    xray,
+    setXray: (v) => setXray(v),
+    jointHighlight,
+    setJointHighlight: (v) => setJointHighlight(v),
+    viewRequests: createEmitter<ViewRequest>(),
+    prompt,
+    setPrompt: (t) => setPrompt(t),
+  };
+}

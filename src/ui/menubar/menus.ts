@@ -1,0 +1,88 @@
+/** Menu contents [UI-02]. Strings are action IDs; "-" is a separator; "#Title" a section heading. */
+
+export interface MenuDef {
+  label: string;
+  items: string[];
+}
+
+export const MENUS: MenuDef[] = [
+  {
+    label: "File",
+    items: [
+      "file.new",
+      "file.open",
+      "-",
+      "file.save",
+      "file.saveAs",
+      "-",
+      "file.print",
+      "-",
+      "file.settings",
+    ],
+  },
+  {
+    label: "Edit",
+    items: [
+      "edit.undo",
+      "edit.redo",
+      "-",
+      "edit.cut",
+      "edit.copy",
+      "edit.paste",
+      "edit.duplicate",
+      "edit.delete",
+      "-",
+      "edit.selectAll",
+      "-",
+      "edit.preferences",
+    ],
+  },
+  {
+    label: "View",
+    items: [
+      "#Standard views",
+      "view.front",
+      "view.back",
+      "view.left",
+      "view.right",
+      "view.top",
+      "view.bottom",
+      "view.iso",
+      "-",
+      "view.fit",
+      "view.fitSelection",
+      "#Layout",
+      "view.layout.single",
+      "view.layout.side",
+      "view.layout.quad",
+      "#Show",
+      "view.dimensions",
+      "view.xray",
+      "view.jointHighlight",
+      "-",
+      "view.panel.parts",
+      "view.panel.properties",
+      "view.panel.problems",
+    ],
+  },
+  {
+    label: "Insert",
+    items: [
+      "#Parts",
+      "create.board",
+      "create.panel",
+      "create.cylinder",
+      "create.solid",
+      "#Joinery and shaping",
+      "tool.joint",
+      "tool.shape",
+      "#Annotation",
+      "tool.dimension",
+    ],
+  },
+  {
+    label: "Tools",
+    items: ["tool.measure", "tool.origin", "-", "tools.cutList", "tools.checkModel"],
+  },
+  { label: "Help", items: ["help.shortcuts", "-", "help.about"] },
+];
