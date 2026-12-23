@@ -137,12 +137,11 @@ export function MenuBar() {
   );
 }
 
-function MenuItem(props: { id: string; onDone: () => void }) {
+export function MenuItem(props: { id: string; onDone: () => void }) {
   const actions = useContext(ActionsContext);
   const action = () => actions.get(props.id);
-  const isToggle = () =>
-    props.id.startsWith("view.") &&
-    !/^view\.(front|back|left|right|top|bottom|iso|fit|fitSelection)$/.test(props.id);
+  // Tools and creation kinds report "checked" for the toolbar; in menus they are plain items.
+  const isToggle = () => action().isToggle() && !/^(tool|create)\./.test(props.id);
   const run = () => {
     if (!action().enabled()) return;
     props.onDone();

@@ -130,6 +130,17 @@ export function Viewports() {
           );
         },
         onHover: (hit) => ui.setHover(hit ? { kind: "inst", id: hit.instId } : undefined),
+        onContextMenu: (hit, x, y) => {
+          // A part not yet selected becomes the selection, as in most editors.
+          if (hit && !selection.has({ kind: "inst", id: hit.instId }))
+            selection.set([{ kind: "inst", id: hit.instId }]);
+          const box = r.canvas.getBoundingClientRect();
+          ui.openContextMenu({
+            x: box.left + x,
+            y: box.top + y,
+            target: hit ? { kind: "inst", id: hit.instId } : undefined,
+          });
+        },
         onSelect: (_hit, x, y, e) => {
           // Repeated clicks on one spot step through stacked parts [SEL-20].
           const hit = picker?.click(x, y, jitterFor(e.pointerType));
@@ -143,11 +154,8 @@ export function Viewports() {
           else selection.set([item]);
         },
       },
-      {
-        viewKeys: false,
-        jitterPen: prefs.current().jitter.pen,
-        jitterMouse: prefs.current().jitter.mouse,
-      },
+      // Jitter follows the preferences live [INPUT-13].
+      { viewKeys: false, jitterPen: 4, jitterMouse: 2, jitter: jitterFor },
     );
     const offRequests = ui.viewRequests.on((req) => {
       const vp = r.getViewports()[active()] ?? r.getViewports()[0];

@@ -4,6 +4,7 @@
  */
 
 import { type Accessor, createSignal } from "solid-js";
+import { updateInstances } from "../commands/partCommands.ts";
 import type { PartKind } from "../model/types.ts";
 import type { Session } from "./session.ts";
 import { defaultCreateSpec, type ToolId, type ViewName } from "./ui.ts";
@@ -18,6 +19,8 @@ export interface Action {
   enabled: Accessor<boolean>;
   /** For toggles and radio-style choices. */
   checked?: Accessor<boolean>;
+  /** The action is a toggle or a choice (its implementation reports a checked state). */
+  isToggle: Accessor<boolean>;
   run(): void;
 }
 
@@ -111,6 +114,14 @@ const DEFS: Def[] = [
     hint: `Create a ${label.toLowerCase()}: pick the stock size, then drag in a view`,
   })),
   ...TOOLS.map(([tool, label, shortcut]) => ({ id: `tool.${tool}`, label, shortcut })),
+  { id: "sel.hide", label: "Hide", hint: "Hide the selected parts" },
+  { id: "sel.isolate", label: "Isolate", hint: "Show only the selected parts" },
+  {
+    id: "sel.lock",
+    label: "Lock",
+    hint: "Lock the selected parts against edits (again to unlock)",
+  },
+  { id: "view.showAll", label: "Show all parts" },
   { id: "tools.cutList", label: "Cut list…" },
   { id: "tools.checkModel", label: "Check model" },
   { id: "help.shortcuts", label: "Shortcuts and pen reference" },
@@ -145,6 +156,10 @@ export function createActions(session: Session): ActionRegistry {
     checked: () => {
       version();
       return impls.get(d.id)?.checked?.() ?? false;
+    },
+    isToggle: () => {
+      version();
+      return !!impls.get(d.id)?.checked;
     },
     run: () => {
       const impl = impls.get(d.id);
@@ -227,6 +242,31 @@ export function createActions(session: Session): ActionRegistry {
   registry.bind("tool.select", {
     run: () => (ui.tool() === "select" ? session.selection.clear() : ui.setTool("select")),
     checked: () => ui.tool() === "select",
+  });
+  const selected = () => session.selection.instances();
+  const hasSelection = () => selected().length > 0;
+  registry.bind("sel.hide", {
+    run: () => store.dispatch(updateInstances, { insts: selected(), changes: { visible: false } }),
+    enabled: hasSelection,
+  });
+  registry.bind("sel.isolate", { run: () => ui.setIsolated(selected()), enabled: hasSelection });
+  registry.bind("sel.lock", {
+    run: () => {
+      const m = store.current();
+      const anyUnlocked = selected().some((id) => !m.instances[id]?.locked);
+      store.dispatch(updateInstances, { insts: selected(), changes: { locked: anyUnlocked } });
+    },
+    enabled: hasSelection,
+  });
+  registry.bind("view.showAll", {
+    run: () => {
+      ui.setIsolated(undefined);
+      const hidden = Object.values(store.current().instances)
+        .filter((i) => !i.visible)
+        .map((i) => i.id);
+      if (hidden.length)
+        store.dispatch(updateInstances, { insts: hidden, changes: { visible: true } });
+    },
   });
   registry.bind("edit.selectAll", {
     run: () => {

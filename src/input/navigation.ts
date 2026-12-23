@@ -13,6 +13,7 @@
 
 import type { Viewport } from "../render/renderer.ts";
 import type { ViewKind } from "../render/views.ts";
+import { createPressTracker } from "./pointer.ts";
 
 /** What navigation needs from a renderer; picking is optional. */
 export interface NavHost<H> {
@@ -53,6 +54,8 @@ export interface NavigationOptions {
   /** Movement (CSS px) below which a press counts as a click [INPUT-13]. */
   jitterPen: number;
   jitterMouse: number;
+  /** Live threshold by pointer type; overrides the two numbers (preferences can change). */
+  jitter?: (pointerType: string) => number;
   /** Handle the view keys (F, B, L, R, T, U, I, Z) here; off when the app's shortcuts do. */
   viewKeys: boolean;
 }
@@ -91,7 +94,18 @@ export function attachNavigation<H>(
         anchor: { x: number; y: number };
       }
     | undefined;
-  let press: { x: number; y: number; type: string; moved: boolean } | undefined;
+  const local0 = (x: number, y: number) => {
+    const r = canvas.getBoundingClientRect();
+    return { x: x - r.left, y: y - r.top };
+  };
+  // A pen tip held still opens the context menu [INPUT-14].
+  const presses = createPressTracker({
+    jitter: opts.jitter ?? ((type) => (type === "pen" ? opts.jitterPen : opts.jitterMouse)),
+    onHold: (cx, cy) => {
+      const p = local0(cx, cy);
+      callbacks.onContextMenu?.(host.pick?.(p.x, p.y), p.x, p.y);
+    },
+  });
   let pointerInside = false;
   let altUsed = false;
   let active: Viewport | undefined;
@@ -139,7 +153,7 @@ export function attachNavigation<H>(
       canvas.setPointerCapture(e.pointerId);
       host.renderContinuously(250);
     } else if (e.button === 0) {
-      press = { x: e.clientX, y: e.clientY, type: e.pointerType, moved: false };
+      presses.down(e);
       canvas.setPointerCapture(e.pointerId);
     }
     report(e);
@@ -159,10 +173,7 @@ export function attachNavigation<H>(
       host.renderContinuously(250);
       return;
     }
-    if (press) {
-      const threshold = press.type === "pen" ? opts.jitterPen : opts.jitterMouse;
-      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > threshold) press.moved = true;
-    }
+    presses.move(e);
     // Hover pick, at most once per frame; works for a hovering pen (no buttons) [INPUT-11].
     lastMove = e;
     if (!hoverQueued) {
@@ -182,14 +193,14 @@ export function attachNavigation<H>(
   const onPointerUp = (e: PointerEvent) => {
     if (gesture && e.button === 1) {
       gesture = undefined;
-    } else if (press && e.button === 0) {
-      if (!press.moved) {
+    } else if (e.button === 0) {
+      const press = presses.up(e);
+      if (press && !press.moved && !press.held) {
         const p = local(e);
         const hit = host.pick?.(p.x, p.y);
         host.setSelected?.(hit);
         callbacks.onSelect?.(hit, p.x, p.y, e);
       }
-      press = undefined;
     }
     if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
     report(e);
@@ -197,7 +208,7 @@ export function attachNavigation<H>(
 
   const onPointerCancel = () => {
     gesture = undefined;
-    press = undefined;
+    presses.cancel();
   };
 
   const onWheel = (e: WheelEvent) => {

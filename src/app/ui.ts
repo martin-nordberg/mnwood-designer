@@ -79,10 +79,21 @@ export interface UiState {
   /** Parts shown alone; undefined shows everything [VIEW-10]. Not saved, not undoable. */
   isolated: Accessor<ReadonlySet<InstId> | undefined>;
   setIsolated(ids: Iterable<InstId> | undefined): void;
+  /** The open context menu, at client coordinates [INPUT-06]. */
+  contextMenu: Accessor<ContextMenuState | undefined>;
+  openContextMenu(state: ContextMenuState): void;
+  closeContextMenu(): void;
   /** Short messages shown as toasts (errors from commands, confirmations). */
   notices: Accessor<Notice[]>;
   notify(text: string, level?: Notice["level"]): void;
   dismiss(id: number): void;
+}
+
+export interface ContextMenuState {
+  x: number;
+  y: number;
+  /** What was under the pointer; undefined for empty space. */
+  target?: SelItem;
 }
 
 export interface Notice {
@@ -141,6 +152,7 @@ export function createUiState(units: Units): UiState {
   const [prompt, setPrompt] = createSignal("");
   const [notices, setNotices] = createSignal<Notice[]>([]);
   const [hover, setHover] = createSignal<SelItem | undefined>(undefined);
+  const [contextMenu, setContextMenu] = createSignal<ContextMenuState | undefined>(undefined);
   const [cursor, setCursor] = createSignal<[number, number, number] | undefined>(undefined);
   const [isolated, setIsolated] = createSignal<ReadonlySet<InstId> | undefined>(undefined);
   let nextNotice = 1;
@@ -159,6 +171,9 @@ export function createUiState(units: Units): UiState {
     viewRequests: createEmitter<ViewRequest>(),
     prompt,
     setPrompt: (t) => setPrompt(t),
+    contextMenu,
+    openContextMenu: (c) => setContextMenu(() => c),
+    closeContextMenu: () => setContextMenu(undefined),
     cursor,
     setCursor: (p) => setCursor(() => p),
     hover,

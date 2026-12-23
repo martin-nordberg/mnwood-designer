@@ -14,6 +14,7 @@ import { Shell } from "./shell/Shell.tsx";
 import { StatusBar } from "./status/StatusBar.tsx";
 import { Toolbar } from "./toolbar/Toolbar.tsx";
 import { PartsTree } from "./tree/PartsTree.tsx";
+import { ContextMenu } from "./viewport/ContextMenu.tsx";
 import { Viewports } from "./viewport/Viewports.tsx";
 
 /** True when the key belongs to a text field rather than to a shortcut. */
@@ -100,6 +101,7 @@ export function Workbench() {
         bottom={<ProblemsDrawer />}
         status={<StatusBar />}
       />
+      <ContextMenu />
       <DialogHost />
       <Toasts />
     </ActionsContext>
