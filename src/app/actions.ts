@@ -123,6 +123,7 @@ const DEFS: Def[] = [
   },
   { id: "view.xray", label: "X-ray", shortcut: "X" },
   { id: "view.textures", label: "Wood grain textures" },
+  { id: "view.explode", label: "Exploded view", shortcut: "E" },
   { id: "view.grain", label: "Grain arrows", shortcut: "G" },
   { id: "view.jointHighlight", label: "Highlight joints" },
   { id: "view.panel.parts", label: "Parts pane" },
@@ -277,6 +278,16 @@ export function createActions(session: Session): ActionRegistry {
     checked: ui.dimensionsVisible,
   });
   registry.bind("view.xray", { run: () => ui.setXray(!ui.xray()), checked: ui.xray });
+  let lastExplode = 0.5;
+  registry.bind("view.explode", {
+    run: () => {
+      if (ui.explode() > 0) {
+        lastExplode = ui.explode();
+        ui.setExplode(0);
+      } else ui.setExplode(lastExplode);
+    },
+    checked: () => ui.explode() > 0,
+  });
   registry.bind("view.textures", {
     run: () =>
       prefs.update((p) => {

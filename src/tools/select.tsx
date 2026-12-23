@@ -308,7 +308,7 @@ export function selectTool(ctx: ToolContext): Tool {
     },
     overlay: (props) => (
       <>
-        <Show when={!box() && handles()}>
+        <Show when={!box() && ui.explode() === 0 && handles()}>
           {(set) => (
             <g class="handles">
               <For each={layoutHandles(props.proj, set())}>

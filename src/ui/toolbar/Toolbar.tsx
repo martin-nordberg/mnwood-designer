@@ -177,6 +177,27 @@ function OpacitySlider() {
   );
 }
 
+/** How far apart the exploded view moves the parts [VIEW-06]; shown while exploded. */
+function ExplodeSlider() {
+  const { ui } = useContext(SessionContext);
+  return (
+    <Show when={ui.explode() > 0}>
+      <label class="tb-opacity" title="How far apart the parts move">
+        <span>Explode</span>
+        <input
+          type="range"
+          aria-label="Explode amount"
+          min="0.05"
+          max="1.5"
+          step="0.05"
+          value={String(ui.explode())}
+          onInput={(e) => ui.setExplode(Number(e.currentTarget.value))}
+        />
+      </label>
+    </Show>
+  );
+}
+
 /** The type the Joint tool makes; choosing one starts the tool [JOIN-01]. */
 function JointTypePicker() {
   const { ui } = useContext(SessionContext);
@@ -262,6 +283,8 @@ export function Toolbar() {
       <Group label="Display">
         <ToolButton action="view.dimensions" icon="dims" />
         <ToolButton action="view.xray" icon="xray" />
+        <ToolButton action="view.explode" icon="explode" />
+        <ExplodeSlider />
         <ToolButton action="view.jointHighlight" icon="highlight" />
         <ToolButton action="edit.sketchMode" icon="sketch" />
         <OpacitySlider />

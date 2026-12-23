@@ -101,6 +101,12 @@ const paths: Record<string, JSX.Element> = {
       <rect x="7" y="3" width="10" height="10" stroke-dasharray="2 2" />
     </>
   ),
+  explode: (
+    <>
+      <rect x="7" y="7" width="6" height="6" />
+      <path d="M2 2l3 3M18 2l-3 3M2 18l3-3M18 18l-3-3M2 2h3M2 2v3M18 2h-3M18 2v3M2 18h3M2 18v-3M18 18h-3M18 18v-3" />
+    </>
+  ),
   sketch: <path d="M3 17l2-6 9-9 4 4-9 9zM5 11l4 4M12 4l4 4" stroke-dasharray="2 1.5" />,
   highlight: (
     <>

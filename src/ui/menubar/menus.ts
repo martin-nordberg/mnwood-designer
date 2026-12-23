@@ -67,6 +67,7 @@ export const MENUS: MenuDef[] = [
       "view.grain",
       "view.restoreDims",
       "view.xray",
+      "view.explode",
       "view.textures",
       "view.jointHighlight",
       "-",

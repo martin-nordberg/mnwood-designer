@@ -27,7 +27,7 @@ import { materialInfo } from "../data/index.ts";
 import type { GeometryClient } from "../geometry/client.ts";
 import { displayColor } from "../model/paint.ts";
 import { bodySize, worldMatrix } from "../model/transforms.ts";
-import type { InstId, Model, PartDefinition, Units } from "../model/types.ts";
+import type { InstId, Model, PartDefinition, Units, Vec3 } from "../model/types.ts";
 import {
   buildPartGeometry,
   disposePartGeometry,
@@ -45,6 +45,8 @@ export interface SceneOptions {
   xray?: boolean;
   /** Wood grain textures instead of flat colors [MAT-05]. */
   textures?: boolean;
+  /** Render-only offsets of the exploded view [VIEW-06]. */
+  explode?: ReadonlyMap<InstId, Vec3>;
 }
 
 /** How a material's surfaces are textured: wood grain, plywood (plies on the edges) or flat. */
@@ -227,6 +229,8 @@ export class SceneSync {
         this.useBlank(obj, def);
       }
       obj.mesh.matrix.copy(worldMatrix(model, inst.id));
+      const off = options.explode?.get(inst.id);
+      if (off) obj.mesh.matrix.premultiply(new Matrix4().makeTranslation(off[0], off[1], off[2]));
       if (obj.geometryKey.startsWith("blank:")) {
         const [l, w, t] = bodySize(def);
         obj.mesh.matrix.multiply(new Matrix4().makeScale(l, w, t));

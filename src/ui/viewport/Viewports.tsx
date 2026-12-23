@@ -20,6 +20,7 @@ import { collisionWatcher } from "../../app/collisions.ts";
 import { selKey } from "../../app/selection.ts";
 import { SessionContext } from "../../app/session.ts";
 import { attachNavigation, type NavHost } from "../../input/navigation.ts";
+import { explodeOffsets } from "../../model/explode.ts";
 import { modelBox, worldBox } from "../../model/transforms.ts";
 import { Highlights } from "../../render/highlight.ts";
 import { type PartHit, Picker } from "../../render/picking.ts";
@@ -93,7 +94,16 @@ export function Viewports() {
     const shown = (ids ?? Object.keys(m.instances)).filter(
       (id) => m.instances[id]?.visible && (!iso || iso.has(id)),
     );
-    const box = shown.length ? modelBox(m, shown) : new Box3();
+    const k = ui.explode();
+    const offsets = k > 0 ? explodeOffsets(m, k) : undefined;
+    const box = new Box3();
+    // Exploded parts count where they're drawn [VIEW-06].
+    for (const id of shown) {
+      const b = modelBox(m, [id]);
+      const o = offsets?.get(id);
+      if (o) b.translate(new Vector3(...o));
+      box.union(b);
+    }
     if (!box.isEmpty()) return box;
     const s = m.settings.units === "in" ? 24 : 600;
     return new Box3(new Vector3(0, 0, 0), new Vector3(s, s, s));
@@ -300,6 +310,7 @@ export function Viewports() {
       highlightJoints: ui.jointHighlight(),
       xray: ui.xray(),
       textures: session.prefs.prefs().appearance === "texture",
+      explode: ui.explode(),
     }),
     (s) =>
       s.scene?.sync(s.model, {
@@ -307,6 +318,7 @@ export function Viewports() {
         highlightJoints: s.highlightJoints,
         xray: s.xray,
         textures: s.textures,
+        explode: s.explode > 0 ? explodeOffsets(s.model, s.explode) : undefined,
       }),
   );
 

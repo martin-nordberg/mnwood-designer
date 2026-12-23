@@ -63,6 +63,9 @@ export interface UiState {
   setDimensionsVisible(v: boolean): void;
   xray: Accessor<boolean>;
   setXray(v: boolean): void;
+  /** Explode factor [VIEW-06]: 0 = assembled. Render-only. */
+  explode: Accessor<number>;
+  setExplode(v: number): void;
   /** Grain-direction arrows on wood parts [GRAIN-01]. */
   grainArrows: Accessor<boolean>;
   setGrainArrows(v: boolean): void;
@@ -157,6 +160,7 @@ export function createUiState(units: Units): UiState {
   const [create, setCreate] = createSignal<CreateSpec>(defaultCreateSpec("board", units));
   const [dimensionsVisible, setDimensionsVisible] = createSignal(true);
   const [xray, setXray] = createSignal(false);
+  const [explode, setExplode] = createSignal(0);
   const [grainArrows, setGrainArrows] = createSignal(false);
   const [jointHighlight, setJointHighlight] = createSignal(false);
   const [jointType, setJointType] = createSignal<JointTypeId>("mortiseTenon");
@@ -178,6 +182,8 @@ export function createUiState(units: Units): UiState {
     setDimensionsVisible: (v) => setDimensionsVisible(v),
     xray,
     setXray: (v) => setXray(v),
+    explode,
+    setExplode: (v) => setExplode(Math.max(0, Math.min(1.5, v))),
     grainArrows,
     setGrainArrows: (v) => setGrainArrows(v),
     jointHighlight,

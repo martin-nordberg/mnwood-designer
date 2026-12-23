@@ -108,7 +108,7 @@ export function Dimensions(props: { proj: Projection }) {
   let previous = new Map<string, { json: string; dim: AutoDim }>();
   const dims = createMemo(() => {
     const v = view();
-    if (!v || !ui.dimensionsVisible()) return [];
+    if (!v || !ui.dimensionsVisible() || ui.explode() > 0) return [];
     const m = store.model();
     const overrides = m.dimensions.overrides;
     const next = new Map<string, { json: string; dim: AutoDim }>();

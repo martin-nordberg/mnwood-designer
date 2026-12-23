@@ -8,6 +8,7 @@ import { createMemo, For, Show, useContext } from "solid-js";
 import { Vector3 } from "three";
 import { SessionContext } from "../../app/session.ts";
 import { materialInfo } from "../../data/index.ts";
+import { explodeOffsets } from "../../model/explode.ts";
 import { bodySize, worldMatrix } from "../../model/transforms.ts";
 import type { InstId } from "../../model/types.ts";
 import { type Projection, project } from "../../render/projection.ts";
@@ -28,6 +29,8 @@ export function GrainArrows(props: { proj: Projection }) {
     const all = ui.grainArrows();
     const selected = new Set(selection.instances());
     const iso = ui.isolated();
+    // Arrows follow their parts in the exploded view [VIEW-06].
+    const offsets = ui.explode() > 0 ? explodeOffsets(m, ui.explode()) : undefined;
     const out: GrainMark[] = [];
     for (const inst of Object.values(m.instances)) {
       if (!inst.visible || (iso && !iso.has(inst.id))) continue;
@@ -37,6 +40,8 @@ export function GrainArrows(props: { proj: Projection }) {
       const mat = worldMatrix(m, inst.id);
       const [l, w, t] = bodySize(def);
       const center = new Vector3(l / 2, w / 2, t / 2).applyMatrix4(mat);
+      const off = offsets?.get(inst.id);
+      if (off) center.add(new Vector3(...off));
       const axis = def.grain === "L" ? 0 : 1;
       const size = axis === 0 ? l : w;
       const dir = new Vector3().setFromMatrixColumn(mat, axis).normalize();
