@@ -11,6 +11,7 @@ export const JOINT_NAMES: Record<JointTypeId, string> = {
   throughDovetail: "Through dovetail",
   halfBlindDovetail: "Half-blind dovetail",
   secretMiteredDovetail: "Secret mitered dovetail",
+  splinedMiter: "Splined miter",
   dado: "Dado",
   groove: "Groove",
   rabbet: "Rabbet",

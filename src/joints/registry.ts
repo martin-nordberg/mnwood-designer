@@ -77,7 +77,7 @@ function dovetailType(id: JointTypeId, label: string, corner = false): JointType
         return no("The tails board's end must lie within the host's face.");
       if (corner && !atCorner(c, tol))
         return no(
-          "A secret mitered dovetail is at a corner: the tails board must be flush with the host's end.",
+          "A mitered joint is at an outside corner: the guest must be flush with the host's end.",
         );
       return ok;
     },
@@ -150,6 +150,13 @@ export const JOINT_TYPES: Record<JointTypeId, JointTypeInfo> = {
   throughDovetail: dovetailType("throughDovetail", "Through dovetail"),
   halfBlindDovetail: dovetailType("halfBlindDovetail", "Half-blind dovetail"),
   secretMiteredDovetail: dovetailType("secretMiteredDovetail", "Secret mitered dovetail", true),
+  splinedMiter: {
+    ...dovetailType("splinedMiter", "Splined miter", true),
+    roles: {
+      host: "one side of the corner",
+      guest: "the other side, its end against the first",
+    },
+  },
   dado: {
     id: "dado",
     label: "Dado",

@@ -16,6 +16,7 @@ import {
 import type { JointFamily, JointTypeId, ParamValue, Units } from "../model/types.ts";
 import type { Contact } from "./contact.ts";
 import { dovetailDefaults } from "./dovetail.ts";
+import { splinedMiterDefaults } from "./miter.ts";
 import { contactDirs } from "./registry.ts";
 
 export type ParamKind = "length" | "count" | "bool";
@@ -28,6 +29,8 @@ export interface ParamSpec {
   tool?: ToolCategory;
   /** Shown only when this boolean parameter is on. */
   when?: string;
+  /** Shown only when this boolean parameter is off. */
+  unless?: string;
 }
 
 export const JOINT_PARAMS: Record<JointTypeId, ParamSpec[]> = {
@@ -80,6 +83,14 @@ export const JOINT_PARAMS: Record<JointTypeId, ParamSpec[]> = {
     { key: "halfPin", label: "Half pins", kind: "length" },
     { key: "pin", label: "Pins", kind: "length", tool: "chisels" },
     { key: "lap", label: "Lap", kind: "length" },
+  ],
+  splinedMiter: [
+    { key: "keys", label: "Keys instead of a spline", kind: "bool" },
+    { key: "thickness", label: "Spline thickness", kind: "length", unless: "keys" },
+    { key: "depth", label: "Slot depth (each side)", kind: "length", unless: "keys" },
+    { key: "thickness", label: "Key thickness", kind: "length", when: "keys" },
+    { key: "keyCount", label: "Keys", kind: "count", when: "keys" },
+    { key: "keyDepth", label: "Key depth", kind: "length", when: "keys" },
   ],
   dado: [
     { key: "width", label: "Width", kind: "length", tool: "dadoWidths" },
@@ -198,6 +209,8 @@ export function defaults(type: JointTypeId, ctx: JointCtx): ParamValues {
     case "halfBlindDovetail":
     case "secretMiteredDovetail":
       return dovetailDefaults(c, units, true);
+    case "splinedMiter":
+      return splinedMiterDefaults(c, units);
     case "dado": {
       const width = nearestTool("dadoWidths", c.size[contactDirs(c).short], units).size;
       return { width, depth: roundDown(host / 3, units), stopped: false, stop: inch ? 0.375 : 10 };

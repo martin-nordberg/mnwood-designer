@@ -110,7 +110,9 @@ export function JointParams(props: { joint: JointId }) {
     const j = joint();
     if (!j) return [];
     const r = resolved();
-    return JOINT_PARAMS[j.type].filter((p) => !p.when || r?.values[p.when] === true);
+    return JOINT_PARAMS[j.type].filter(
+      (p) => (!p.when || r?.values[p.when] === true) && (!p.unless || r?.values[p.unless] !== true),
+    );
   };
   return (
     <Show when={family()}>

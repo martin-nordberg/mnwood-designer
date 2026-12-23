@@ -190,6 +190,7 @@ export const JOINT_TYPE_LIST = [
   "throughDovetail",
   "halfBlindDovetail",
   "secretMiteredDovetail",
+  "splinedMiter",
   "dado",
   "groove",
   "rabbet",

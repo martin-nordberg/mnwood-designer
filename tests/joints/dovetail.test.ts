@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { addJoint } from "../../src/commands/jointCommands.ts";
-import { createPart, setJointParam } from "../../src/commands/partCommands.ts";
+import { createPart, moveBy, setJointParam } from "../../src/commands/partCommands.ts";
 import { createModelStore, type ModelStore } from "../../src/commands/store.ts";
 import type { Kernel } from "../../src/geometry/kernel/interface.ts";
 import { createManifoldKernel } from "../../src/geometry/kernel/manifold.ts";
@@ -45,7 +45,11 @@ function corner(species = "cherry"): ModelStore {
   return store;
 }
 
-function dovetail(store: ModelStore, type: JointTypeId, params: Record<string, number> = {}) {
+function dovetail(
+  store: ModelStore,
+  type: JointTypeId,
+  params: Record<string, number | boolean> = {},
+) {
   const m0 = store.current();
   const h = id(m0, "Front");
   const g = id(m0, "Side");
@@ -143,5 +147,47 @@ describe("dovetail joints [JOIN-T06, JOIN-T07a, JOIN-T07b]", () => {
     expect(r.cut).toBeGreaterThan(triangle);
     // What one gains the other loses (no clearance here).
     expect(r.added).toBeCloseTo(r.cut, 5);
+  });
+});
+
+describe("splined miter [JOIN-T08]", () => {
+  const triangle = 0.75 * 0.75 * 0.5 * 4;
+
+  test("full-length spline: the corner mitered, a slot across the miter, one spline listed", () => {
+    const r = dovetail(corner(), "splinedMiter", { thickness: 0.125, depth: 0.375 });
+    expect(r.state.ok).toBe(true);
+    expect(r.errors).toEqual([]);
+    // The front loses the triangle and its part of the slot; the side gains the triangle less its part.
+    expect(r.cut - r.added).toBeCloseTo(0.125 * 0.75 * 4, 5);
+    expect(r.cut).toBeGreaterThan(triangle);
+    expect(r.added).toBeLessThan(triangle);
+    expect(r.built?.build.derived).toEqual([
+      { kind: "spline", length: 4, width: 0.75, thickness: 0.125 },
+    ]);
+  });
+
+  test("keys: kerfs across the outside corner, a key each", () => {
+    const r = dovetail(corner(), "splinedMiter", {
+      keys: true,
+      keyCount: 2,
+      keyDepth: 0.5625,
+      thickness: 0.125,
+    });
+    expect(r.errors).toEqual([]);
+    expect(r.cut - r.added).toBeCloseTo(2 * 0.125 * (0.5625 ** 2 / 2), 5);
+    expect(r.built?.build.derived).toHaveLength(2);
+    expect(r.built?.build.derived[0]).toMatchObject({ kind: "key" });
+  });
+
+  test("not at an outside corner: refused", () => {
+    const store = corner();
+    const m = store.current();
+    const side = Object.values(m.instances).find((i) => i.name === "Side");
+    if (!side) throw new Error();
+    // Slide the side in from the end: no longer flush with the front's end.
+    expect(store.dispatch(moveBy, { insts: [side.id], delta: [2, 0, 0] }).ok).toBe(true);
+    const r = dovetail(store, "splinedMiter");
+    expect(r.state.ok).toBe(false);
+    expect(r.state.ok ? "" : r.state.reason).toMatch(/outside corner/);
   });
 });

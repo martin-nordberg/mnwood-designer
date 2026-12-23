@@ -79,9 +79,9 @@ export function dovetailDefaults(c: Contact, units: Units, withLap: boolean): Pa
 }
 
 const num = (v: unknown, fallback = 0) => (typeof v === "number" ? v : fallback);
-const rng = (c: Contact, who: "host" | "guest", d: Dir): [number, number] =>
+export const rng = (c: Contact, who: "host" | "guest", d: Dir): [number, number] =>
   d === "u" ? [c[who].u0, c[who].u1] : [c[who].v0, c[who].v1];
-const vec = (d: Dir, x: number, n: number): Vec3 => (d === "u" ? [x, 0, n] : [0, x, n]);
+export const vec = (d: Dir, x: number, n: number): Vec3 => (d === "u" ? [x, 0, n] : [0, x, n]);
 
 /** The side of the guest's thickness that's flush with the host's edge (the outside of the corner). */
 export function outerSide(c: Contact, tol: number): "lo" | "hi" | undefined {
@@ -119,7 +119,7 @@ function tail(
   };
 }
 
-function boxRanges(
+export function boxRanges(
   s: { thin: Dir; wide: Dir },
   thin: [number, number],
   wide: [number, number],
@@ -127,6 +127,38 @@ function boxRanges(
 ): { min: Vec3; max: Vec3 } {
   const r = { [s.thin]: thin, [s.wide]: wide } as Record<Dir, [number, number]>;
   return { min: [r.u[0], r.v[0], n[0]], max: [r.u[1], r.v[1], n[1]] };
+}
+
+/**
+ * Miter an outside corner: the guest gains the corner triangle up to the miter, which runs from
+ * the inside corner (the guest's inner face at n = 0) to the outside corner (its outer face at
+ * n = D), and the host loses it. The plane's normal points to the guest's side.
+ */
+export function cornerMiter(
+  c: Contact,
+  k: number,
+  out: FrameBuild,
+  tol: number,
+): { plane: FramePlane; side: "lo" | "hi" } {
+  const s = guestSection(c);
+  const D = c.host.depth;
+  const side = outerSide(c, tol) ?? "hi";
+  const wide = rng(c, "guest", s.wide);
+  const thin = rng(c, "guest", s.thin);
+  const [x0, x1] = thin;
+  const dx = x1 - x0;
+  const len = Math.hypot(D, dx);
+  const plane: FramePlane =
+    side === "hi"
+      ? { normal: vec(s.thin, D / len, -dx / len), offset: (D * x0) / len }
+      : { normal: vec(s.thin, -D / len, -dx / len), offset: (-D * x1) / len };
+  out.guest.add.push({ kind: "box", ...boxRanges(s, thin, wide, [-SKIN, D]), planes: [plane] });
+  out.host.cut.push({
+    kind: "box",
+    ...boxRanges(s, thin, [wide[0] - SKIN, wide[1] + SKIN], [-SKIN, D + SKIN]),
+    planes: [{ normal: plane.normal, offset: plane.offset - k / 2 }],
+  });
+  return { plane, side };
 }
 
 type Kind = "through" | "halfBlind" | "secretMitered";
@@ -153,25 +185,11 @@ function buildDovetail(
   let thin = thinAll;
   let miter: FramePlane | undefined;
   if (kind === "secretMitered") {
-    const side = outerSide(c, tol) ?? "hi";
+    const m = cornerMiter(c, k, out, tol);
+    miter = m.plane;
     const [x0, x1] = thinAll;
-    const dx = x1 - x0;
-    // The miter runs from the inside corner (inner face, n = 0) to the outside corner (outer face,
-    // n = D). Its normal points to the guest's side.
-    const len = Math.hypot(D, dx);
-    miter =
-      side === "hi"
-        ? { normal: vec(s.thin, D / len, -dx / len), offset: (D * x0) / len }
-        : { normal: vec(s.thin, -D / len, -dx / len), offset: (-D * x1) / len };
-    const corner = { kind: "box" as const, ...boxRanges(s, thinAll, wide, [-SKIN, D]) };
-    out.guest.add.push({ ...corner, planes: [miter] });
-    out.host.cut.push({
-      ...boxRanges(s, thinAll, [wide[0] - SKIN, wide[1] + SKIN], [-SKIN, D + SKIN]),
-      kind: "box",
-      planes: [{ normal: miter.normal, offset: miter.offset - k / 2 }],
-    });
     // The tails stay a lap in from the guest's outer face too, hidden behind the miter.
-    thin = side === "hi" ? [x0, x1 - lap] : [x0 + lap, x1];
+    thin = m.side === "hi" ? [x0, x1 - lap] : [x0 + lap, x1];
   }
   // Tails and their sockets; inside a secret miter only the host's side of it counts.
   const hostSide: FramePlane[] = miter

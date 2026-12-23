@@ -326,3 +326,4 @@ JOINT_BUILDERS.rabbet = ({ contact: c, fitClearance: k, units }, p) => {
 };
 
 import "./dovetail.ts"; // registers the dovetail builders
+import "./miter.ts"; // and the splined miter
