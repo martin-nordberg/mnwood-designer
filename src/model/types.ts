@@ -186,6 +186,7 @@ export const JOINT_TYPE_LIST = [
   "dowel",
   "mortiseTenon",
   "throughMortiseTenon",
+  "looseTenon",
   "dado",
   "groove",
   "rabbet",

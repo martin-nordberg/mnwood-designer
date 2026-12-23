@@ -165,6 +165,29 @@ describe("joint geometry [JOIN-T01..T03, JOIN-T09..T11]", () => {
     expect(built?.build.derived[0]).toMatchObject({ kind: "wedge", width: 0.25 });
   });
 
+  test("loose tenon: Domino presets, a round-ended slot in each part, tenons listed [JOIN-T05]", () => {
+    const store = createModelStore(demoTable());
+    const k = store.current().settings.fitClearance;
+    const r = join(store, "looseTenon", "Leg 2", "Front apron");
+    expect(r.errors).toEqual([]);
+    const built = builtJoints(store.current()).at(-1);
+    const mm = 1 / 25.4;
+    expect(built?.params).toMatchObject({ count: 2 });
+    expect(built?.params.thickness).toBeCloseTo(6 * mm, 9);
+    expect(built?.params.width).toBeCloseTo(20 * mm, 9);
+    expect(built?.params.length).toBeCloseTo(40 * mm, 9);
+    expect(built?.build.derived).toHaveLength(2);
+    expect(built?.build.derived[0]).toMatchObject({ kind: "looseTenon" });
+    // Two slots, each (w − t) straight plus a circle of the thickness, half the length deep.
+    const t = 6 * mm + k;
+    const area = (20 * mm + k - t) * t + Math.PI * (t / 2) ** 2;
+    const slot = area * (20 * mm + k);
+    expect((r.before.host - r.after.host) / (2 * slot)).toBeCloseTo(1, 1);
+    expect((r.before.guest - r.after.guest) / (2 * slot)).toBeCloseTo(1, 1);
+    // Nothing is added: the apron's length doesn't change.
+    expect(extensions(store.current(), r.g)).toEqual({ "L-": 0, "L+": 0 });
+  });
+
   test("dowel: two holes in each part, a stock dowel each", () => {
     const store = createModelStore(demoTable());
     const k = store.current().settings.fitClearance;

@@ -187,6 +187,45 @@ JOINT_BUILDERS.throughMortiseTenon = ({ contact: c, fitClearance: k, units }, p)
   return out;
 };
 
+/**
+ * Loose tenon [JOIN-T05]: a slot mortise in each part, with round ends as a Domino-style cutter
+ * leaves them, half the tenon's length deep in each; the tenons are separate pieces, listed in
+ * the cut list [JOIN-13]. Several are spread evenly across the guest's width.
+ */
+JOINT_BUILDERS.looseTenon = ({ contact: c, fitClearance: k }, p) => {
+  const s = guestSection(c);
+  const t = num(p.thickness);
+  const n = Math.max(1, Math.round(num(p.count, 1)));
+  const len = num(p.length);
+  const thin = range(c, "guest", s.thin);
+  const wide = range(c, "guest", s.wide);
+  const w = Math.min(num(p.width), (wide[1] - wide[0]) / n);
+  const into = Math.min(len / 2, c.host.depth);
+  const back = Math.min(len - into, c.guest.depth);
+  const r = (t + k) / 2;
+  const out = emptyBuild();
+  const slot = (at: number, n0: number, n1: number): FrameSolid[] => {
+    const straight = Math.max(0, w + k - 2 * r);
+    const wr: [number, number] = [at - straight / 2, at + straight / 2];
+    const tr = grow([mid(thin), mid(thin)], r);
+    const end = (x: number): FrameSolid =>
+      s.thin === "u"
+        ? { kind: "cylinder", u: mid(thin), v: x, radius: r, n0, n1 }
+        : { kind: "cylinder", u: x, v: mid(thin), radius: r, n0, n1 };
+    const pieces: FrameSolid[] = [end(wr[0]), end(wr[1])];
+    if (straight > 0)
+      pieces.push(box({ [s.thin]: tr, [s.wide]: wr } as Record<Dir, [number, number]>, [n0, n1]));
+    return pieces;
+  };
+  for (let i = 0; i < n; i++) {
+    const at = wide[0] + ((i + 0.5) * (wide[1] - wide[0])) / n;
+    out.host.cut.push(...slot(at, -SKIN, into + k));
+    out.guest.cut.push(...slot(at, -(back + k), SKIN));
+    out.derived.push({ kind: "looseTenon", length: len, width: w, thickness: t });
+  }
+  return out;
+};
+
 JOINT_BUILDERS.dowel = ({ contact: c, fitClearance: k }, p) => {
   const s = guestSection(c);
   const d = num(p.diameter);

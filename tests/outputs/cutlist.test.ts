@@ -7,6 +7,7 @@ import { setJointParam } from "../../src/commands/partCommands.ts";
 import { stretchFace } from "../../src/commands/propagate.ts";
 import { createModelStore } from "../../src/commands/store.ts";
 import { autoDimensions } from "../../src/dims/auto.ts";
+import { findContact } from "../../src/joints/contact.ts";
 import { jointState } from "../../src/joints/state.ts";
 import { formatForSettings } from "../../src/model/format.ts";
 import { bodySize, worldBox } from "../../src/model/transforms.ts";
@@ -164,6 +165,25 @@ describe("cut list rules", () => {
     const wedges = cutList(store.current()).filter((x) => x.name === "Wedge");
     expect(wedges).toHaveLength(1);
     expect(wedges[0]).toMatchObject({ qty: 2, material: "Cherry", round: false });
+  });
+
+  test("loose tenons are listed as tenon stock [JOIN-13]", () => {
+    const store = createModelStore(demoTable());
+    const m = store.current();
+    for (const leg of ["Leg 1", "Leg 2"]) {
+      const c = findContact(m, instId(m, leg), instId(m, "Front apron"));
+      if (!c.ok) throw new Error(c.reason);
+      expect(
+        store.dispatch(addJoint, {
+          type: "looseTenon",
+          host: { inst: instId(m, leg), face: c.contact.hostFace },
+          guest: { inst: instId(m, "Front apron"), face: c.contact.guestFace },
+        }).ok,
+      ).toBe(true);
+    }
+    const rows = cutList(store.current()).filter((x) => x.name === "Loose tenon");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ qty: 4, material: "Tenon stock" });
   });
 
   test("CSV: BOM, header, quoting per RFC 4180, decimal columns", () => {

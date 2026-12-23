@@ -105,6 +105,16 @@ export const JOINT_TYPES: Record<JointTypeId, JointTypeInfo> = {
       return ok;
     },
   },
+  looseTenon: {
+    id: "looseTenon",
+    label: "Loose tenon",
+    category: "wood",
+    roles: {
+      host: "one part (mortised)",
+      guest: "the other part (also mortised); the tenon is a separate piece",
+    },
+    validPlacement: () => ok,
+  },
   dado: {
     id: "dado",
     label: "Dado",

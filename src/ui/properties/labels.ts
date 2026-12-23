@@ -7,6 +7,7 @@ export const JOINT_NAMES: Record<JointTypeId, string> = {
   dowel: "Dowel joint",
   mortiseTenon: "Mortise and tenon",
   throughMortiseTenon: "Through mortise and tenon",
+  looseTenon: "Loose tenon",
   dado: "Dado",
   groove: "Groove",
   rabbet: "Rabbet",

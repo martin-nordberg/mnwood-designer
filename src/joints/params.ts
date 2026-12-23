@@ -5,7 +5,14 @@
  * value that isn't a tool size is kept and marked "no matching tool".
  */
 
-import { nearestTool, type ToolCategory, toolAtMost, toolsFor } from "../data/index.ts";
+import {
+  looseTenonPresets,
+  nearestTool,
+  type ToolCategory,
+  toolAtMost,
+  toolSizes,
+  toolsFor,
+} from "../data/index.ts";
 import type { JointFamily, JointTypeId, ParamValue, Units } from "../model/types.ts";
 import type { Contact } from "./contact.ts";
 import { contactDirs } from "./registry.ts";
@@ -46,6 +53,12 @@ export const JOINT_PARAMS: Record<JointTypeId, ParamSpec[]> = {
     { key: "wedges", label: "Wedged", kind: "bool" },
     { key: "wedgeCount", label: "Wedges", kind: "count", when: "wedges" },
     { key: "flare", label: "Mortise flare (each end)", kind: "length", when: "wedges" },
+  ],
+  looseTenon: [
+    { key: "thickness", label: "Tenon thickness", kind: "length", tool: "looseTenonThickness" },
+    { key: "width", label: "Tenon width", kind: "length" },
+    { key: "length", label: "Tenon length", kind: "length", tool: "looseTenonLength" },
+    { key: "count", label: "Tenons", kind: "count" },
   ],
   dado: [
     { key: "width", label: "Width", kind: "length", tool: "dadoWidths" },
@@ -143,6 +156,21 @@ export function defaults(type: JointTypeId, ctx: JointCtx): ParamValues {
         wedgeCount: width >= (inch ? 2.5 : 60) ? 2 : 1,
         flare: inch ? 0.0625 : 1.5,
       };
+    }
+    case "looseTenon": {
+      const s = guestSection(c);
+      const thickness =
+        toolAtMost("looseTenonThickness", s.t / 3, units) ??
+        toolSizes("looseTenonThickness", units)[0] ??
+        s.t / 3;
+      const presets = looseTenonPresets(thickness, units);
+      // Each half goes about two-thirds of the way into the host at most.
+      const fit = 2 * Math.min(host * (2 / 3), c.guest.depth * (2 / 3));
+      const preset = presets.filter((p) => p.length <= fit + 1e-9).at(-1) ?? presets[0];
+      const width = Math.min(preset?.width ?? thickness * 2.5, s.w);
+      const length = preset && preset.length <= fit + 1e-9 ? preset.length : roundDown(fit, units);
+      const count = s.w >= width * 3 + (inch ? 1 : 25) ? 2 : 1;
+      return { thickness, width, length, count };
     }
     case "dado": {
       const width = nearestTool("dadoWidths", c.size[contactDirs(c).short], units).size;

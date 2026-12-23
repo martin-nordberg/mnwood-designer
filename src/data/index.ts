@@ -160,7 +160,19 @@ export function nominalThickness(
 // ---- Tools [JOIN-08] --------------------------------------------------------------------------
 
 export type ToolCategory =
-  "chisels" | "mortiseChisels" | "straightBits" | "dadoWidths" | "roundover" | "chamfer" | "dowels";
+  | "chisels"
+  | "mortiseChisels"
+  | "straightBits"
+  | "dadoWidths"
+  | "roundover"
+  | "chamfer"
+  | "dowels"
+  | "looseTenonThickness"
+  | "looseTenonLength";
+
+/** Domino-style tenon sizes are metric; inch models get the same tenons in inches. */
+const fromMm = (mm: number, units: Units) => (units === "mm" ? mm : mm / 25.4);
+const uniqueSorted = (xs: number[]) => [...new Set(xs)].sort((a, b) => a - b);
 
 export function toolSizes(category: ToolCategory, units: Units): number[] {
   switch (category) {
@@ -180,7 +192,27 @@ export function toolSizes(category: ToolCategory, units: Units): number[] {
       return [...toolsJson.routerProfiles[category][units]];
     case "dowels":
       return toolsJson.dowels[units].map((d) => d.diameter);
+    case "looseTenonThickness":
+      return uniqueSorted(toolsJson.floatingTenons.sizes.map((s) => fromMm(s.thickness, units)));
+    case "looseTenonLength":
+      return uniqueSorted(toolsJson.floatingTenons.sizes.map((s) => fromMm(s.length, units)));
   }
+}
+
+/** The Domino-style presets for a tenon thickness, in the model's units. */
+export function looseTenonPresets(
+  thickness: number,
+  units: Units,
+): { thickness: number; width: number; length: number }[] {
+  const tol = units === "in" ? 0.001 : 0.01;
+  return toolsJson.floatingTenons.sizes
+    .map((s) => ({
+      thickness: fromMm(s.thickness, units),
+      width: fromMm(s.width, units),
+      length: fromMm(s.length, units),
+    }))
+    .filter((s) => Math.abs(s.thickness - thickness) <= tol)
+    .sort((a, b) => a.length - b.length);
 }
 
 /** Dowel diameters with their stock lengths. */
