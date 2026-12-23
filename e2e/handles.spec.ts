@@ -103,3 +103,32 @@ test("the ring in the Top view turns the part about Z in 15° steps [PART-11]", 
   // The 16.5″-long shelf now runs along Y.
   expect(s.box.max[1] - s.box.min[1]).toBeCloseTo(s.shape.length, 3);
 });
+
+test("a move stops flush against the part it meets; a typed value goes through [COLL-02, COLL-03, SEL-17]", async ({
+  page,
+}) => {
+  await page.goto("/?demo=table&e2e&select=Front%20apron");
+  await page.waitForFunction(() => {
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    return ((window as any).__mnwd?.scene?.objects.size ?? 0) === 8;
+  });
+  const apron = () =>
+    page.evaluate(() => {
+      // biome-ignore lint/suspicious/noExplicitAny: test hook
+      const w = (window as any).__mnwd;
+      return w.boxOf(w.session.selection.instances()[0]);
+    });
+  // In the Top view, drag the Y arrow far toward the back.
+  const top = page.locator('.viewport-frame[data-view="top"]');
+  await dragBy(page, await center(top.locator('[data-handle="move:1"] polygon')), 0, -250);
+  await expect(page.locator(".status-prompt")).toContainText("stopped by another part");
+  await page.mouse.up();
+  expect((await apron()).max[1]).toBeCloseTo(15.25, 6); // flush with the back apron (y 15.25..16)
+  // Typed: accepted even though it overlaps.
+  await page.keyboard.press("Control+z");
+  await dragBy(page, await center(top.locator('[data-handle="move:1"] polygon')), 0, -30);
+  await page.keyboard.type("15");
+  await page.keyboard.press("Enter");
+  await page.mouse.up();
+  expect((await apron()).max[1]).toBeCloseTo(15.75, 6); // 0.75 + 15, into the back apron
+});

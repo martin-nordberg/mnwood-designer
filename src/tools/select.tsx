@@ -6,7 +6,17 @@
  */
 
 import { createMemo, createSignal, For, Show } from "solid-js";
+import {
+  type MovingSet,
+  maxMove,
+  maxRotate,
+  maxStretch,
+  movingSet,
+  movingSetOf,
+  sharingDefinitions,
+} from "../collision/limits.ts";
 import { formatForSettings } from "../model/format.ts";
+import { faceWorld } from "../model/transforms.ts";
 import type { Model } from "../model/types.ts";
 import { snapshot } from "../render/projection.ts";
 import { alignAlong, type Candidates, partCandidates, SNAP_PX } from "../snapping/snap.ts";
@@ -16,6 +26,7 @@ import {
   type Aligner,
   type DragCommand,
   dragCommand,
+  type Limiter,
   moveAlong,
   rotateBy,
   stretchTo,
@@ -45,6 +56,8 @@ interface HandleDrag {
   view: { right: number[]; up: number[]; dir: number[] };
   previewed: boolean;
   candidates?: Candidates;
+  moveSet?: MovingSet;
+  stretchSet?: MovingSet;
 }
 
 interface BoxState {
@@ -93,6 +106,27 @@ export function selectTool(ctx: ToolContext): Tool {
     }
     const c = d.candidates;
     return (dir, moving, delta) => alignAlong(dir, moving, delta, c, SNAP_PX * d.unitsPerPx);
+  };
+
+  /** Collision prevention for this drag [COLL-02, COLL-05, COLL-06]; built once per drag. */
+  const limiter = (d: HandleDrag): Limiter => {
+    const m = d.model;
+    return {
+      move: (delta) => {
+        d.moveSet ??= movingSet(m, d.set.insts);
+        return maxMove(d.moveSet, delta);
+      },
+      rotate: (axis, pivot, angle) => {
+        d.moveSet ??= movingSet(m, d.set.insts);
+        return maxRotate(d.moveSet, axis, pivot, angle);
+      },
+      stretch: (g, delta) => {
+        const ids = sharingDefinitions(m, [g.spec.inst]);
+        d.stretchSet ??= movingSetOf(m, ids);
+        const faces = ids.map((id) => ({ id, normal: faceWorld(m, id, g.spec.face).normal }));
+        return maxStretch(d.stretchSet, faces, delta);
+      },
+    };
   };
 
   const endDrag = (keep: boolean) => {
@@ -146,7 +180,7 @@ export function selectTool(ctx: ToolContext): Tool {
     cursor: () => (hovered() || dragging() ? "pointer" : ""),
     prompt: () =>
       readout()
-        ? `${(readout() as DragCommand).what} ${fmt(readout() as DragCommand)} — type a value for an exact one; Shift: no snapping; Esc cancels`
+        ? `${(readout() as DragCommand).what} ${fmt(readout() as DragCommand)}${(readout() as DragCommand).blocked ? " (stopped by another part)" : ""} — type a value for an exact one; Shift: no snapping; Esc cancels`
         : box()
           ? boxMode((box() as BoxState).start, (box() as BoxState).end) === "window"
             ? "Window: selects parts entirely inside the box"
@@ -207,6 +241,7 @@ export function selectTool(ctx: ToolContext): Tool {
             step: settings().sliderStep,
             snap: !p.shift,
             align: aligner(drag),
+            limit: settings().sketchMode ? undefined : limiter(drag),
           }),
         );
         return;
