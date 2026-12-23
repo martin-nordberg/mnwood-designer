@@ -73,3 +73,22 @@ button.primary {
   border-radius: 6px;
   box-shadow: 0 4px 16px rgb(0 0 0 / 40%);
 }
+
+.spike {
+  padding: 1rem 2rem;
+  max-width: 70rem;
+}
+
+.spike table {
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.spike td {
+  padding: 0.2rem 0.6rem;
+  border-bottom: 1px solid var(--c-navy-600);
+}
+
+.spike tr.fail {
+  color: #ff8a80;
+}
