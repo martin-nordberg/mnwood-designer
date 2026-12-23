@@ -120,6 +120,51 @@ describe("joint geometry [JOIN-T01..T03, JOIN-T09..T11]", () => {
     expect(b && Math.max(b[1][0], b[1][1], b[1][2])).toBeLessThan(16.5 + 1.125 + 1e-6);
   });
 
+  test("through tenon: through the leg and 1/8 proud; the mortise goes right through [JOIN-T04]", () => {
+    const store = createModelStore(demoTable());
+    const k = store.current().settings.fitClearance;
+    const r = join(store, "throughMortiseTenon", "Leg 2", "Front apron", { chamfer: 0 });
+    expect(r.errors).toEqual([]);
+    const len = 1.75 + 0.125;
+    expect(r.after.guest - r.before.guest).toBeCloseTo(0.25 * 3.25 * len, 6);
+    expect(r.before.host - r.after.host).toBeCloseTo((0.25 + k) * (3.25 + k) * 1.75, 6);
+    const e = extensions(store.current(), r.g);
+    expect(e["L-"] + e["L+"]).toBeCloseTo(len, 9);
+  });
+
+  test("through tenon: the end is chamfered all round", () => {
+    const store = createModelStore(demoTable());
+    const plain = 0.25 * 3.25 * (1.75 + 0.125);
+    const r = join(store, "throughMortiseTenon", "Leg 2", "Front apron", { chamfer: 0.0625 });
+    expect(r.errors).toEqual([]);
+    const c = 0.0625;
+    // Four 45° chamfers: c²/2 along each edge, less the corner overlaps (c³ terms).
+    const removed = plain - (r.after.guest - r.before.guest);
+    expect(removed).toBeGreaterThan(c * c * (3.25 + 0.25) - 4 * c ** 3);
+    expect(removed).toBeLessThan(c * c * (3.25 + 0.25));
+  });
+
+  test("wedged through tenon: the mortise flares, the tenon fills it, two wedges listed", () => {
+    const store = createModelStore(demoTable());
+    const k = store.current().settings.fitClearance;
+    const f = 0.0625;
+    const r = join(store, "throughMortiseTenon", "Leg 2", "Front apron", {
+      chamfer: 0,
+      wedges: true,
+      flare: f,
+    });
+    expect(r.errors).toEqual([]);
+    const D = 1.75;
+    expect(r.after.guest - r.before.guest).toBeCloseTo(
+      0.25 * (3.25 + f) * D + 0.25 * (3.25 + 2 * f) * 0.125,
+      5,
+    );
+    expect(r.before.host - r.after.host).toBeCloseTo((0.25 + k) * (3.25 + k + f) * D, 5);
+    const built = builtJoints(store.current()).at(-1);
+    expect(built?.build.derived).toHaveLength(2);
+    expect(built?.build.derived[0]).toMatchObject({ kind: "wedge", width: 0.25 });
+  });
+
   test("dowel: two holes in each part, a stock dowel each", () => {
     const store = createModelStore(demoTable());
     const k = store.current().settings.fitClearance;

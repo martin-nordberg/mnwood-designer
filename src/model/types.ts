@@ -180,7 +180,17 @@ export interface LinkGroup {
 
 // ---- Joints ---------------------------------------------------------------------------------
 
-export type JointTypeId = "butt" | "dowel" | "mortiseTenon" | "dado" | "groove" | "rabbet";
+/** Every joint type, in the order the toolbar lists them. */
+export const JOINT_TYPE_LIST = [
+  "butt",
+  "dowel",
+  "mortiseTenon",
+  "throughMortiseTenon",
+  "dado",
+  "groove",
+  "rabbet",
+] as const;
+export type JointTypeId = (typeof JOINT_TYPE_LIST)[number];
 
 export interface Joint {
   id: JointId;

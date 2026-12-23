@@ -37,6 +37,16 @@ export const JOINT_PARAMS: Record<JointTypeId, ParamSpec[]> = {
     { key: "haunch", label: "Haunch", kind: "bool" },
     { key: "haunchDepth", label: "Haunch depth", kind: "length", when: "haunch" },
   ],
+  throughMortiseTenon: [
+    { key: "thickness", label: "Tenon thickness", kind: "length", tool: "mortiseChisels" },
+    { key: "width", label: "Tenon width", kind: "length" },
+    { key: "offset", label: "Offset from center", kind: "length" },
+    { key: "proud", label: "Stands proud by", kind: "length" },
+    { key: "chamfer", label: "End chamfer", kind: "length" },
+    { key: "wedges", label: "Wedged", kind: "bool" },
+    { key: "wedgeCount", label: "Wedges", kind: "count", when: "wedges" },
+    { key: "flare", label: "Mortise flare (each end)", kind: "length", when: "wedges" },
+  ],
   dado: [
     { key: "width", label: "Width", kind: "length", tool: "dadoWidths" },
     { key: "depth", label: "Depth", kind: "length" },
@@ -115,6 +125,23 @@ export function defaults(type: JointTypeId, ctx: JointCtx): ParamValues {
         offset: 0,
         haunch: false,
         haunchDepth: roundDown(length / 3, units),
+      };
+    }
+    case "throughMortiseTenon": {
+      const s = guestSection(c);
+      const thickness = snapTool("mortiseChisels", s.t / 3, units);
+      const shoulder = inch ? 0.375 : 10;
+      const width = Math.max(thickness, s.w - 2 * shoulder);
+      const proud = inch ? 0.125 : 3;
+      return {
+        thickness,
+        width,
+        offset: 0,
+        proud,
+        chamfer: roundDown(proud / 2, units),
+        wedges: false,
+        wedgeCount: width >= (inch ? 2.5 : 60) ? 2 : 1,
+        flare: inch ? 0.0625 : 1.5,
       };
     }
     case "dado": {

@@ -129,7 +129,7 @@ test("joint highlight, dowels listed, and an invalid joint in the problems [JOIN
   await page.mouse.click(leg.x, leg.y);
   const apron = await frontPoint(page, [10, 0, 25]);
   await page.mouse.click(apron.x, apron.y);
-  await expect(page.locator(".shell-right [data-derived]")).toHaveText("2 dowels, 3/8 × 2");
+  await expect(page.locator(".shell-right [data-derived]")).toHaveText("2 dowels, ⌀3/8 × 2");
   // The highlight colors the holes.
   const colors = () =>
     page.evaluate(() => {

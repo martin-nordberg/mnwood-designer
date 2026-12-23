@@ -6,9 +6,15 @@
  */
 
 import type { Vec3 } from "../model/types.ts";
-import { emptyBuild, type FrameBuild, type FrameSolid, JOINT_BUILDERS } from "./build.ts";
+import {
+  emptyBuild,
+  type FrameBuild,
+  type FramePlane,
+  type FrameSolid,
+  JOINT_BUILDERS,
+} from "./build.ts";
 import type { Contact } from "./contact.ts";
-import { guestSection } from "./params.ts";
+import { guestSection, roundDown } from "./params.ts";
 import { atHostEdge, contactDirs } from "./registry.ts";
 
 /** Overlap into the neighbouring part so booleans never meet a coplanar face. */
@@ -18,7 +24,10 @@ type Dir = "u" | "v";
 const other = (d: Dir): Dir => (d === "u" ? "v" : "u");
 
 /** A box from ranges along u, v and n. */
-function box(ranges: Record<Dir, [number, number]>, n: [number, number]): FrameSolid {
+function box(
+  ranges: Record<Dir, [number, number]>,
+  n: [number, number],
+): Extract<FrameSolid, { kind: "box" }> {
   return {
     kind: "box",
     min: [ranges.u[0], ranges.v[0], n[0]] as Vec3,
@@ -78,6 +87,102 @@ JOINT_BUILDERS.mortiseTenon = ({ contact: c, fitClearance: k }, p) => {
       side === "hi" ? [tenonWide[1] - SKIN, wide[1]] : [wide[0], tenonWide[0] + SKIN];
     out.guest.add.push(tenon(hr, hd));
     out.host.cut.push(mortise(hr, hd));
+  }
+  return out;
+};
+
+/** A frame vector with `x` along u or v and `n` along the normal. */
+const vec = (d: Dir, x: number, n: number): Vec3 => (d === "u" ? [x, 0, n] : [0, x, n]);
+
+/**
+ * Planes that chamfer the four end edges of a block ending at n = `end`, `c` back from each
+ * edge, over `thin` and `wide` ranges.
+ */
+function endChamfers(dirs: [Dir, [number, number]][], end: number, c: number): FramePlane[] {
+  if (!(c > 0)) return [];
+  const r = Math.SQRT1_2;
+  return dirs.flatMap(([d, [a, b]]) => [
+    { normal: vec(d, -r, -r), offset: -(b + end - c) * r },
+    { normal: vec(d, r, -r), offset: (a - end + c) * r },
+  ]);
+}
+
+/**
+ * Through mortise and tenon [JOIN-T04]: the tenon passes through the host and stands proud of
+ * the far face, its end edges chamfered. Wedged, the mortise flares toward the far face and the
+ * tenon spreads to fill it; the wedges are listed as loose items.
+ */
+JOINT_BUILDERS.throughMortiseTenon = ({ contact: c, fitClearance: k, units }, p) => {
+  const s = guestSection(c);
+  const t = num(p.thickness);
+  const w = Math.min(num(p.width), s.w);
+  const D = c.host.depth;
+  const proud = Math.max(0, num(p.proud));
+  const end = D + proud;
+  const thin = range(c, "guest", s.thin);
+  const tc = mid(thin) + num(p.offset);
+  const tThin: [number, number] = [tc - t / 2, tc + t / 2];
+  const wc = mid(range(c, "guest", s.wide));
+  const tWide: [number, number] = [wc - w / 2, wc + w / 2];
+  const wedged = p.wedges === true;
+  const flare = wedged ? Math.max(0, num(p.flare)) : 0;
+  const chamfer = Math.min(Math.max(0, num(p.chamfer)), proud, t / 2, w / 2);
+  const out = emptyBuild();
+  const ranges = (thinR: [number, number], wideR: [number, number]) =>
+    ({ [s.thin]: thinR, [s.wide]: wideR }) as Record<Dir, [number, number]>;
+  /** The wide end planes of a flare from `wr` at n = 0 to `wr` ± flare at n = D. */
+  const flarePlanes = (wr: [number, number]): FramePlane[] => {
+    const len = Math.hypot(1, flare / D);
+    return [
+      { normal: vec(s.wide, -1 / len, flare / D / len), offset: -wr[1] / len },
+      { normal: vec(s.wide, 1 / len, flare / D / len), offset: wr[0] / len },
+    ];
+  };
+  const exitWide: [number, number] = [tWide[0] - flare, tWide[1] + flare];
+  if (flare > 0) {
+    out.guest.add.push({
+      ...box(ranges(tThin, exitWide), [-SKIN, D]),
+      planes: flarePlanes(tWide),
+    });
+    out.guest.add.push({
+      ...box(ranges(tThin, exitWide), [D - SKIN, end]),
+      planes: endChamfers(
+        [
+          [s.thin, tThin],
+          [s.wide, exitWide],
+        ],
+        end,
+        chamfer,
+      ),
+    });
+    const cw = grow(tWide, k / 2);
+    out.host.cut.push({
+      ...box(ranges(grow(tThin, k / 2), [cw[0] - flare, cw[1] + flare]), [-SKIN, D + SKIN]),
+      planes: flarePlanes(cw),
+    });
+    const n = Math.max(1, Math.round(num(p.wedgeCount, 1)));
+    const inch = units === "in";
+    out.derived.push(
+      ...Array.from({ length: n }, () => ({
+        kind: "wedge" as const,
+        length: roundDown(D * 0.75 + proud, units),
+        width: t,
+        thickness: Math.max(inch ? 0.125 : 3, (2 * flare) / n + (inch ? 0.0625 : 1.5)),
+      })),
+    );
+  } else {
+    out.guest.add.push({
+      ...box(ranges(tThin, tWide), [-SKIN, end]),
+      planes: endChamfers(
+        [
+          [s.thin, tThin],
+          [s.wide, tWide],
+        ],
+        end,
+        chamfer,
+      ),
+    });
+    out.host.cut.push(box(ranges(grow(tThin, k / 2), grow(tWide, k / 2)), [-SKIN, D + SKIN]));
   }
   return out;
 };

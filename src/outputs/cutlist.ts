@@ -7,6 +7,7 @@
 
 import { materialInfo } from "../data/index.ts";
 import { evalInputs, evaluationKey } from "../geometry/evaluate.ts";
+import { DERIVED_NAMES } from "../joints/build.ts";
 import { derivedItems, jointContributions, overallLength } from "../joints/contributions.ts";
 import { bodySize } from "../model/transforms.ts";
 import type { Grain, InstId, Model } from "../model/types.ts";
@@ -121,16 +122,22 @@ export function cutList(model: Model): CutRow[] {
     }
   }
   for (const d of derivedItems(model)) {
+    const name = DERIVED_NAMES[d.kind][0];
+    const dowel = d.kind === "dowel";
     out.push({
       kind: "derived",
       label: rowLabel(next++),
-      name: "Dowel",
+      name: name.charAt(0).toUpperCase() + name.slice(1),
       qty: d.count,
       length: d.length,
-      width: d.diameter,
-      thickness: d.diameter,
-      round: true,
-      material: "Dowel stock",
+      width: dowel ? d.diameter : d.width,
+      thickness: dowel ? d.diameter : d.thickness,
+      round: dowel,
+      material: dowel
+        ? "Dowel stock"
+        : d.kind === "looseTenon"
+          ? "Tenon stock"
+          : (d.material ?? ""),
       grain: GRAIN_TEXT.L,
       notes: "From joints",
       insts: [],

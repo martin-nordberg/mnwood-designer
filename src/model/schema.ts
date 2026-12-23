@@ -4,7 +4,7 @@
  */
 
 import * as v from "valibot";
-import type { EdgeName, MnwdFile } from "./types.ts";
+import { type EdgeName, JOINT_TYPE_LIST, type MnwdFile } from "./types.ts";
 
 export const MEDIA_TYPE = "application/vnd.emmenwood.mnwd+json";
 export const EXTENSION = ".mnwd";
@@ -137,7 +137,7 @@ const instance = v.object({
   allowOverlapWith: v.optional(v.array(id)),
 });
 
-const jointType = v.picklist(["butt", "dowel", "mortiseTenon", "dado", "groove", "rabbet"]);
+const jointType = v.picklist(JOINT_TYPE_LIST);
 const itemRef = v.variant("kind", [
   v.object({ kind: v.literal("inst"), id }),
   v.object({ kind: v.literal("asm"), id }),

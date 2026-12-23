@@ -6,10 +6,17 @@
  */
 
 import { Vector3 } from "three";
+import { materialInfo } from "../data/index.ts";
 import type { ContributionSource, JointContribution, SolidSpec } from "../geometry/evaluate.ts";
 import { bodySize } from "../model/transforms.ts";
 import type { InstId, Joint, Model, Vec3 } from "../model/types.ts";
-import { buildJoint, type FrameBuild, type FrameSolid } from "./build.ts";
+import {
+  buildJoint,
+  DERIVED_NAMES,
+  type DerivedItem,
+  type FrameBuild,
+  type FrameSolid,
+} from "./build.ts";
 import { boxUnder, type Contact, frameBox } from "./contact.ts";
 import { jointState } from "./state.ts";
 import "./types.ts"; // registers the Phase 1 builders
@@ -19,7 +26,21 @@ const r9 = (x: number) => Math.round(x * 1e9) / 1e9 + 0;
 
 function toLocal(s: FrameSolid, c: Contact, role: "host" | "guest"): SolidSpec {
   const m = role === "host" ? c.toHost : c.toGuest;
-  if (s.kind === "box") return frameBox(m, s.min, s.max);
+  if (s.kind === "box") {
+    let spec: SolidSpec = frameBox(m, s.min, s.max);
+    // Each plane maps with the frame's rotation; the offset picks up the translation.
+    const t = new Vector3().setFromMatrixPosition(m);
+    for (const p of s.planes ?? []) {
+      const n = new Vector3(...p.normal).transformDirection(m);
+      spec = {
+        kind: "trim",
+        spec,
+        normal: n.toArray().map(r9) as unknown as Vec3,
+        offset: r9(p.offset + n.dot(t)),
+      };
+    }
+    return spec;
+  }
   const a = new Vector3(s.u, s.v, s.n0).applyMatrix4(m);
   const b = new Vector3(s.u, s.v, s.n1).applyMatrix4(m);
   const k = role === "host" ? c.hostAxes.n : c.guestAxes.n;
@@ -122,12 +143,21 @@ export function overallLength(model: Model, instId: InstId): number {
 
 export { boxUnder };
 
-export interface DerivedLine {
-  kind: "dowel";
-  diameter: number;
-  length: number;
+export type DerivedLine = DerivedItem & {
   count: number;
   joints: string[];
+  /** The material for wood items cut from the job's stock (wedges, splines): the guest's. */
+  material?: string;
+};
+
+/** "4 dowels, 3/8 × 1 1/2" or "2 wedges, 1 1/2 × 3/4 × 1/8". */
+export function derivedLabel(d: DerivedLine, fmt: (v: number) => string): string {
+  const [one, many] = DERIVED_NAMES[d.kind];
+  const size =
+    d.kind === "dowel"
+      ? `⌀${fmt(d.diameter)} × ${fmt(d.length)}`
+      : `${fmt(d.length)} × ${fmt(d.width)} × ${fmt(d.thickness)}`;
+  return `${d.count} ${d.count === 1 ? one : many}, ${size}`;
 }
 
 /** Loose items the joints call for (dowels now; loose tenons, splines, biscuits later) [JOIN-13]. */
@@ -137,12 +167,24 @@ export function derivedItems(model: Model, joints?: readonly string[]): DerivedL
   for (const b of builtJoints(model)) {
     if (only && !only.has(b.joint.id)) continue;
     for (const d of b.build.derived) {
-      const key = `${d.kind}:${d.diameter}:${d.length}`;
-      const line = lines.get(key) ?? { ...d, count: 0, joints: [] };
+      const material =
+        d.kind === "dowel" || d.kind === "looseTenon"
+          ? undefined
+          : materialInfo(b.contact.guest.def.material).name;
+      const key = JSON.stringify([d, material]);
+      const line: DerivedLine = lines.get(key) ?? {
+        ...d,
+        count: 0,
+        joints: [],
+        ...(material ? { material } : {}),
+      };
       line.count++;
       if (!line.joints.includes(b.joint.id)) line.joints.push(b.joint.id);
       lines.set(key, line);
     }
   }
-  return [...lines.values()].sort((a, b) => a.diameter - b.diameter || a.length - b.length);
+  const across = (d: DerivedLine) => (d.kind === "dowel" ? d.diameter : d.width);
+  return [...lines.values()].sort(
+    (a, b) => a.kind.localeCompare(b.kind) || across(a) - across(b) || a.length - b.length,
+  );
 }

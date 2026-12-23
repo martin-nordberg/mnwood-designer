@@ -90,6 +90,21 @@ export const JOINT_TYPES: Record<JointTypeId, JointTypeInfo> = {
       return ok;
     },
   },
+  throughMortiseTenon: {
+    id: "throughMortiseTenon",
+    label: "Through tenon",
+    category: "wood",
+    roles: {
+      host: "the part the tenon passes through (a leg or post)",
+      guest: "the part with the tenon (a rail or stretcher)",
+    },
+    validPlacement(c, m) {
+      if (!onEnd(c)) return no("A tenon goes on the end of a part: its end must meet the host.");
+      if (!guestInsideHost(c, eps(m.settings.units)))
+        return no("The tenoned part's end must lie within the host's face.");
+      return ok;
+    },
+  },
   dado: {
     id: "dado",
     label: "Dado",

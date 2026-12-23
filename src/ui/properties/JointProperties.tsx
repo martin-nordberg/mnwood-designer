@@ -3,7 +3,7 @@
 import { For, Match, Show, Switch, useContext } from "solid-js";
 import { SessionContext } from "../../app/session.ts";
 import { resetJointParams, setJointParam } from "../../commands/partCommands.ts";
-import { derivedItems } from "../../joints/contributions.ts";
+import { derivedItems, derivedLabel } from "../../joints/contributions.ts";
 import { JOINT_PARAMS, type ParamSpec } from "../../joints/params.ts";
 import { jointState } from "../../joints/state.ts";
 import { formatForSettings } from "../../model/format.ts";
@@ -190,9 +190,8 @@ export function JointProperties(props: { joint: JointId }) {
               <Row label="Makes">
                 <span class="prop-readonly" data-derived>
                   {derived()
-                    .map(
-                      (d) =>
-                        `${d.count} dowel${d.count === 1 ? "" : "s"}, ${formatForSettings(d.diameter, m().settings, { joinery: true })} × ${formatForSettings(d.length, m().settings, { joinery: true })}`,
+                    .map((d) =>
+                      derivedLabel(d, (v) => formatForSettings(v, m().settings, { joinery: true })),
                     )
                     .join("; ")}
                 </span>

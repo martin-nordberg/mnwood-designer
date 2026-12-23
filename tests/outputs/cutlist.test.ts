@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { demoTable } from "../../src/app/demo.ts";
 import { obbOf, obbOverlap } from "../../src/collision/limits.ts";
 import { addJoint } from "../../src/commands/jointCommands.ts";
+import { setJointParam } from "../../src/commands/partCommands.ts";
 import { stretchFace } from "../../src/commands/propagate.ts";
 import { createModelStore } from "../../src/commands/store.ts";
 import { autoDimensions } from "../../src/dims/auto.ts";
@@ -142,6 +143,27 @@ describe("cut list rules", () => {
     expect(dowels).toHaveLength(1);
     expect(dowels[0]).toMatchObject({ name: "Dowel", round: true });
     expect(dowels[0]?.qty).toBeGreaterThan(0);
+  });
+
+  test("wedges from a wedged through tenon are listed in the apron's wood [JOIN-13]", () => {
+    const store = createModelStore(demoTable());
+    const m = store.current();
+    const r = store.dispatch(addJoint, {
+      type: "throughMortiseTenon",
+      host: { inst: instId(m, "Leg 1"), face: "T-" },
+      guest: { inst: instId(m, "Front apron"), face: "L-" },
+    });
+    expect(r.ok).toBe(true);
+    const joint = Object.values(store.current().joints)[0];
+    if (!joint) throw new Error("no joint");
+    store.dispatch(setJointParam, {
+      family: joint.familyId,
+      key: "wedges",
+      value: { value: true },
+    });
+    const wedges = cutList(store.current()).filter((x) => x.name === "Wedge");
+    expect(wedges).toHaveLength(1);
+    expect(wedges[0]).toMatchObject({ qty: 2, material: "Cherry", round: false });
   });
 
   test("CSV: BOM, header, quoting per RFC 4180, decimal columns", () => {
