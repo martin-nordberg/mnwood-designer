@@ -52,6 +52,8 @@ test("a click selects the part under it; again on the same spot selects the part
   page,
 }) => {
   // The front apron hides the back apron in the Front view.
+  // The Select tool's prompt is in the status bar [UI-05].
+  await expect(page.locator(".status-prompt")).toContainText("Click a part");
   const p = await frontPoint(page, [10, 0, 25]);
   await page.mouse.click(p.x, p.y);
   await expect(selectedName(page)).toHaveValue("Front apron");

@@ -43,7 +43,16 @@ export interface PointerInfo {
 
 export interface NavigationCallbacks<H> {
   onPointer?(info: PointerInfo): void;
-  onHover?(hit: H | undefined): void;
+  /** The pointer moved (once per frame); hit is the part under it. No position when it left. */
+  onHover?(hit: H | undefined, x?: number, y?: number, e?: PointerEvent): void;
+  /** Left button (pen tip) pressed over a viewport. */
+  onLeftDown?(x: number, y: number, e: PointerEvent): void;
+  /** Movement while pressed, after the jitter threshold (every event, not per frame). */
+  onLeftDrag?(x: number, y: number, e: PointerEvent): void;
+  /** Left button released; click = it never passed the jitter threshold (and wasn't a hold). */
+  onLeftUp?(x: number, y: number, e: PointerEvent, click: boolean): void;
+  /** The browser took the pointer away mid-press. */
+  onLeftCancel?(): void;
   /** A click (a press that moved less than the jitter threshold), with its position. */
   onSelect?(hit: H | undefined, x: number, y: number, e: PointerEvent): void;
   onContextMenu?(hit: H | undefined, x: number, y: number): void;
@@ -155,6 +164,7 @@ export function attachNavigation<H>(
     } else if (e.button === 0) {
       presses.down(e);
       canvas.setPointerCapture(e.pointerId);
+      callbacks.onLeftDown?.(p.x, p.y, e);
     }
     report(e);
   };
@@ -173,7 +183,11 @@ export function attachNavigation<H>(
       host.renderContinuously(250);
       return;
     }
-    presses.move(e);
+    const press = presses.move(e);
+    if (press?.moved && !press.held) {
+      const p = local(e);
+      callbacks.onLeftDrag?.(p.x, p.y, e);
+    }
     // Hover pick, at most once per frame; works for a hovering pen (no buttons) [INPUT-11].
     lastMove = e;
     if (!hoverQueued) {
@@ -185,7 +199,7 @@ export function attachNavigation<H>(
         setActive(host.viewportAt(p.x, p.y));
         const hit = host.pick?.(p.x, p.y);
         host.setHovered?.(hit);
-        callbacks.onHover?.(hit);
+        callbacks.onHover?.(hit, p.x, p.y, lastMove);
       });
     }
   };
@@ -195,11 +209,15 @@ export function attachNavigation<H>(
       gesture = undefined;
     } else if (e.button === 0) {
       const press = presses.up(e);
-      if (press && !press.moved && !press.held) {
+      if (press) {
         const p = local(e);
-        const hit = host.pick?.(p.x, p.y);
-        host.setSelected?.(hit);
-        callbacks.onSelect?.(hit, p.x, p.y, e);
+        const click = !press.moved && !press.held;
+        callbacks.onLeftUp?.(p.x, p.y, e, click);
+        if (click && (host.setSelected || callbacks.onSelect)) {
+          const hit = host.pick?.(p.x, p.y);
+          host.setSelected?.(hit);
+          callbacks.onSelect?.(hit, p.x, p.y, e);
+        }
       }
     }
     if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
@@ -208,6 +226,7 @@ export function attachNavigation<H>(
 
   const onPointerCancel = () => {
     gesture = undefined;
+    if (presses.current()) callbacks.onLeftCancel?.();
     presses.cancel();
   };
 

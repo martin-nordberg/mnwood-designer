@@ -17,7 +17,12 @@ import { type Projection, snapshot } from "../../render/projection.ts";
 import { Renderer, type Viewport } from "../../render/renderer.ts";
 import { SceneSync } from "../../render/sceneSync.ts";
 import type { ViewKind } from "../../render/views.ts";
-import { ViewportOverlay } from "../overlay/overlays.tsx";
+import { ToolHost } from "../../tools/host.ts";
+import { toolFactories } from "../../tools/index.ts";
+import { selectTool } from "../../tools/select.ts";
+import type { ToolContext, ToolPointer } from "../../tools/tool.ts";
+import { registerOverlay, ViewportOverlay } from "../overlay/overlays.tsx";
+import { InlineEntry } from "./InlineEntry.tsx";
 
 const VIEW_LABELS: Record<ViewKind, string> = {
   front: "Front",
@@ -63,6 +68,9 @@ export function Viewports() {
   );
   const [active, setActive] = createSignal(0);
   /** One projection per viewport, refreshed once per frame while cameras move (§10.6). */
+  const [toolHost, setToolHost] = createSignal<ToolHost | undefined>(undefined, {
+    ownedWrite: true,
+  });
   const [projections, setProjections] = createSignal<Projection[]>([], { ownedWrite: true });
   let container: HTMLDivElement | undefined;
   let canvas: HTMLCanvasElement | undefined;
@@ -116,6 +124,55 @@ export function Viewports() {
       if (vp) scene?.setDashScale(r.frameOf(vp).unitsPerPx);
     });
 
+    const toolContext: ToolContext = { session, renderer: r, scene, picker, highlights };
+    const tools = new ToolHost({
+      units: () => store.current().settings.units,
+      factories: toolFactories(toolContext),
+      fallback: () => selectTool(toolContext),
+    });
+    tools.setTool(ui.tool());
+    setToolHost(tools);
+    /** A tool event for a canvas point; the part under it is picked on first use. */
+    const pointer = (
+      x: number,
+      y: number,
+      e: PointerEvent,
+      known?: PartHit,
+    ): ToolPointer | undefined => {
+      const vp = r.viewportAt(x, y);
+      if (!vp) return undefined;
+      let hit: PartHit | undefined = known;
+      let picked = known !== undefined;
+      return {
+        x,
+        y,
+        vp,
+        hit: () => {
+          if (!picked) {
+            hit = picker?.pick(x, y);
+            picked = true;
+          }
+          return hit;
+        },
+        shift: e.shiftKey,
+        ctrl: e.ctrlKey || e.metaKey,
+        alt: e.altKey,
+        pressure: e.pressure,
+        pointerType: e.pointerType,
+      };
+    };
+    // The tool sees keys first (Escape cancels its operation before leaving it).
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      if (tools.key(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+
     /** Orbit around the selection, or the visible model [INPUT-04]. */
     const pivot = () => {
       const ids = selection.instances();
@@ -142,7 +199,11 @@ export function Viewports() {
             vp ? (r.worldAt(vp, p.x, p.y).toArray() as [number, number, number]) : undefined,
           );
         },
-        onHover: (hit) => ui.setHover(hit ? { kind: "inst", id: hit.instId } : undefined),
+        onHover: (hit, x, y, e) => {
+          ui.setHover(hit ? { kind: "inst", id: hit.instId } : undefined);
+          const p = x !== undefined && y !== undefined && e ? pointer(x, y, e, hit) : undefined;
+          if (p && e) tools.hover(p, { x: e.clientX, y: e.clientY });
+        },
         onContextMenu: (hit, x, y) => {
           // A part not yet selected becomes the selection, as in most editors.
           if (hit && !selection.has({ kind: "inst", id: hit.instId }))
@@ -154,18 +215,19 @@ export function Viewports() {
             target: hit ? { kind: "inst", id: hit.instId } : undefined,
           });
         },
-        onSelect: (_hit, x, y, e) => {
-          // Repeated clicks on one spot step through stacked parts [SEL-20].
-          const hit = picker?.click(x, y, jitterFor(e.pointerType));
-          const toggle = e.shiftKey || e.ctrlKey || e.metaKey;
-          if (!hit) {
-            if (!toggle) selection.clear();
-            return;
-          }
-          const item = { kind: "inst" as const, id: hit.instId };
-          if (toggle) selection.toggle(item);
-          else selection.set([item]);
+        onLeftDown: (x, y, e) => {
+          const p = pointer(x, y, e);
+          if (p) tools.down(p, { x: e.clientX, y: e.clientY });
         },
+        onLeftDrag: (x, y, e) => {
+          const p = pointer(x, y, e);
+          if (p) tools.drag(p, { x: e.clientX, y: e.clientY });
+        },
+        onLeftUp: (x, y, e, click) => {
+          const p = pointer(x, y, e);
+          if (p) tools.up(p, click);
+        },
+        onLeftCancel: () => tools.cancel(),
       },
       // Jitter follows the preferences live [INPUT-13].
       { viewKeys: false, jitterPen: 4, jitterMouse: 2, jitter: jitterFor },
@@ -185,6 +247,9 @@ export function Viewports() {
       (window as unknown as { __mnwd: unknown }).__mnwd = { renderer: r, session, scene, picker };
     return () => {
       offRequests();
+      window.removeEventListener("keydown", onKey, true);
+      tools.dispose();
+      setToolHost(undefined);
       offCamera();
       offViews();
       offStale();
@@ -250,6 +315,24 @@ export function Viewports() {
     },
   );
 
+  // The active tool: switch on request, show its prompt, cursor and overlay [UI-05].
+  createEffect(
+    () => ({ host: toolHost(), id: ui.tool() }),
+    ({ host, id }) => host?.setTool(id),
+  );
+  createEffect(
+    () => {
+      const tool = toolHost()?.tool();
+      return { tool, prompt: tool?.prompt() ?? "", cursor: tool?.cursor?.() ?? "" };
+    },
+    ({ tool, prompt, cursor }) => {
+      ui.setPrompt(prompt);
+      if (canvas) canvas.style.cursor = cursor;
+      if (!tool?.overlay) return;
+      return registerOverlay("tool", tool.overlay, 10);
+    },
+  );
+
   // Layout changes from the toolbar, menu or preferences.
   createEffect(
     () => ({ layout: prefs.prefs().layout.viewports, r: viewportServices()?.renderer }),
@@ -302,6 +385,15 @@ export function Viewports() {
           </div>
         )}
       </For>
+      <Show when={toolHost()?.entry()}>
+        {(entry) => (
+          <InlineEntry
+            state={entry()}
+            onSubmit={(text) => toolHost()?.submitEntry(text)}
+            onCancel={() => toolHost()?.closeEntry()}
+          />
+        )}
+      </Show>
     </div>
   );
 }

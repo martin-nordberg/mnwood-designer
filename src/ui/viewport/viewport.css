@@ -59,3 +59,34 @@
 .origin-label {
   font-weight: 600;
 }
+
+/* Exact entry during a drag [SEL-15]. Fixed: it sits at the pointer's client position. */
+.inline-entry {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 6px;
+  background: var(--c-navy-800);
+  border: 1px solid var(--c-accent);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.4);
+}
+.inline-entry label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.inline-entry-labels {
+  color: var(--c-gray-400);
+  font-size: 12px;
+}
+.inline-entry input {
+  width: 12em;
+  font: inherit;
+}
+.inline-entry-error {
+  color: var(--c-danger);
+  font-size: 12px;
+}
