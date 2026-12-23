@@ -36,6 +36,11 @@ run = "bunx biome check ."
 description = "Apply formatting and safe lint fixes"
 run = "bunx biome check --write ."
 
+[tasks.e2e]
+description = "Build, then run Playwright end-to-end tests against the production build"
+depends = ["build"]
+run = "bunx playwright test"
+
 [tasks.check]
 description = "Lint, type-check and test"
 depends = ["lint"]

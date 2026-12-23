@@ -1,0 +1,3 @@
+[test]
+# Unit and geometry tests live in tests/; Playwright specs in e2e/ run via `mise run e2e`.
+root = "tests"
