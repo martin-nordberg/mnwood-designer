@@ -2,6 +2,7 @@
 /**
  * Geometry worker [ARCH-11]: owns the manifold-3d kernel and the GeometryService (design §7.1).
  */
+
 import * as Comlink from "comlink";
 import type { Patch } from "immer";
 import wasmUrl from "manifold-3d/manifold.wasm?url";
@@ -10,6 +11,7 @@ import type { EvaluatedPart } from "../geometry/evaluate.ts";
 import type { Kernel } from "../geometry/kernel/interface.ts";
 import { createManifoldKernel } from "../geometry/kernel/manifold.ts";
 import { buildLegCorner, type SpikeResult } from "../geometry/spike/legCorner.ts";
+import { jointContributions } from "../joints/contributions.ts";
 import type { InstId, Model } from "../model/types.ts";
 import { BenchEvaluator, type EvalStats, type InstanceEval } from "../spike/bench/evaluate.ts";
 import type { BenchModel } from "../spike/bench/model.ts";
@@ -22,7 +24,7 @@ const kernel = () => {
 };
 let servicePromise: Promise<GeometryService> | undefined;
 const service = () => {
-  servicePromise ??= kernel().then((k) => new GeometryService(k));
+  servicePromise ??= kernel().then((k) => new GeometryService(k, jointContributions));
   return servicePromise;
 };
 let bench: BenchEvaluator | undefined;

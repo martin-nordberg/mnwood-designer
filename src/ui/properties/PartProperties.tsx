@@ -17,6 +17,7 @@ import {
   updateInstances,
 } from "../../commands/partCommands.ts";
 import { nominalThickness, species } from "../../data/index.ts";
+import { extensions } from "../../joints/contributions.ts";
 import { bodySize, resolvedPlacement } from "../../model/transforms.ts";
 import type { Axis, Grain, InstId, Vec3 } from "../../model/types.ts";
 import { MeasureInput } from "../measure/MeasureInput.tsx";
@@ -117,6 +118,50 @@ export function PartProperties(props: { inst: InstId }) {
     };
   };
 
+  // Overall length = body + tenons and tongues; editing it moves the body by the same amount
+  // [§5.4, PART-13, JOIN-04, JOIN-12].
+  const ext = () => {
+    const e = extensions(m(), props.inst);
+    return e["L-"] + e["L+"];
+  };
+  const lengthInput = () => (
+    <>
+      <Row label="Length" hint={ext() > 0 ? "Overall, with tenons and tongues" : undefined}>
+        <MeasureInput
+          label="Length"
+          field="length"
+          value={size()[0] + ext()}
+          settings={s()}
+          limit={(() => {
+            const l = sizeMax("L");
+            return l?.max === undefined ? undefined : { max: l.max + ext() };
+          })()}
+          onPreview={(value) =>
+            edit.preview(setSize, { inst: props.inst, axis: "L", value: value - ext() })
+          }
+          onCommit={(value) =>
+            edit.run(setSize, { inst: props.inst, axis: "L", value: value - ext() })
+          }
+          onCancel={() => edit.cancel()}
+        />
+      </Row>
+      <Show when={ext() > 0}>
+        <Row label="Shoulder to shoulder" hint="The body, without tenons and tongues">
+          <MeasureInput
+            label="Shoulder to shoulder"
+            field="length"
+            value={size()[0]}
+            settings={s()}
+            limit={sizeMax("L")}
+            onPreview={(value) => edit.preview(setSize, { inst: props.inst, axis: "L", value })}
+            onCommit={(value) => edit.run(setSize, { inst: props.inst, axis: "L", value })}
+            onCancel={() => edit.cancel()}
+          />
+        </Row>
+      </Show>
+    </>
+  );
+
   const sizeInput = (axis: Axis, label: string, field: "length" | "thickness") => (
     <Row label={label}>
       <MeasureInput
@@ -199,7 +244,7 @@ export function PartProperties(props: { inst: InstId }) {
               </Show>
             </Section>
             <Section title="Size">
-              {sizeInput("L", "Length", "length")}
+              {lengthInput()}
               <Show
                 when={d().kind === "cylinder"}
                 fallback={[
