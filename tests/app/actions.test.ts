@@ -52,7 +52,7 @@ describe("actions", () => {
       flush();
       expect(session.store.model().meta.title).not.toBe("Renamed");
       // Unbound actions are disabled and do nothing.
-      expect(actions.get("tools.cutList").enabled()).toBe(false);
+      expect(actions.get("file.print").enabled()).toBe(false);
       dispose();
     }));
 

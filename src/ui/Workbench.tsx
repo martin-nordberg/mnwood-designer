@@ -13,6 +13,7 @@ import { DialogHost, Toasts } from "./dialogs/DialogHost.tsx";
 import { About, ShortcutReference } from "./dialogs/help.tsx";
 import { MenuBar } from "./menubar/MenuBar.tsx";
 import { Dimensions } from "./overlay/Dimensions.tsx";
+import { GrainArrows } from "./overlay/GrainArrows.tsx";
 import { OriginMarker } from "./overlay/OriginMarker.tsx";
 import { registerOverlay } from "./overlay/overlays.tsx";
 import { ProblemsDrawer, ProblemsTitle } from "./problems/ProblemsDrawer.tsx";
@@ -40,6 +41,7 @@ export function Workbench() {
   const actions = createActions(session);
   onSettled(() => registerOverlay("origin", OriginMarker, -10));
   onSettled(() => registerOverlay("dimensions", Dimensions, -5));
+  onSettled(() => registerOverlay("grain", GrainArrows, -6));
   // The title shows unsaved changes; leaving with them asks first [FILE-05].
   createEffect(
     () =>

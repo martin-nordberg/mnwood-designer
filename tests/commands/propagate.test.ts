@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { stretchLimiter } from "../../src/collision/limits.ts";
 import { addJoint } from "../../src/commands/jointCommands.ts";
-import { createPart } from "../../src/commands/partCommands.ts";
+import { duplicateLinked, moveRotateMatrix } from "../../src/commands/linkCommands.ts";
+import { createPart, updateInstances } from "../../src/commands/partCommands.ts";
 import { planStretch, stretchFace } from "../../src/commands/propagate.ts";
 import { createModelStore, type ModelStore } from "../../src/commands/store.ts";
 import { createEmptyModel } from "../../src/model/factory.ts";
-import { worldBox } from "../../src/model/transforms.ts";
+import { matrixToAffine, worldBox } from "../../src/model/transforms.ts";
 import type { FaceName, Model, Quat, Vec3 } from "../../src/model/types.ts";
 
 const id = (m: Model, name: string) =>
@@ -148,5 +149,34 @@ describe("stretch propagation [PARAM-01..03]", () => {
     expect(limit(10)).toBeCloseTo(2.5, 9);
     expect(limit(1)).toBeCloseTo(1, 9);
     expect(limit(-3)).toBe(-3);
+  });
+});
+
+describe("stretching with linked copies [PARAM-03, DUP-04]", () => {
+  test("a moving part linked (not mirrored) to a part that stays blocks the stretch, saying why", () => {
+    const store = createModelStore(createEmptyModel({ units: "in" }));
+    part(store, "Left", [0.75, 12, 30], [0, 0, 0]);
+    const left = id(store.current(), "Left");
+    // A translated linked copy as the right side.
+    store.dispatch(duplicateLinked, {
+      insts: [left],
+      transform: matrixToAffine(moveRotateMatrix([24.75, 0, 0])),
+    });
+    const right = Object.keys(store.current().instances).find((x) => x !== left) as string;
+    store.dispatch(updateInstances, { insts: [right], changes: { name: "Right" } });
+    part(store, "Shelf", [24, 12, 0.75], [0.75, 0, 15]);
+    part(store, "Cleat", [3, 12, 0.75], [25.5, 0, 15]);
+    butt(store, "Left", "L+", "Shelf", "L-");
+    butt(store, "Right", "L-", "Shelf", "L+");
+    butt(store, "Right", "L+", "Cleat", "L-");
+    const m = store.current();
+    // Widening the shelf would move Right, and with it its linked copy Left, which must stay.
+    expect(planStretch(m, id(m, "Shelf"), "L+").blocked).toContain("linked copy of Left");
+    const r = store.dispatch(stretchFace, { inst: id(m, "Shelf"), face: "L+", value: 30 });
+    expect(r.ok).toBe(false);
+    // Stretching the cleat carries the whole case, Left with it: no conflict.
+    const cleat = planStretch(m, id(m, "Cleat"), "L-");
+    expect(cleat.blocked).toBeUndefined();
+    expect(names(m, cleat.moves)).toEqual(["Left", "Right", "Shelf"]);
   });
 });

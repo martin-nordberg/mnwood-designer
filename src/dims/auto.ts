@@ -177,6 +177,9 @@ export function autoDimensions(
         const C = boxes.get(c) as Box3;
         if (C.max.getComponent(axis) <= a1 + tol || C.min.getComponent(axis) >= best.at - tol)
           continue;
+        // A part reaching past both ends (a back behind the shelves) isn't between them.
+        if (C.min.getComponent(axis) < a1 - tol && C.max.getComponent(axis) > best.at + tol)
+          continue;
         const c0 = C.min.getComponent(acrossAxis);
         const c1 = C.max.getComponent(acrossAxis);
         open = open.flatMap(([o0, o1]): [number, number][] =>

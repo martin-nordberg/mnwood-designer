@@ -21,6 +21,14 @@ export interface StretchPlan {
   moves: InstId[];
   stretches: { inst: InstId; face: FaceName }[];
   blocked?: string;
+  /**
+   * A moving part is a mirrored linked copy of a part on the fixed side, mirrored across a plane
+   * square to the stretch (a case side and its twin): the stretch is shared, half each way. P and
+   * the bridges grow about their centers, `moves` go half the change along n (their twins follow
+   * through the link), and `fixedMoves` half the other way.
+   */
+  symmetric?: boolean;
+  fixedMoves?: InstId[];
   /** F's outward world normal. */
   normal: Vector3;
 }
@@ -111,7 +119,70 @@ export function planStretch(model: Model, inst: InstId, face: FaceName): Stretch
     }
     plan.stretches.push({ inst: q, face: along.face });
   }
+  linkedConflicts(
+    model,
+    inst,
+    plan,
+    (q) => side(q) === "fixed" || anchors.includes(q),
+    [...df.keys()].filter((q) => side(q) === "fixed"),
+  );
   return plan;
+}
+
+/** Whether `b`'s placement is `a`'s reflected across a plane whose normal is `n`. */
+function mirroredAcross(model: Model, a: InstId, b: InstId, n: Vector3): boolean {
+  const rel = worldMatrix(model, b).multiply(worldMatrix(model, a).invert());
+  if (rel.determinant() > -0.5) return false;
+  const lin = (v: Vector3) => v.clone().transformDirection(rel);
+  const [p, q] = perpendiculars(n);
+  return lin(n).dot(n) < -1 + 1e-6 && lin(p).dot(p) > 1 - 1e-6 && lin(q).dot(q) > 1 - 1e-6;
+}
+
+function perpendiculars(n: Vector3): [Vector3, Vector3] {
+  const helper = Math.abs(n.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
+  const p = new Vector3().crossVectors(n, helper).normalize();
+  return [p, new Vector3().crossVectors(n, p).normalize()];
+}
+
+/**
+ * Moving a part moves its linked copies too. If a copy is on the fixed side (or is P), the stretch
+ * is shared when the two mirror each other across a plane square to it, and blocked otherwise.
+ */
+function linkedConflicts(
+  model: Model,
+  inst: InstId,
+  plan: StretchPlan,
+  isFixed: (q: InstId) => boolean,
+  fixedSide: InstId[],
+): void {
+  const moving = new Set(plan.moves);
+  const twins = new Set<InstId>();
+  const name = (q: InstId) => model.instances[q]?.name ?? "A part";
+  for (const q of plan.moves) {
+    const group = model.instances[q]?.link?.groupId;
+    if (!group) continue;
+    for (const other of Object.values(model.instances)) {
+      if (other.id === q || other.link?.groupId !== group || moving.has(other.id)) continue;
+      if (other.id !== inst && !isFixed(other.id)) continue;
+      if (other.id !== inst && mirroredAcross(model, q, other.id, plan.normal)) {
+        plan.symmetric = true;
+        twins.add(other.id);
+      } else {
+        plan.blocked = `${name(q)} is a linked copy of ${name(other.id)}, which stays put: moving one would move the other. Make ${name(q)} unique to stretch this way.`;
+      }
+    }
+  }
+  if (!plan.symmetric) return;
+  // The rest of the fixed side goes the other way with the twins, unless a link already takes it.
+  const linkedToMoving = new Set(
+    plan.moves.map((q) => model.instances[q]?.link?.groupId).filter((g) => g !== undefined),
+  );
+  plan.fixedMoves = fixedSide.filter((q) => {
+    if (twins.has(q) || q === inst) return false;
+    if (plan.stretches.some((s) => s.inst === q)) return false;
+    const g = model.instances[q]?.link?.groupId;
+    return !(g && linkedToMoving.has(g));
+  });
 }
 
 /**
@@ -133,9 +204,10 @@ export const stretchFace = defineCommand<{ inst: InstId; face: FaceName; value: 
     const plan = planStretch(JSON.parse(JSON.stringify(model)) as Model, args.inst, args.face);
     if (plan.blocked && Math.abs(delta) > 1e-12) return { error: plan.blocked };
     const plus = args.face[1] === "+";
+    const centered = plan.symmetric === true;
     const err = setSize.apply(
       draft,
-      { inst: args.inst, axis, value: args.value, fixed: plus ? "-" : "+" },
+      { inst: args.inst, axis, value: args.value, fixed: centered ? "center" : plus ? "-" : "+" },
       ctx,
     );
     if (err) return err;
@@ -149,14 +221,25 @@ export const stretchFace = defineCommand<{ inst: InstId; face: FaceName; value: 
       if (!(value > 0)) return { error: `${q.name} would shrink to nothing.` };
       const e = setSize.apply(
         draft,
-        { inst: s.inst, axis: qa, value, fixed: s.face[1] === "+" ? "-" : "+" },
+        {
+          inst: s.inst,
+          axis: qa,
+          value,
+          fixed: centered ? "center" : s.face[1] === "+" ? "-" : "+",
+        },
         ctx,
       );
       if (e) return e;
     }
+    const share = centered ? delta / 2 : delta;
     if (plan.moves.length) {
-      const d = plan.normal.clone().multiplyScalar(delta);
+      const d = plan.normal.clone().multiplyScalar(share);
       const e = moveBy.apply(draft, { insts: plan.moves, delta: [d.x, d.y, d.z] }, ctx);
+      if (e) return e;
+    }
+    if (centered && plan.fixedMoves?.length) {
+      const d = plan.normal.clone().multiplyScalar(-share);
+      const e = moveBy.apply(draft, { insts: plan.fixedMoves, delta: [d.x, d.y, d.z] }, ctx);
       if (e) return e;
     }
     return undefined;

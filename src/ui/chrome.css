@@ -259,3 +259,87 @@
   font-size: 0.8rem;
   color: var(--c-gray-400);
 }
+
+/* Cut list [OUT-11]. */
+.cutlist {
+  min-width: min(56rem, 80vw);
+}
+.cutlist-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+.cutlist-summary {
+  margin-right: auto;
+  font-size: 0.85rem;
+  color: var(--c-gray-400);
+}
+.cutlist-scroll {
+  max-height: 60vh;
+  overflow: auto;
+}
+.cutlist-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.cutlist-table th,
+.cutlist-table td {
+  padding: 0.3rem 0.5rem;
+  text-align: left;
+  border-bottom: 1px solid var(--c-navy-600, #2b3a55);
+  vertical-align: top;
+}
+.cutlist-table th {
+  position: sticky;
+  top: 0;
+  background: var(--c-navy-800, #16213a);
+  font-weight: 600;
+}
+.cutlist-table .num {
+  text-align: right;
+}
+.cutlist-table .size {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.cutlist-table .cut-board .name {
+  padding-left: 1.5rem;
+}
+.cutlist-table .cut-board,
+.cutlist-table .cut-derived {
+  color: var(--c-gray-400);
+}
+.cutlist-empty {
+  color: var(--c-gray-400);
+}
+.cutlist-print {
+  display: none;
+}
+@media print {
+  body.printing-cutlist > :not(.cutlist-print) {
+    display: none !important;
+  }
+  body.printing-cutlist .cutlist-print {
+    display: block;
+    color: #000;
+    background: #fff;
+    font:
+      10pt / 1.35 system-ui,
+      sans-serif;
+  }
+  .cutlist-print h1 {
+    margin: 0 0 0.2rem;
+    font-size: 14pt;
+  }
+  .cutlist-print .cutlist-table th {
+    position: static;
+    background: none;
+  }
+  .cutlist-print .cutlist-table th,
+  .cutlist-print .cutlist-table td {
+    border-bottom: 0.5pt solid #999;
+    color: #000;
+  }
+}

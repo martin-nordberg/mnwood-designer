@@ -122,6 +122,7 @@ const DEFS: Def[] = [
     hint: "Bring back deleted dimensions and put moved ones back: for the selected parts, or all",
   },
   { id: "view.xray", label: "X-ray", shortcut: "X" },
+  { id: "view.grain", label: "Grain arrows", shortcut: "G" },
   { id: "view.jointHighlight", label: "Highlight joints" },
   { id: "view.panel.parts", label: "Parts pane" },
   { id: "view.panel.properties", label: "Properties pane" },
@@ -274,6 +275,23 @@ export function createActions(session: Session): ActionRegistry {
     checked: ui.dimensionsVisible,
   });
   registry.bind("view.xray", { run: () => ui.setXray(!ui.xray()), checked: ui.xray });
+  registry.bind("view.grain", {
+    run: () => ui.setGrainArrows(!ui.grainArrows()),
+    checked: ui.grainArrows,
+  });
+  registry.bind("tools.cutList", {
+    // Loaded on demand, like Preferences.
+    run: () =>
+      void import("../ui/dialogs/cutList.tsx").then(({ CutListView }) =>
+        session.dialogs.ask({
+          title: "Cut list",
+          wide: true,
+          body: () => CutListView({ session }),
+          buttons: [{ label: "Close", value: "close", primary: true }],
+          dismissValue: "close",
+        }),
+      ),
+  });
   registry.bind("view.jointHighlight", {
     run: () => ui.setJointHighlight(!ui.jointHighlight()),
     checked: ui.jointHighlight,

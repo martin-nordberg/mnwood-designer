@@ -220,3 +220,17 @@
   stroke: var(--c-navy-900);
   stroke-width: 3px;
 }
+
+/* Grain arrows [GRAIN-01]. */
+.grain-arrow line,
+.grain-arrow path,
+.grain-ring {
+  fill: none;
+  stroke: #f3e2c0;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-opacity: 0.85;
+}
+.grain-dot {
+  fill: #f3e2c0;
+}
