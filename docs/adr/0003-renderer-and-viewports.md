@@ -74,3 +74,5 @@ On the user's Windows machine, in the **installed PWA window**, with the Intuos 
 - Lower side switch (right click) never opens the browser's context menu.
 - Hovering the pen (not touching) highlights parts. The status bar shows `pen` and the pressure.
 - `?spike=bench` → **Orbit test** in four views reports about 60 fps, and **Edit test** stays under 100 ms.
+
+**Verified 2026-12-23** on the Windows laptop with the Intuos, in the installed PWA: every item above passed.

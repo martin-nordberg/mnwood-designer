@@ -56,3 +56,5 @@ Codec unit tests also cover a newer version refused with a clear message, dangli
 
 - On the user's machine, with the installed PWA: double-clicking a `.mnwd` file in Explorer opens it in its own window (the log reads "Launch: name.mnwd"), and opening two files gives two windows.
 - Save, then Save As, to a real folder using the OS pickers.
+
+**Verified 2026-12-23** on the Windows laptop with the Intuos, in the installed PWA: every item above passed.
