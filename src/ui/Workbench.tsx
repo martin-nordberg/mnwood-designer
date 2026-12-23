@@ -37,7 +37,7 @@ export function Workbench() {
   const session = useContext(SessionContext);
   const actions = createActions(session);
   onSettled(() => registerOverlay("origin", OriginMarker, -10));
-  onSettled(() => registerOverlay("dimensions", Dimensions, 0));
+  onSettled(() => registerOverlay("dimensions", Dimensions, -5));
   const geometry = session.geometry;
   if (geometry) {
     // Contained evaluation failures [NFR-23]: the part is shown without the failed feature.

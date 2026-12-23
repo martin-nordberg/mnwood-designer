@@ -171,3 +171,6 @@
   stroke: var(--c-navy-900);
   stroke-width: 3px;
 }
+.dim.selected {
+  --dim-color: #8fc1ff;
+}

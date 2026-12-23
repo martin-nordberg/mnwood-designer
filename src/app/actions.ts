@@ -5,6 +5,7 @@
 
 import { type Accessor, createSignal } from "solid-js";
 import { deleteParts } from "../commands/clipboardCommands.ts";
+import { restoreDims } from "../commands/dimCommands.ts";
 import { makeUnique } from "../commands/linkCommands.ts";
 import { setSettings, setUcsOrigin } from "../commands/modelCommands.ts";
 import { updateInstances } from "../commands/partCommands.ts";
@@ -115,6 +116,11 @@ const DEFS: Def[] = [
   { id: "view.layout.side", label: "Two views" },
   { id: "view.layout.quad", label: "Four views" },
   { id: "view.dimensions", label: "Dimensions", shortcut: "D" },
+  {
+    id: "view.restoreDims",
+    label: "Restore auto dimensions",
+    hint: "Bring back deleted dimensions and put moved ones back: for the selected parts, or all",
+  },
   { id: "view.xray", label: "X-ray", shortcut: "X" },
   { id: "view.jointHighlight", label: "Highlight joints" },
   { id: "view.panel.parts", label: "Parts pane" },
@@ -237,6 +243,16 @@ export function createActions(session: Session): ActionRegistry {
         }),
       checked: () => prefs.prefs().layout.viewports === layout,
     });
+  registry.bind("view.restoreDims", {
+    run: () => {
+      const m = store.current();
+      const ids = session.selection.instances();
+      const match = ids.flatMap((id) => [id, m.instances[id]?.defId ?? id]);
+      const r = store.dispatch(restoreDims, { match });
+      if (!r.ok) ui.notify(r.error);
+    },
+    enabled: () => Object.keys(store.model().dimensions.overrides).length > 0,
+  });
   registry.bind("view.dimensions", {
     run: () => ui.setDimensionsVisible(!ui.dimensionsVisible()),
     checked: ui.dimensionsVisible,

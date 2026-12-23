@@ -4,8 +4,9 @@
  * at a constant text size, stacked so they don't overlap. Hidden in iso and free views.
  */
 
-import { createMemo, For, Show, useContext } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, onSettled, Show, useContext } from "solid-js";
 import { SessionContext } from "../../app/session.ts";
+import { setDimOverride } from "../../commands/dimCommands.ts";
 import {
   type AutoDim,
   autoDimensions,
@@ -29,6 +30,9 @@ export interface DimGeometry {
   la: { x: number; y: number };
   lb: { x: number; y: number };
   text: { x: number; y: number; angle: number };
+  /** Screen unit vectors: away from the geometry, and along the line. */
+  n: { x: number; y: number };
+  u: { x: number; y: number };
 }
 
 /** Screen geometry of a dimension in a viewport. */
@@ -38,6 +42,7 @@ export function layoutDim(
   row: number,
   size: number,
   extra = 0,
+  slide = 0,
 ): DimGeometry {
   const view = proj.kind as StandardViewName;
   const [pa, pb] = dimPoints(dim, view);
@@ -55,6 +60,8 @@ export function layoutDim(
   const up =
     Math.cos(r) >= 0 ? { x: Math.sin(r), y: -Math.cos(r) } : { x: -Math.sin(r), y: Math.cos(r) };
   const tn = dim.side === 0 ? up : n;
+  const len = Math.hypot(lb.x - la.x, lb.y - la.y) || 1;
+  const u = { x: (lb.x - la.x) / len, y: (lb.y - la.y) / len };
   return {
     dim,
     a,
@@ -62,10 +69,12 @@ export function layoutDim(
     la,
     lb,
     text: {
-      x: (la.x + lb.x) / 2 + tn.x * size * 0.7,
-      y: (la.y + lb.y) / 2 + tn.y * size * 0.7,
+      x: (la.x + lb.x) / 2 + tn.x * size * 0.7 + u.x * slide,
+      y: (la.y + lb.y) / 2 + tn.y * size * 0.7 + u.y * slide,
       angle,
     },
+    n,
+    u,
   };
 }
 
@@ -83,25 +92,155 @@ export function Dimensions(props: { proj: Projection }) {
   const { store, ui } = useContext(SessionContext);
   const view = () =>
     isStandardView(props.proj.kind) ? (props.proj.kind as StandardViewName) : undefined;
+  // Unchanged dimensions keep their objects, so their elements survive edits (and drags).
+  let previous = new Map<string, { json: string; dim: AutoDim }>();
   const dims = createMemo(() => {
     const v = view();
     if (!v || !ui.dimensionsVisible()) return [];
     const m = store.model();
     const overrides = m.dimensions.overrides;
-    return autoDimensions(m, v, ui.isolated()).filter((d) => !overrides[d.key]?.deleted);
+    const next = new Map<string, { json: string; dim: AutoDim }>();
+    const list = autoDimensions(m, v, ui.isolated())
+      .filter((d) => !overrides[d.key]?.deleted)
+      .map((d) => {
+        const json = JSON.stringify(d);
+        const old = previous.get(d.key);
+        const dim = old && old.json === json ? old.dim : d;
+        next.set(d.key, { json, dim });
+        return dim;
+      });
+    previous = next;
+    return list;
   });
   const rows = createMemo(() => stackRows(dims()));
   const size = () => store.model().settings.dimTextSize;
   const label = (d: AutoDim) =>
     `${d.prefix ?? ""}${formatForSettings(d.value, store.model().settings)}`;
+  const offsetOf = (key: string) => store.model().dimensions.overrides[key]?.offset ?? [0, 0];
+  const geometry = (d: AutoDim) => {
+    const [perp, along] = offsetOf(d.key);
+    const upp = props.proj.unitsPerPx;
+    return layoutDim(props.proj, d, rows().get(d.key) ?? 0, size(), perp / upp, along / upp);
+  };
+
+  // Click selects a dimension; Delete removes it (it stays deleted until restored) [DIM-07].
+  const [selected, setSelected] = createSignal<string | undefined>(undefined, { ownedWrite: true });
+  let drag:
+    | {
+        key: string;
+        x: number;
+        y: number;
+        perp: number;
+        along: number;
+        n: { x: number; y: number };
+        u: { x: number; y: number };
+        moved: boolean;
+      }
+    | undefined;
+
+  let layer: SVGGElement | undefined;
+
+  /** The dimension whose text is under a client point, unless a tool's handle is there too. */
+  const dimAt = (x: number, y: number): AutoDim | undefined => {
+    if (!layer?.isConnected) return undefined;
+    const near = (el: Element, pad: number) => {
+      const r = el.getBoundingClientRect();
+      return x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
+    };
+    const svg = layer.ownerSVGElement;
+    if ([...(svg?.querySelectorAll("[data-handle]") ?? [])].some((h) => near(h, 4)))
+      return undefined;
+    const hit = [...layer.querySelectorAll(".dim-text")].find((t) => near(t, 2));
+    const key = hit?.closest("[data-dim]")?.getAttribute("data-dim");
+    return key ? dims().find((d) => d.key === key) : undefined;
+  };
+
+  const onDown = (d: AutoDim, e: PointerEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const g = geometry(d);
+    const [perp, along] = offsetOf(d.key);
+    drag = { key: d.key, x: e.clientX, y: e.clientY, perp, along, n: g.n, u: g.u, moved: false };
+    // Follow the pointer anywhere until it's released.
+    const up = () => {
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+      onUp();
+    };
+    window.addEventListener("pointermove", onMove, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 3) return;
+    if (!drag.moved) store.beginPreview();
+    drag.moved = true;
+    const upp = props.proj.unitsPerPx;
+    const perp = drag.perp + (dx * drag.n.x + dy * drag.n.y) * upp;
+    const along = drag.along + (dx * drag.u.x + dy * drag.u.y) * upp;
+    // Placement is remembered relative to the part, in model units [DIM-03].
+    const r = (v: number) => Math.round(v * 1e4) / 1e4 + 0;
+    store.preview(setDimOverride, { key: drag.key, override: { offset: [r(perp), r(along)] } });
+  };
+  const onUp = () => {
+    if (!drag) return;
+    if (drag.moved) store.commit();
+    else setSelected(drag.key);
+    drag = undefined;
+  };
+
+  onSettled(() => {
+    const key = (e: KeyboardEvent) => {
+      const k = selected();
+      if (!k) return;
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        e.stopPropagation();
+        store.dispatch(setDimOverride, { key: k, override: { deleted: true } });
+        setSelected(undefined);
+      } else if (e.key === "Escape") {
+        e.stopPropagation();
+        setSelected(undefined);
+      }
+    };
+    // The labels take no pointer events (wheel zoom and handles work through them): a press on
+    // one is claimed here, before the viewport sees it.
+    const away = (e: PointerEvent) => {
+      const d = e.button === 0 && !e.shiftKey ? dimAt(e.clientX, e.clientY) : undefined;
+      if (d) onDown(d, e);
+      else setSelected(undefined);
+    };
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("pointerdown", away, true);
+    return () => {
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("pointerdown", away, true);
+    };
+  });
+  onCleanup(() => {
+    if (drag?.moved) store.cancel();
+  });
+
   return (
     <Show when={dims().length}>
-      <g class="dimensions">
+      <g
+        class="dimensions"
+        ref={(el) => {
+          layer = el;
+        }}
+      >
         <For each={dims()}>
           {(d) => {
-            const g = () => layoutDim(props.proj, d, rows().get(d.key) ?? 0, size());
+            const g = () => geometry(d);
             return (
-              <g class={["dim", `dim-${d.kind}`]} data-dim={d.key}>
+              <g
+                class={["dim", `dim-${d.kind}`, { selected: selected() === d.key }]}
+                data-dim={d.key}
+              >
                 <Show when={d.side !== 0}>
                   <line class="dim-ext" x1={g().a.x} y1={g().a.y} x2={g().la.x} y2={g().la.y} />
                   <line class="dim-ext" x1={g().b.x} y1={g().b.y} x2={g().lb.x} y2={g().lb.y} />

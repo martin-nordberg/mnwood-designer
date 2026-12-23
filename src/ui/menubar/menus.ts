@@ -60,6 +60,7 @@ export const MENUS: MenuDef[] = [
       "view.layout.quad",
       "#Show",
       "view.dimensions",
+      "view.restoreDims",
       "view.xray",
       "view.jointHighlight",
       "-",
