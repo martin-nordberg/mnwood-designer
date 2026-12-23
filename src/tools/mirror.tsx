@@ -12,7 +12,9 @@
 
 import { createSignal } from "solid-js";
 import { Vector3 } from "three";
+import { offerJointCopies } from "../app/jointCopy.ts";
 import { mirrorParts } from "../commands/linkCommands.ts";
+import { newId } from "../model/ids.ts";
 import { faceWorld, type WorldPlane } from "../model/transforms.ts";
 import type { Vec3 } from "../model/types.ts";
 import { type Candidates, partCandidates, snapOnPlane } from "../snapping/snap.ts";
@@ -55,9 +57,16 @@ export function mirrorTool(ctx: ToolContext): Tool {
   const mirror = (point: Vector3, normal: Vector3) => {
     const src = sources();
     const before = store.current();
-    const { command, args } = mirrorParts(src, point.toArray() as Vec3, normal.toArray() as Vec3);
+    const ids = Object.fromEntries(src.map((id) => [id, newId()]));
+    const { command, args } = mirrorParts(
+      src,
+      point.toArray() as Vec3,
+      normal.toArray() as Vec3,
+      ids,
+    );
     const r = store.dispatch(command, args);
     if (!r.ok) return void ui.notify(r.error, "error");
+    void offerJointCopies(ctx.session, ids);
     const copies = Object.keys(store.current().instances).filter((id) => !before.instances[id]);
     selection.set(copies.map((id) => ({ kind: "inst" as const, id })));
     setFirst(undefined);

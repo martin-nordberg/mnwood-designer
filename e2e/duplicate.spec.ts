@@ -117,3 +117,30 @@ test("mirror across an axis plane through a picked point [DUP-02]", async ({ pag
   const c = await boxOf(page, "Shelf 2");
   expect(c.min[2]).toBeCloseTo(56 - s.max[2], 3);
 });
+
+test("copying a jointed part offers to copy the joint, sharing its parameters [DUP-08]", async ({
+  page,
+}) => {
+  await page.goto("/?demo=table&e2e");
+  await ready(page);
+  await page.getByRole("combobox", { name: "Joint type" }).selectOption("mortiseTenon");
+  const leg = await viewPoint(page, "front", [19, 0, 15]);
+  await page.mouse.click(leg.x, leg.y);
+  const apron = await viewPoint(page, "front", [10, 0, 25]);
+  await page.mouse.click(apron.x, apron.y);
+  await page.locator(".tree-name", { hasText: "Front apron" }).click();
+  await page.keyboard.press("Control+d");
+  await page.keyboard.type("0, 0, -10");
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Copy the joint too?" });
+  await expect(dialog).toContainText("Mortise and tenon: Front apron 2 to Leg 2");
+  await dialog.getByRole("button", { name: "Copy joint" }).click();
+  const joints = () =>
+    page.evaluate(() => {
+      // biome-ignore lint/suspicious/noExplicitAny: test hook
+      const m = (window as any).__mnwd.session.store.current();
+      return Object.values(m.joints).map((j) => (j as { familyId: string }).familyId);
+    });
+  await expect.poll(async () => (await joints()).length).toBe(2);
+  expect(new Set(await joints()).size).toBe(1);
+});

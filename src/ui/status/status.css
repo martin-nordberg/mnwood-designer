@@ -124,6 +124,7 @@
 .dialog-message {
   margin: 0 0 0.8rem;
   line-height: 1.45;
+  white-space: pre-line;
 }
 .dialog-buttons {
   display: flex;

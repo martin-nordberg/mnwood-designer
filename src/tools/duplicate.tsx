@@ -6,6 +6,7 @@
 
 import { createSignal } from "solid-js";
 import { Box3, Vector3 } from "three";
+import { offerJointCopies } from "../app/jointCopy.ts";
 import { duplicateLinked, moveRotateMatrix } from "../commands/linkCommands.ts";
 import { newId } from "../model/ids.ts";
 import { matrixToAffine, worldBox } from "../model/transforms.ts";
@@ -112,10 +113,12 @@ export function duplicateTool(ctx: ToolContext): Tool {
     onUp(_p, click) {
       if (!previewing || click) return reset();
       const from = before ?? store.current();
+      const copies = ids ?? {};
       store.commit();
       previewing = false;
       reset();
       selectCopies(from);
+      void offerJointCopies(ctx.session, copies);
     },
     onKey(e) {
       if (e.key === "Escape" && (previewing || start)) {
@@ -130,9 +133,13 @@ export function duplicateTool(ctx: ToolContext): Tool {
       reset();
       const [x = 0, y = 0, z = 0, angle = 0] = values;
       const from = store.current();
+      ids = Object.fromEntries(sources().map((id) => [id, newId()]));
+      const copies = ids;
       const r = store.dispatch(duplicateLinked, args([x, y, z], angle));
-      if (!r.ok) ui.notify(r.error, "error");
-      else selectCopies(from);
+      ids = undefined;
+      if (!r.ok) return void ui.notify(r.error, "error");
+      selectCopies(from);
+      void offerJointCopies(ctx.session, copies);
     },
     dispose: reset,
   };
