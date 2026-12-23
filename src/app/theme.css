@@ -154,3 +154,10 @@ button.primary {
   max-height: 9rem;
   overflow: auto;
 }
+
+.file-error {
+  border: 1px solid #ff8a80;
+  padding: 0.5rem 0.75rem;
+  margin: 0.5rem 0;
+  font-size: 0.9rem;
+}

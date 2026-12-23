@@ -17,7 +17,7 @@
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
-    "types": ["bun", "vite/client", "vite-plugin-pwa/client"]
+    "types": ["bun", "vite/client", "vite-plugin-pwa/client", "wicg-file-system-access"]
   },
   "include": ["src", "tests", "e2e", "scripts", "vite.config.ts"]
 }
