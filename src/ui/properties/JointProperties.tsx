@@ -1,28 +1,37 @@
 /** Joint properties [PROP-03, JOIN-02, JOIN-07]: type, the two parts, parameters, reset. */
 
-import { For, Show, useContext } from "solid-js";
+import { For, Match, Show, Switch, useContext } from "solid-js";
 import { SessionContext } from "../../app/session.ts";
 import { resetJointParams, setJointParam } from "../../commands/partCommands.ts";
+import { JOINT_PARAMS, type ParamSpec } from "../../joints/params.ts";
+import { jointState } from "../../joints/state.ts";
 import { formatForSettings } from "../../model/format.ts";
 import type { JointId, ParamValue } from "../../model/types.ts";
 import { MeasureInput } from "../measure/MeasureInput.tsx";
 import { Check, Row, Section, useEdit } from "./fields.tsx";
-import { faceLabel, JOINT_NAMES, paramLabel } from "./labels.ts";
+import { faceLabel, JOINT_NAMES } from "./labels.ts";
 
-/** One parameter: auto, or a pinned value. Numbers are lengths at joinery precision. */
+/** One parameter: auto, or a pinned value. Lengths are at joinery precision. */
 export function ParamField(props: {
-  name: string;
+  spec: ParamSpec;
   value: ParamValue;
   onChange: (v: ParamValue) => void;
-  resolved?: number;
+  resolved?: number | boolean;
+  unmatched?: boolean;
 }) {
   const { store } = useContext(SessionContext);
   const s = () => store.model().settings;
   const isAuto = () => "auto" in props.value;
-  const pinned = () => ("value" in props.value ? props.value.value : undefined);
+  const current = () => ("value" in props.value ? props.value.value : props.resolved);
+  const shown = () => {
+    const v = current();
+    if (typeof v === "boolean") return v ? "Yes" : "No";
+    if (typeof v !== "number") return "auto";
+    return props.spec.kind === "count" ? String(v) : formatForSettings(v, s(), { joinery: true });
+  };
   return (
-    <Row label={paramLabel(props.name)}>
-      <div class="param">
+    <Row label={props.spec.label}>
+      <div class="param" data-param={props.spec.key}>
         <Check
           label="Auto"
           checked={isAuto()}
@@ -30,35 +39,50 @@ export function ParamField(props: {
             props.onChange(
               auto
                 ? { auto: true }
-                : {
-                    value:
-                      props.resolved ??
-                      (typeof pinned() === "number" ? (pinned() as number) : 0.25),
-                  },
+                : { value: props.resolved ?? (props.spec.kind === "bool" ? false : 0) },
             )
           }
         />
-        <Show
-          when={!isAuto() && typeof pinned() === "number"}
-          fallback={
-            <span class="prop-readonly">
-              {isAuto()
-                ? props.resolved !== undefined
-                  ? formatForSettings(props.resolved, s(), { joinery: true })
-                  : "auto"
-                : String(pinned())}
-            </span>
-          }
-        >
-          <MeasureInput
-            label={paramLabel(props.name)}
-            field="thickness"
-            joinery
-            slider={false}
-            value={pinned() as number}
-            settings={s()}
-            onCommit={(v) => props.onChange({ value: v })}
-          />
+        <Show when={!isAuto()} fallback={<span class="prop-readonly">{shown()}</span>}>
+          <Switch>
+            <Match when={props.spec.kind === "bool"}>
+              <Check
+                label={props.spec.label}
+                checked={current() === true}
+                onChange={(v) => props.onChange({ value: v })}
+              />
+            </Match>
+            <Match when={props.spec.kind === "count"}>
+              <input
+                type="number"
+                class="param-count"
+                min="1"
+                step="1"
+                aria-label={props.spec.label}
+                value={String(current() ?? 1)}
+                onChange={(e) => {
+                  const n = Math.round(Number(e.currentTarget.value));
+                  if (n >= 1) props.onChange({ value: n });
+                }}
+              />
+            </Match>
+            <Match when={props.spec.kind === "length"}>
+              <MeasureInput
+                label={props.spec.label}
+                field="thickness"
+                joinery
+                slider={false}
+                value={typeof current() === "number" ? (current() as number) : 0}
+                settings={s()}
+                onCommit={(v) => props.onChange({ value: v })}
+              />
+            </Match>
+          </Switch>
+        </Show>
+        <Show when={props.unmatched}>
+          <span class="param-warning" title="Not a size in the tool inventory [JOIN-08]">
+            No matching tool
+          </span>
         </Show>
       </div>
     </Row>
@@ -73,24 +97,49 @@ export function JointParams(props: { joint: JointId }) {
     const j = joint();
     return j ? store.model().jointFamilies[j.familyId] : undefined;
   };
+  const state = () => {
+    const j = joint();
+    return j ? jointState(store.model(), j) : undefined;
+  };
+  const resolved = () => {
+    const st = state();
+    return st?.ok ? st.resolved : undefined;
+  };
+  const specs = () => {
+    const j = joint();
+    if (!j) return [];
+    const r = resolved();
+    return JOINT_PARAMS[j.type].filter((p) => !p.when || r?.values[p.when] === true);
+  };
   return (
     <Show when={family()}>
       {(f) => (
         <>
-          <For each={Object.keys(f().params).sort()}>
-            {(key) => (
-              <ParamField
-                name={key}
-                value={f().params[key] ?? { auto: true }}
-                onChange={(value) => edit.run(setJointParam, { family: f().id, key, value })}
-              />
-            )}
-          </For>
-          <div class="prop-actions">
-            <button type="button" onClick={() => edit.run(resetJointParams, { family: f().id })}>
-              Reset to defaults
-            </button>
-          </div>
+          <Show when={state() && !state()?.ok}>
+            <p class="prop-problem" role="alert">
+              {(state() as { reason?: string } | undefined)?.reason}
+            </p>
+          </Show>
+          <Show when={specs().length} fallback={<p class="prop-sub">No parameters.</p>}>
+            <For each={specs()}>
+              {(spec) => (
+                <ParamField
+                  spec={spec}
+                  value={f().params[spec.key] ?? { auto: true }}
+                  resolved={resolved()?.values[spec.key]}
+                  unmatched={resolved()?.unmatched.includes(spec.key)}
+                  onChange={(value) =>
+                    edit.run(setJointParam, { family: f().id, key: spec.key, value })
+                  }
+                />
+              )}
+            </For>
+            <div class="prop-actions">
+              <button type="button" onClick={() => edit.run(resetJointParams, { family: f().id })}>
+                Reset to defaults
+              </button>
+            </div>
+          </Show>
         </>
       )}
     </Show>

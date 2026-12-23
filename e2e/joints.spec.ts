@@ -62,3 +62,34 @@ test("the Joint tool: type, host, guest; a bad spot says why [JOIN-01]", async (
   await page.keyboard.press("Control+z");
   await expect.poll(async () => (await joints(page)).length).toBe(0);
 });
+
+test("joint properties: auto values, pinning, no matching tool, reset [JOIN-02, JOIN-08, PROP-03]", async ({
+  page,
+}) => {
+  await page.goto("/?demo=table&e2e");
+  await ready(page);
+  await page.getByRole("combobox", { name: "Joint type" }).selectOption("mortiseTenon");
+  const leg = await frontPoint(page, [19, 0, 15]);
+  await page.mouse.click(leg.x, leg.y);
+  const apron = await frontPoint(page, [10, 0, 25]);
+  await page.mouse.click(apron.x, apron.y);
+  const props = page.locator(".shell-right");
+  const thickness = props.locator('[data-param="thickness"]');
+  await expect(thickness).toContainText("1/4");
+  await expect(props.locator('[data-param="haunchDepth"]')).toHaveCount(0);
+  // Pin it, then type a size no chisel has.
+  await thickness.getByRole("checkbox", { name: "Auto" }).uncheck();
+  const field = thickness.getByRole("textbox", { name: "Tenon thickness", exact: true });
+  await field.fill("0.3");
+  await field.press("Enter");
+  await expect(thickness).toContainText("No matching tool");
+  // A haunch shows its depth.
+  const haunch = props.locator('[data-param="haunch"]');
+  await haunch.getByRole("checkbox", { name: "Auto" }).uncheck();
+  await haunch.getByRole("checkbox", { name: "Haunch" }).check();
+  await expect(props.locator('[data-param="haunchDepth"]')).toBeVisible();
+  await props.getByRole("button", { name: "Reset to defaults" }).click();
+  await expect(thickness).not.toContainText("No matching tool");
+  await expect(thickness).toContainText("1/4");
+  await expect(props.locator('[data-param="haunchDepth"]')).toHaveCount(0);
+});

@@ -183,6 +183,14 @@ export function toolSizes(category: ToolCategory, units: Units): number[] {
   }
 }
 
+/** Dowel diameters with their stock lengths. */
+export function toolsFor(
+  _category: "dowels",
+  units: Units,
+): readonly { diameter: number; lengths: number[] }[] {
+  return toolsJson.dowels[units];
+}
+
 export const BISCUITS = toolsJson.biscuits;
 export const FLOATING_TENONS = toolsJson.floatingTenons.sizes;
 

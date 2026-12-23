@@ -45,7 +45,7 @@ export function ShapingFields(props: { inst: InstId; op: ShapingOpId }) {
                   <span class="prop-readonly">{edge().edges.join(", ")}</span>
                 </Row>
                 <ParamField
-                  name="size"
+                  spec={{ key: "size", label: "Size", kind: "length" }}
                   value={edge().params.size}
                   onChange={(size) => update({ params: { size } })}
                 />

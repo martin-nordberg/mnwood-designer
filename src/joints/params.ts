@@ -1,0 +1,164 @@
+/**
+ * Joint parameters [JOIN-02, JOIN-03, JOIN-08, PROP-03]. Each type lists its parameters; a value
+ * left on auto comes from the rules of thumb, recomputed from the parts every evaluation, so a
+ * tenon stays a third of the stock when the stock changes. Defaults snap to tool sizes; a pinned
+ * value that isn't a tool size is kept and marked "no matching tool".
+ */
+
+import { nearestTool, type ToolCategory, toolAtMost, toolsFor } from "../data/index.ts";
+import type { JointFamily, JointTypeId, ParamValue, Units } from "../model/types.ts";
+import type { Contact } from "./contact.ts";
+import { contactDirs } from "./registry.ts";
+
+export type ParamKind = "length" | "count" | "bool";
+
+export interface ParamSpec {
+  key: string;
+  label: string;
+  kind: ParamKind;
+  /** Snapped to these tool sizes [JOIN-08]. */
+  tool?: ToolCategory;
+  /** Shown only when this boolean parameter is on. */
+  when?: string;
+}
+
+export const JOINT_PARAMS: Record<JointTypeId, ParamSpec[]> = {
+  butt: [],
+  dowel: [
+    { key: "diameter", label: "Dowel diameter", kind: "length", tool: "dowels" },
+    { key: "count", label: "Dowels", kind: "count" },
+    { key: "length", label: "Dowel length", kind: "length" },
+  ],
+  mortiseTenon: [
+    { key: "thickness", label: "Tenon thickness", kind: "length", tool: "mortiseChisels" },
+    { key: "width", label: "Tenon width", kind: "length" },
+    { key: "length", label: "Tenon length", kind: "length" },
+    { key: "offset", label: "Offset from center", kind: "length" },
+    { key: "haunch", label: "Haunch", kind: "bool" },
+    { key: "haunchDepth", label: "Haunch depth", kind: "length", when: "haunch" },
+  ],
+  dado: [
+    { key: "width", label: "Width", kind: "length", tool: "dadoWidths" },
+    { key: "depth", label: "Depth", kind: "length" },
+    { key: "stopped", label: "Stopped", kind: "bool" },
+    { key: "stop", label: "Stop short by", kind: "length", when: "stopped" },
+  ],
+  groove: [
+    { key: "width", label: "Width", kind: "length", tool: "straightBits" },
+    { key: "depth", label: "Depth", kind: "length" },
+  ],
+  rabbet: [
+    { key: "width", label: "Width", kind: "length" },
+    { key: "depth", label: "Depth", kind: "length" },
+  ],
+};
+
+export type ParamValues = Record<string, number | boolean>;
+
+export interface JointCtx {
+  contact: Contact;
+  units: Units;
+  fitClearance: number;
+}
+
+/** Joint-scale rounding: down to 1/16″ or 1 mm. */
+export const roundDown = (v: number, units: Units) => {
+  const q = units === "in" ? 1 / 16 : 1;
+  return Math.max(q, Math.floor(v / q + 1e-9) * q);
+};
+
+/** The guest's cross-section: its thin and wide extents (along the frame's u or v). */
+export function guestSection(c: Contact): {
+  thin: "u" | "v";
+  wide: "u" | "v";
+  t: number;
+  w: number;
+} {
+  const gu = c.guest.u1 - c.guest.u0;
+  const gv = c.guest.v1 - c.guest.v0;
+  return gu <= gv ? { thin: "u", wide: "v", t: gu, w: gv } : { thin: "v", wide: "u", t: gv, w: gu };
+}
+
+const snapTool = (tool: ToolCategory, v: number, units: Units) => toolAtMost(tool, v, units) ?? v;
+
+/** The rules of thumb, from the two parts [JOIN-02]. */
+export function defaults(type: JointTypeId, ctx: JointCtx): ParamValues {
+  const { contact: c, units } = ctx;
+  const inch = units === "in";
+  const host = c.host.depth;
+  switch (type) {
+    case "butt":
+      return {};
+    case "dowel": {
+      const s = guestSection(c);
+      const diameter = snapTool("dowels", s.t / 2, units);
+      const lengths =
+        toolsFor("dowels", units).find((d) => Math.abs(d.diameter - diameter) < 1e-9)?.lengths ??
+        [];
+      // Into each part about two-thirds of the host's depth at most.
+      const fit = Math.min(host * (2 / 3), c.guest.depth / 2) * 2;
+      const length = lengths.filter((l) => l <= fit + 1e-9).at(-1) ?? roundDown(fit, units);
+      const spacing = inch ? 3 : 75;
+      const count = Math.max(s.w >= diameter * 6 ? 2 : 1, Math.round(s.w / spacing));
+      return { diameter, count, length };
+    }
+    case "mortiseTenon": {
+      const s = guestSection(c);
+      const thickness = snapTool("mortiseChisels", s.t / 3, units);
+      const shoulder = inch ? 0.375 : 10;
+      const width = Math.max(thickness, s.w - 2 * shoulder);
+      const length = roundDown(Math.min(host * (2 / 3), thickness * 5), units);
+      return {
+        thickness,
+        width,
+        length,
+        offset: 0,
+        haunch: false,
+        haunchDepth: roundDown(length / 3, units),
+      };
+    }
+    case "dado": {
+      const width = nearestTool("dadoWidths", c.size[contactDirs(c).short], units).size;
+      return { width, depth: roundDown(host / 3, units), stopped: false, stop: inch ? 0.375 : 10 };
+    }
+    case "groove": {
+      const width = nearestTool("straightBits", c.size[contactDirs(c).short], units).size;
+      return { width, depth: roundDown(Math.min(host / 3, inch ? 0.375 : 10), units) };
+    }
+    case "rabbet": {
+      const width = c.size[contactDirs(c).short];
+      return { width, depth: roundDown(host / 2, units) };
+    }
+  }
+}
+
+export interface Resolved {
+  values: ParamValues;
+  /** Keys whose value isn't a tool size [JOIN-08]. */
+  unmatched: string[];
+  auto: Record<string, boolean>;
+}
+
+/** The values the joint is built with: pinned ones as typed, the rest from the rules. */
+export function resolveParams(
+  type: JointTypeId,
+  params: JointFamily["params"],
+  ctx: JointCtx,
+): Resolved {
+  const d = defaults(type, ctx);
+  const values: ParamValues = {};
+  const unmatched: string[] = [];
+  const auto: Record<string, boolean> = {};
+  for (const spec of JOINT_PARAMS[type]) {
+    const p: ParamValue = params[spec.key] ?? { auto: true };
+    const isAuto = "auto" in p;
+    auto[spec.key] = isAuto;
+    const v = isAuto ? d[spec.key] : p.value;
+    if (typeof v === "number" || typeof v === "boolean") values[spec.key] = v;
+    else if (d[spec.key] !== undefined) values[spec.key] = d[spec.key] as number | boolean;
+    const n = values[spec.key];
+    if (spec.tool && typeof n === "number" && !nearestTool(spec.tool, n, ctx.units).matched)
+      unmatched.push(spec.key);
+  }
+  return { values, unmatched, auto };
+}
