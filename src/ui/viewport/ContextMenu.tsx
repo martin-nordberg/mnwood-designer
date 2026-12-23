@@ -12,6 +12,7 @@ const PART_ITEMS = [
   "-",
   "sel.hide",
   "sel.isolate",
+  "sel.makeUnique",
   "sel.lock",
   "-",
   "view.fitSelection",

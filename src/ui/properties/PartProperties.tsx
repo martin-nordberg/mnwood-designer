@@ -9,6 +9,7 @@ import { Euler, Quaternion } from "three";
 import { SessionContext } from "../../app/session.ts";
 import { stockSizes } from "../../app/ui.ts";
 import { positionLimits, sizeLimit } from "../../collision/limits.ts";
+import { makeUnique } from "../../commands/linkCommands.ts";
 import {
   moveTo,
   setRotation,
@@ -244,6 +245,13 @@ export function PartProperties(props: { inst: InstId }) {
                     <span class="prop-readonly">
                       {l().index} of {l().count}
                     </span>
+                    <button
+                      type="button"
+                      class="link"
+                      onClick={() => edit.run(makeUnique, { inst: props.inst })}
+                    >
+                      Make unique
+                    </button>
                   </Row>
                 )}
               </Show>

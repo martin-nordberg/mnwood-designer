@@ -4,6 +4,8 @@
  */
 
 import { type Accessor, createSignal } from "solid-js";
+import { deleteParts } from "../commands/clipboardCommands.ts";
+import { makeUnique } from "../commands/linkCommands.ts";
 import { setSettings, setUcsOrigin } from "../commands/modelCommands.ts";
 import { updateInstances } from "../commands/partCommands.ts";
 import type { PartKind } from "../model/types.ts";
@@ -126,6 +128,11 @@ const DEFS: Def[] = [
   ...TOOLS.map(([tool, label, shortcut]) => ({ id: `tool.${tool}`, label, shortcut })),
   { id: "sel.hide", label: "Hide", hint: "Hide the selected parts" },
   { id: "sel.isolate", label: "Isolate", hint: "Show only the selected parts" },
+  {
+    id: "sel.makeUnique",
+    label: "Make unique",
+    hint: "Unlink the selected copy: it gets its own size, joints and shaping [DUP-09]",
+  },
   {
     id: "sel.lock",
     label: "Lock",
@@ -273,6 +280,39 @@ export function createActions(session: Session): ActionRegistry {
     });
   const selected = () => session.selection.instances();
   const hasSelection = () => selected().length > 0;
+  /** Delete: a linked copy asks "this one or all of them" [DUP-07.3]. */
+  const deleteSelection = async () => {
+    const m = store.current();
+    const ids = selected();
+    if (!ids.length) return clipboard.remove();
+    const chosen = new Set(ids);
+    const groups = new Set(ids.flatMap((id) => m.instances[id]?.link?.groupId ?? []));
+    const partners = Object.values(m.instances).filter(
+      (i) => i.link && groups.has(i.link.groupId) && !chosen.has(i.id),
+    );
+    if (!partners.length) return clipboard.remove();
+    const all = ids.length + partners.length;
+    const answer = await session.dialogs.ask({
+      title: "Delete linked copies?",
+      message: `${ids.length === 1 ? "This part has" : "These parts have"} ${partners.length} more linked ${partners.length === 1 ? "copy" : "copies"}.`,
+      buttons: [
+        { label: ids.length === 1 ? "This one" : "These ones", value: "one", primary: true },
+        { label: `All ${all}`, value: "all" },
+        { label: "Cancel", value: "cancel" },
+      ],
+      dismissValue: "cancel",
+    });
+    if (answer === "cancel") return false;
+    const r = store.dispatch(deleteParts, {
+      insts: answer === "all" ? [...ids, ...partners.map((p) => p.id)] : ids,
+    });
+    if (!r.ok) {
+      ui.notify(r.error, "error");
+      return false;
+    }
+    session.selection.clear();
+    return true;
+  };
   // Ctrl+D starts the Duplicate tool on the selection [DUP-01].
   registry.bind("edit.duplicate", {
     run: () => ui.setTool("duplicate"),
@@ -313,7 +353,16 @@ export function createActions(session: Session): ActionRegistry {
   const someSelected = () => session.selection.instances().length > 0;
   registry.bind("edit.copy", { run: () => clipboard.copy(), enabled: someSelected });
   registry.bind("edit.cut", { run: () => clipboard.cut(), enabled: someSelected });
-  registry.bind("edit.delete", { run: () => clipboard.remove(), enabled: someSelected });
+  registry.bind("edit.delete", { run: () => void deleteSelection(), enabled: someSelected });
+  registry.bind("sel.makeUnique", {
+    run: () => {
+      for (const id of selected()) {
+        const r = store.dispatch(makeUnique, { inst: id });
+        if (!r.ok) ui.notify(r.error, "error");
+      }
+    },
+    enabled: () => selected().some((id) => !!store.model().instances[id]?.link),
+  });
   registry.bind("edit.paste", { run: () => void clipboard.pasteFromSystem(false) });
   registry.bind("edit.pasteAtCursor", { run: () => void clipboard.pasteFromSystem(true) });
   registry.bind("edit.selectAll", {
