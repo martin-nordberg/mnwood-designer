@@ -88,6 +88,16 @@ export const jointContributions: ContributionSource = (model, instId) =>
           add: side.add.map((s) => toLocal(s, contact, role)),
           cut: side.cut.map((s) => toLocal(s, contact, role)),
           extensions: role === "guest" ? extensionsOf(build, contact) : [],
+          footprint: [
+            {
+              face: role === "host" ? contact.hostFace : contact.guestFace,
+              ...boxUnder(
+                role === "host" ? contact.toHost : contact.toGuest,
+                [0, 0, 0],
+                [contact.size.u, contact.size.v, 0],
+              ),
+            },
+          ],
         },
       };
     });

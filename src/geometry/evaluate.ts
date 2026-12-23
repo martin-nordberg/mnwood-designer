@@ -24,6 +24,15 @@ import { type Arena, withArena } from "./kernel/arena.ts";
 import type { Kernel, MeshData, Solid } from "./kernel/interface.ts";
 import { buildBlank, segmentsFor } from "./parts/blank.ts";
 import {
+  cutterProfile,
+  edgeFrame,
+  edgeMatrix,
+  edgeOpSize,
+  type Footprint,
+  stopIntervals,
+  taperPlanes,
+} from "./shaping.ts";
+import {
   baseTagTable,
   FIRST_DYNAMIC_TAG,
   faceTag,
@@ -60,6 +69,8 @@ export interface JointContribution {
   cut: SolidSpec[];
   /** Length added beyond L- or L+ (tenons, tongues) [§5.4]. */
   extensions: { face: "L-" | "L+"; length: number }[];
+  /** Where the mating part sits on this part's face, for automatic shaping stops [SHAPE-08]. */
+  footprint?: Footprint[];
 }
 
 /** Supplies the contributions of every joint on an instance; joints/ registers the real one. */
@@ -70,11 +81,18 @@ export type ContributionSource = (
 
 export const noContributions: ContributionSource = () => [];
 
+/** A shaping op without its ID (IDs don't shape anything; linked copies share keys). */
+export type ShapingInput = ShapingOp extends infer T
+  ? T extends unknown
+    ? Omit<T, "id">
+    : never
+  : never;
+
 export interface EvalInputs {
   part: {
     kind: PartDefinition["kind"];
     shape: PartDefinition["shape"];
-    shaping: Omit<ShapingOp, "id">[];
+    shaping: ShapingInput[];
   };
   contributions: JointContribution[];
   chordError: number;
@@ -97,7 +115,7 @@ export function evalInputs(
       part: {
         kind: def.kind,
         shape: def.shape,
-        shaping: def.shaping.map(({ id: _id, ...op }) => op),
+        shaping: def.shaping.map(({ id: _id, ...op }) => op as ShapingInput),
       },
       contributions: entries.map((e) => e.contribution),
       chordError: CHORD_ERROR[model.settings.units],
@@ -201,7 +219,51 @@ export function evaluatePart(k: Kernel, inputs: EvalInputs): EvaluatedPart {
       }
     });
 
-    // 3 and 4 (taper and shaping) are added by the shaping module (Phase 1H).
+    // 3. Tapers [SHAPE-03].
+    inputs.part.shaping.forEach((op, index) => {
+      if (op.type !== "taper") return;
+      try {
+        for (const p of taperPlanes(size, op))
+          solid = a.own(k.trimByPlane(solid, p.normal, p.offset));
+      } catch (e) {
+        errors.push({ feature: `shaping ${index}`, message: String(e) });
+      }
+    });
+
+    // 4. Edge cutters (roundover, chamfer), stopped at joints or by hand [SHAPE-01, SHAPE-02,
+    //    SHAPE-08, SHAPE-09]; one subtract for all of them.
+    const footprints = inputs.contributions.flatMap((c) => c.footprint ?? []);
+    const shapers: Solid[] = [];
+    inputs.part.shaping.forEach((op, index) => {
+      if (op.type === "taper") return;
+      try {
+        const r = edgeOpSize(op, size, inputs.chordError);
+        const profile = cutterProfile(op.type, r, inputs.chordError);
+        const tag = nextTag();
+        let any = false;
+        for (const edge of op.edges) {
+          const f = edgeFrame(edge);
+          for (const [from, to] of stopIntervals(size, f, op.stops, footprints, r)) {
+            const c = a.own(k.extrude([profile], to - from));
+            shapers.push(
+              a.own(k.tag(a.own(k.transform(c, edgeMatrix(size, f, from, to - from))), tag)),
+            );
+            any = true;
+          }
+        }
+        if (any) tagTable.push({ kind: "shaping", index });
+        else tagTable.push({ kind: "none" });
+      } catch (e) {
+        errors.push({ feature: `shaping ${index}`, message: String(e) });
+      }
+    });
+    if (shapers.length) {
+      try {
+        solid = a.own(k.subtract(solid, shapers));
+      } catch (e) {
+        errors.push({ feature: "shaping", message: String(e) });
+      }
+    }
 
     // 5. Joint cuts, batched into one subtract.
     const cutters: Solid[] = [];
