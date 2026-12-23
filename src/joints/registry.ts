@@ -60,6 +60,38 @@ function channel(kind: "dado" | "groove") {
   };
 }
 
+function dovetailType(id: JointTypeId, label: string, corner = false): JointTypeInfo {
+  return {
+    id,
+    label,
+    category: "wood",
+    roles: {
+      host: "the pins board (a drawer front or box end)",
+      guest: "the tails board (a drawer or box side), its end against the host",
+    },
+    validPlacement(c, m) {
+      const tol = eps(m.settings.units);
+      if (!onEnd(c))
+        return no("Dovetails go on the end of the tails board: its end must meet the host.");
+      if (!guestInsideHost(c, tol))
+        return no("The tails board's end must lie within the host's face.");
+      if (corner && !atCorner(c, tol))
+        return no(
+          "A secret mitered dovetail is at a corner: the tails board must be flush with the host's end.",
+        );
+      return ok;
+    },
+  };
+}
+
+/** The guest's thickness reaches an edge of the host's face (an outside corner). */
+function atCorner(c: Contact, tol: number): boolean {
+  const thin = c.guest.u1 - c.guest.u0 <= c.guest.v1 - c.guest.v0 ? "u" : "v";
+  const [g0, g1] = thin === "u" ? [c.guest.u0, c.guest.u1] : [c.guest.v0, c.guest.v1];
+  const [h0, h1] = thin === "u" ? [c.host.u0, c.host.u1] : [c.host.v0, c.host.v1];
+  return Math.abs(g0 - h0) <= tol || Math.abs(g1 - h1) <= tol;
+}
+
 export const JOINT_TYPES: Record<JointTypeId, JointTypeInfo> = {
   butt: {
     id: "butt",
@@ -115,6 +147,9 @@ export const JOINT_TYPES: Record<JointTypeId, JointTypeInfo> = {
     },
     validPlacement: () => ok,
   },
+  throughDovetail: dovetailType("throughDovetail", "Through dovetail"),
+  halfBlindDovetail: dovetailType("halfBlindDovetail", "Half-blind dovetail"),
+  secretMiteredDovetail: dovetailType("secretMiteredDovetail", "Secret mitered dovetail", true),
   dado: {
     id: "dado",
     label: "Dado",

@@ -324,3 +324,5 @@ JOINT_BUILDERS.rabbet = ({ contact: c, fitClearance: k, units }, p) => {
       : [h[0] - SKIN, h[0] + w];
   return channel(c, k, other(edgeDir), across, num(p.depth));
 };
+
+import "./dovetail.ts"; // registers the dovetail builders

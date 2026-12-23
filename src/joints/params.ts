@@ -15,6 +15,7 @@ import {
 } from "../data/index.ts";
 import type { JointFamily, JointTypeId, ParamValue, Units } from "../model/types.ts";
 import type { Contact } from "./contact.ts";
+import { dovetailDefaults } from "./dovetail.ts";
 import { contactDirs } from "./registry.ts";
 
 export type ParamKind = "length" | "count" | "bool";
@@ -59,6 +60,26 @@ export const JOINT_PARAMS: Record<JointTypeId, ParamSpec[]> = {
     { key: "width", label: "Tenon width", kind: "length" },
     { key: "length", label: "Tenon length", kind: "length", tool: "looseTenonLength" },
     { key: "count", label: "Tenons", kind: "count" },
+  ],
+  throughDovetail: [
+    { key: "count", label: "Tails", kind: "count" },
+    { key: "slope", label: "Slope (1 in …)", kind: "count" },
+    { key: "halfPin", label: "Half pins", kind: "length" },
+    { key: "pin", label: "Pins", kind: "length", tool: "chisels" },
+  ],
+  halfBlindDovetail: [
+    { key: "count", label: "Tails", kind: "count" },
+    { key: "slope", label: "Slope (1 in …)", kind: "count" },
+    { key: "halfPin", label: "Half pins", kind: "length" },
+    { key: "pin", label: "Pins", kind: "length", tool: "chisels" },
+    { key: "lap", label: "Lap", kind: "length" },
+  ],
+  secretMiteredDovetail: [
+    { key: "count", label: "Tails", kind: "count" },
+    { key: "slope", label: "Slope (1 in …)", kind: "count" },
+    { key: "halfPin", label: "Half pins", kind: "length" },
+    { key: "pin", label: "Pins", kind: "length", tool: "chisels" },
+    { key: "lap", label: "Lap", kind: "length" },
   ],
   dado: [
     { key: "width", label: "Width", kind: "length", tool: "dadoWidths" },
@@ -172,6 +193,11 @@ export function defaults(type: JointTypeId, ctx: JointCtx): ParamValues {
       const count = s.w >= width * 3 + (inch ? 1 : 25) ? 2 : 1;
       return { thickness, width, length, count };
     }
+    case "throughDovetail":
+      return dovetailDefaults(c, units, false);
+    case "halfBlindDovetail":
+    case "secretMiteredDovetail":
+      return dovetailDefaults(c, units, true);
     case "dado": {
       const width = nearestTool("dadoWidths", c.size[contactDirs(c).short], units).size;
       return { width, depth: roundDown(host / 3, units), stopped: false, stop: inch ? 0.375 : 10 };
