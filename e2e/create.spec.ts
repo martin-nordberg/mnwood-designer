@@ -82,7 +82,7 @@ test("drag a board in the Front view: L along the longer side, stock thickness t
   await single(page, "Front");
   await page.getByRole("button", { name: "Board" }).click();
   await expect(page.locator(".status-prompt")).toContainText("Drag a rectangle to create a board");
-  await drag(page, await at(page, "front", [30, 0, 2]), await at(page, "front", [54, 0, 5.5]));
+  await drag(page, await at(page, "front", [30, 0, 12]), await at(page, "front", [54, 0, 15.5]));
   // Live size while dragging.
   await expect(page.locator(".create-size")).toHaveText('24" × 3 1/2"');
   await page.mouse.up();
@@ -93,7 +93,7 @@ test("drag a board in the Front view: L along the longer side, stock thickness t
     kind: "board",
     shape: { length: 24, width: 3.5, thickness: 0.75 },
   });
-  expect(n.box).toEqual({ min: [30, -0.75, 2], max: [54, 0, 5.5] });
+  expect(n.box).toEqual({ min: [30, -0.75, 12], max: [54, 0, 15.5] });
   await expect(
     page.locator(".shell-right").getByRole("combobox", { name: "Part name" }),
   ).toHaveValue("Board 1");
@@ -129,12 +129,12 @@ test("starting on a face puts the new part flush on it; cylinders take the diame
   await single(page, "Top");
   await page.getByRole("button", { name: "Board" }).click();
   // In the Top view, over the table top (z 27.25..28).
-  await drag(page, await at(page, "top", [2, 2, 28]), await at(page, "top", [12, 5, 28]));
+  await drag(page, await at(page, "top", [5, 5, 28]), await at(page, "top", [13, 11, 28]));
   await page.mouse.up();
-  expect((await newest(page)).box).toEqual({ min: [2, 2, 28], max: [12, 5, 28.75] });
+  expect((await newest(page)).box).toEqual({ min: [5, 5, 28], max: [13, 11, 28.75] });
   // Empty space in the Top view: the UCS plane (z = 0), extruding up toward the viewer.
   await page.getByRole("button", { name: "Cylinder" }).click();
-  await drag(page, await at(page, "top", [30, 3, 0]), await at(page, "top", [38, 3.5, 0]));
+  await drag(page, await at(page, "top", [30, -6, 0]), await at(page, "top", [38, -5.5, 0]));
   await page.mouse.up();
   const c = await newest(page);
   expect(c).toMatchObject({
@@ -142,7 +142,33 @@ test("starting on a face puts the new part flush on it; cylinders take the diame
     kind: "cylinder",
     shape: { length: 8, diameter: 0.375 },
   });
-  expect(c.box).toEqual({ min: [30, 2.8125, 0], max: [38, 3.1875, 0.375] });
+  expect(c.box).toEqual({ min: [30, -6.1875, 0], max: [38, -5.8125, 0.375] });
+});
+
+test("the pointer snaps to corners, with a marker; Shift turns snapping off [SEL-16, SEL-18]", async ({
+  page,
+}) => {
+  await single(page, "Front");
+  await page.getByRole("button", { name: "Board" }).click();
+  // Near Leg 1's top outside corner (0, 27.25), a few pixels off.
+  const corner = await at(page, "front", [0, 0, 27.25]);
+  await page.mouse.move(corner.x + 4, corner.y + 3);
+  await page.mouse.move(corner.x + 5, corner.y + 3);
+  await expect(page.locator('.snap-marker[data-snap="vertex"]')).toBeVisible();
+  // Drag from the corner: the new board starts exactly there.
+  await page.mouse.down();
+  const end = await at(page, "front", [-12, 0, 33]);
+  await page.mouse.move(end.x, end.y, { steps: 4 });
+  await page.mouse.up();
+  const b = await newest(page);
+  expect(b.box?.max[0]).toBe(0);
+  expect(b.box?.min[2]).toBe(27.25);
+  // With Shift, no marker and no snapping.
+  await page.keyboard.down("Shift");
+  await page.mouse.move(corner.x + 4, corner.y + 3);
+  await page.mouse.move(corner.x + 5, corner.y + 3);
+  await expect(page.locator(".snap-marker")).toHaveCount(0);
+  await page.keyboard.up("Shift");
 });
 
 test("a custom stock size can be typed [SEL-02]; panels pick a sheet material [PART-03]", async ({

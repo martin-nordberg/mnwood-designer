@@ -9,6 +9,7 @@ import type { Command } from "../commands/command.ts";
 import { moveBy, rotateAbout, setSize } from "../commands/partCommands.ts";
 import { bodySize, faceAxis, faceSign } from "../model/transforms.ts";
 import type { Axis, Model, Vec3 } from "../model/types.ts";
+import type { Guide } from "../snapping/snap.ts";
 import type { P2 } from "./boxSelect.ts";
 import { snapTo } from "./createMath.ts";
 import { AXIS_NAMES, type Glyph, type HandleSet } from "./handles.ts";
@@ -23,7 +24,15 @@ export interface DragCommand {
   what: string;
   value: number;
   angle?: boolean;
+  /** A flush-alignment guide when the drag snapped to another part [SEL-16]. */
+  guide?: Guide;
 }
+
+export type Aligner = (
+  dir: Vector3,
+  moving: readonly Vector3[],
+  delta: number,
+) => { delta: number; guide: Guide } | undefined;
 
 export interface DragInput {
   model: Model;
@@ -39,6 +48,8 @@ export interface DragInput {
   angle: number;
   step: number;
   snap: boolean;
+  /** Flush alignment with other parts, tried before increments. */
+  align?: Aligner;
 }
 
 const AXIS_LABEL: Record<Axis, string> = { L: "Length", W: "Width", T: "Thickness" };
@@ -49,16 +60,20 @@ export function dragCommand(d: DragInput): DragCommand | undefined {
   const dy = d.now.y - d.start.y;
   const snap = (v: number) => (d.snap ? snapTo(v, d.step) : v);
   switch (g.kind) {
-    case "stretch":
-      return stretchTo(
-        d.model,
-        g,
-        (dx * g.unit.x + dy * g.unit.y) / g.pxPerUnit,
-        d.snap ? d.step : 0,
-      );
+    case "stretch": {
+      const delta = (dx * g.unit.x + dy * g.unit.y) / g.pxPerUnit;
+      const a = d.snap ? d.align?.(g.spec.dir, [g.spec.anchor], delta) : undefined;
+      if (a) {
+        const c = stretchTo(d.model, g, a.delta, 0);
+        return c && { ...c, guide: a.guide };
+      }
+      return stretchTo(d.model, g, delta, d.snap ? d.step : 0);
+    }
     case "move": {
-      const dist = snap((dx * g.unit.x + dy * g.unit.y) / g.pxPerUnit);
-      return moveAlong(d.set, g.dir, dist, `Move ${AXIS_NAMES[g.axis]}`);
+      const raw = (dx * g.unit.x + dy * g.unit.y) / g.pxPerUnit;
+      const a = d.snap ? d.align?.(g.dir, [d.set.box.min, d.set.box.max], raw) : undefined;
+      const c = moveAlong(d.set, g.dir, a ? a.delta : snap(raw), `Move ${AXIS_NAMES[g.axis]}`);
+      return a ? { ...c, guide: a.guide } : c;
     }
     case "plane": {
       // Screen motion to world, then the components in the view's plane.

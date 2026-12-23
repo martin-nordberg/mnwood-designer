@@ -22,7 +22,9 @@ import { newId } from "../model/ids.ts";
 import { placementMatrix, worldMatrix } from "../model/transforms.ts";
 import { project } from "../render/projection.ts";
 import { isStandard } from "../render/views.ts";
+import { type Candidates, partCandidates, type SnapResult, snapOnPlane } from "../snapping/snap.ts";
 import { OverlayText } from "../ui/overlay/overlays.tsx";
+import { SnapGuides, SnapMarker } from "../ui/overlay/SnapMarker.tsx";
 import {
   choosePlane,
   type DrawPlane,
@@ -30,7 +32,6 @@ import {
   partFromRect,
   type Rect,
   rayOnPlane,
-  snapTo,
   toPlane,
 } from "./createMath.ts";
 import type { Tool, ToolContext, ToolPointer } from "./tool.ts";
@@ -71,15 +72,70 @@ export function createTool(ctx: ToolContext): Tool {
   const fmt = (v: number) => formatForSettings(v, settings(), { withUnit: true });
   const spec = () => ui.create();
 
-  const planePoint = (p: ToolPointer) => {
-    if (!plane) return undefined;
+  // Snap candidates from the visible parts, rebuilt when the model changes.
+  let candidates: { model: unknown; c: Candidates } | undefined;
+  const candidatesNow = () => {
+    const m = store.current();
+    if (candidates?.model !== m) {
+      const iso = ui.isolated();
+      const shown = Object.values(m.instances).filter((i) => i.visible && (!iso || iso.has(i.id)));
+      candidates = {
+        model: m,
+        c: partCandidates(
+          m,
+          shown.map((i) => i.id),
+        ),
+      };
+    }
+    return candidates.c;
+  };
+  const [marker, setMarker] = createSignal<(SnapResult & { vp: number }) | undefined>(undefined, {
+    ownedWrite: true,
+  });
+
+  /** The pointer on the plane, snapped [SEL-16, SEL-18]; Shift turns snapping off. */
+  const planePoint = (p: ToolPointer, on: DrawPlane | undefined = plane) => {
+    if (!on) return undefined;
     const ray = ctx.renderer.worldAt(p.vp, p.x, p.y);
-    const at = rayOnPlane(plane, ray, ctx.renderer.basisOf(p.vp).dir);
+    const at = rayOnPlane(on, ray, ctx.renderer.basisOf(p.vp).dir);
     if (!at) return undefined;
-    const c = toPlane(plane, at);
-    // Increment snapping [SEL-18]; Shift turns it off.
-    const step = p.shift ? 0 : settings().sliderStep;
-    return { a: snapTo(c.a, step), b: snapTo(c.b, step) };
+    if (p.shift) {
+      setMarker(undefined);
+      return toPlane(on, at);
+    }
+    const snap = snapOnPlane({
+      raw: at,
+      plane: on,
+      pointer: { x: p.x, y: p.y },
+      toScreen: (v) => ctx.renderer.toScreen(p.vp, v),
+      candidates: candidatesNow(),
+      unitsPerPx: ctx.renderer.frameOf(p.vp).unitsPerPx,
+      step: settings().sliderStep,
+    });
+    setMarker({ ...snap, vp: p.vp.id });
+    return toPlane(on, snap.point);
+  };
+
+  /** The creation plane for a press here [SEL-06, SEL-07]. */
+  const planeFor = (p: ToolPointer): DrawPlane => {
+    const hit = p.hit();
+    const m = store.current();
+    const dir = ctx.renderer.basisOf(p.vp).dir;
+    let face: Parameters<typeof choosePlane>[3];
+    if (hit) {
+      // Grid lines up with the UCS: the plane origin is the UCS origin projected onto the face.
+      const ucs = new Vector3(...m.ucsOrigin);
+      const point = ucs.addScaledVector(hit.normal, -ucs.clone().sub(hit.point).dot(hit.normal));
+      const world = worldMatrix(m, hit.instId);
+      const along = new Vector3().setFromMatrixColumn(world, 0).normalize();
+      const alt = new Vector3().setFromMatrixColumn(world, 1).normalize();
+      face = {
+        point,
+        normal: hit.normal.clone(),
+        along: Math.abs(along.dot(hit.normal)) < 0.5 ? along : alt,
+      };
+    }
+    return choosePlane(dir, isStandard(p.vp.kind), m.ucsOrigin, face);
   };
 
   const showGhost = (g: NewPartGeometry | undefined) => {
@@ -113,6 +169,7 @@ export function createTool(ctx: ToolContext): Tool {
   };
 
   const reset = () => {
+    setMarker(undefined);
     plane = undefined;
     rect = undefined;
     setDragging(false);
@@ -145,25 +202,11 @@ export function createTool(ctx: ToolContext): Tool {
         ? "Release to create; type L, W for an exact size; Shift: no snapping; Esc cancels"
         : `Drag a rectangle to create a ${what}; start on a face to sit on it`;
     },
+    onHover(p) {
+      planePoint(p, planeFor(p));
+    },
     onDown(p) {
-      const hit = p.hit();
-      const m = store.current();
-      const dir = ctx.renderer.basisOf(p.vp).dir;
-      let face: Parameters<typeof choosePlane>[3];
-      if (hit) {
-        // Grid lines up with the UCS: the plane origin is the UCS origin projected onto the face.
-        const ucs = new Vector3(...m.ucsOrigin);
-        const point = ucs.addScaledVector(hit.normal, -ucs.clone().sub(hit.point).dot(hit.normal));
-        const world = worldMatrix(m, hit.instId);
-        const along = new Vector3().setFromMatrixColumn(world, 0).normalize();
-        const alt = new Vector3().setFromMatrixColumn(world, 1).normalize();
-        face = {
-          point,
-          normal: hit.normal.clone(),
-          along: Math.abs(along.dot(hit.normal)) < 0.5 ? along : alt,
-        };
-      }
-      plane = choosePlane(dir, isStandard(p.vp.kind), m.ucsOrigin, face);
+      plane = planeFor(p);
       const c = planePoint(p);
       if (!c) {
         plane = undefined;
@@ -224,8 +267,19 @@ export function createTool(ctx: ToolContext): Tool {
             : `${fmt(g.along.length)} × ${fmt(g.along.width)}`;
         return { ...s, text };
       };
+      const mk = () => marker();
       return (
         <>
+          {mk()?.vp === props.proj.id ? (
+            <>
+              <SnapGuides proj={props.proj} guides={mk()?.guides ?? []} />
+              <SnapMarker
+                proj={props.proj}
+                kind={mk()?.kind ?? "free"}
+                point={mk()?.point ?? { x: 0, y: 0, z: 0 }}
+              />
+            </>
+          ) : null}
           {label() ? (
             <OverlayText
               x={label()?.x ?? 0}

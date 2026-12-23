@@ -38,7 +38,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("stretch arrows keep the opposite face; the prompt shows the size; one undo step [SEL-14]", async ({
+test("stretch arrows keep the opposite face and snap flush with other parts; one undo step [SEL-14, SEL-16]", async ({
   page,
 }) => {
   const front = page.locator('.viewport-frame[data-view="front"]');
@@ -50,12 +50,14 @@ test("stretch arrows keep the opposite face; the prompt shows the size; one undo
     const r = (window as any).__mnwd.renderer;
     return r.frameOf(r.getViewports().find((v: { kind: string }) => v.kind === "front")).unitsPerPx;
   });
-  // Drag 2 inches outward (+X).
+  // Drag 2 inches outward (+X): the end (x 18.25 → 20.25) lands near the legs' outside faces
+  // (x 20) and snaps flush with them, with a guide.
   await dragBy(page, await center(handle), 2 / upp, 0);
   await expect(page.locator(".status-prompt")).toContainText("Length");
+  await expect(page.locator(".snap-guide").first()).toBeAttached();
   await page.mouse.up();
   const after = await shelf(page);
-  expect(after.shape.length).toBeCloseTo(before.shape.length + 2, 3);
+  expect(after.shape.length).toBeCloseTo(before.shape.length + 1.75, 6);
   expect(after.box.min[0]).toBe(before.box.min[0]);
   expect(after.undo).toBe("Resize Shelf");
   await page.keyboard.press("Control+z");

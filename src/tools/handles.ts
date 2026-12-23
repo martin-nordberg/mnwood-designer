@@ -29,6 +29,7 @@ export interface StretchSpec {
 export interface HandleSet {
   insts: InstId[];
   center: Vector3;
+  box: Box3;
   stretch: StretchSpec[];
 }
 
@@ -84,7 +85,7 @@ export function handleSet(model: Model, insts: readonly InstId[]): HandleSet | u
       }
     }
   }
-  return { insts: ids, center: box.getCenter(new Vector3()), stretch };
+  return { insts: ids, center: box.getCenter(new Vector3()), box, stretch };
 }
 
 /** Screen vector (x right, y down) per world unit along `d`, in pixels. */

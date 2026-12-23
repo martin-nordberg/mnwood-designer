@@ -9,8 +9,17 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { formatForSettings } from "../model/format.ts";
 import type { Model } from "../model/types.ts";
 import { snapshot } from "../render/projection.ts";
+import { alignAlong, type Candidates, partCandidates, SNAP_PX } from "../snapping/snap.ts";
+import { SnapGuides } from "../ui/overlay/SnapMarker.tsx";
 import { boxMode, boxSelect, normalizeRect, type P2 } from "./boxSelect.ts";
-import { type DragCommand, dragCommand, moveAlong, rotateBy, stretchTo } from "./handleDrag.ts";
+import {
+  type Aligner,
+  type DragCommand,
+  dragCommand,
+  moveAlong,
+  rotateBy,
+  stretchTo,
+} from "./handleDrag.ts";
 import {
   AXIS_NAMES,
   type Glyph,
@@ -35,6 +44,7 @@ interface HandleDrag {
   unitsPerPx: number;
   view: { right: number[]; up: number[]; dir: number[] };
   previewed: boolean;
+  candidates?: Candidates;
 }
 
 interface BoxState {
@@ -68,6 +78,21 @@ export function selectTool(ctx: ToolContext): Tool {
     const proj = snapshot(ctx.renderer, p.vp);
     const local = { x: p.x - p.vp.rect.x, y: p.y - p.vp.rect.y };
     return { set, proj, local, glyph: glyphAt(layoutHandles(proj, set), local) };
+  };
+
+  /** Flush alignment with the parts that aren't moving, within the snap radius [SEL-16]. */
+  const aligner = (d: HandleDrag): Aligner => {
+    if (!d.candidates) {
+      const m = d.model;
+      const iso = ui.isolated();
+      const moving = new Set(d.set.insts);
+      const others = Object.values(m.instances)
+        .filter((i) => i.visible && !moving.has(i.id) && (!iso || iso.has(i.id)))
+        .map((i) => i.id);
+      d.candidates = partCandidates(m, others);
+    }
+    const c = d.candidates;
+    return (dir, moving, delta) => alignAlong(dir, moving, delta, c, SNAP_PX * d.unitsPerPx);
   };
 
   const endDrag = (keep: boolean) => {
@@ -181,6 +206,7 @@ export function selectTool(ctx: ToolContext): Tool {
             angle: drag.angle,
             step: settings().sliderStep,
             snap: !p.shift,
+            align: aligner(drag),
           }),
         );
         return;
@@ -264,6 +290,9 @@ export function selectTool(ctx: ToolContext): Tool {
               </For>
             </g>
           )}
+        </Show>
+        <Show when={readout()?.guide}>
+          {(g) => <SnapGuides proj={props.proj} guides={[g()]} />}
         </Show>
         <Show when={box()?.vp === props.proj.id ? box() : undefined}>
           {(b) => {

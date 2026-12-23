@@ -130,3 +130,21 @@
 .handle.rotate.active {
   stroke-dasharray: none;
 }
+
+/* Snapping feedback [SEL-16]. */
+.snap-marker {
+  fill: none;
+  stroke: #ffd166;
+  stroke-width: 2;
+}
+.snap-marker.alignment,
+.snap-marker.increment,
+.snap-marker.free {
+  fill: #ffd166;
+  stroke: none;
+}
+.snap-guide {
+  stroke: #ffd166;
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
