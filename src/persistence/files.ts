@@ -2,8 +2,9 @@
  * File System Access API wrappers [FILE-01..05, FILE-12, NFR-21]. Chromium only (ARCH-01).
  */
 
+import { EXTENSION, MEDIA_TYPE } from "../model/schema.ts";
+import type { MnwdFile } from "../model/types.ts";
 import { type DecodeResult, decodeFile, encodeFile } from "./codec.ts";
-import { EXTENSION, MEDIA_TYPE, type MnwdFileV1 } from "./schema.ts";
 
 const PICKER_TYPES: FilePickerAcceptType[] = [
   { description: "Emmenwood Designer model", accept: { [MEDIA_TYPE]: [EXTENSION] } },
@@ -73,7 +74,7 @@ export type SaveResult =
  */
 export async function saveToHandle(
   opened: OpenedFile,
-  model: MnwdFileV1,
+  model: MnwdFile,
   options: { compress: boolean; force?: boolean },
 ): Promise<SaveResult> {
   if (!(await ensurePermission(opened.handle, true))) return { ok: false, reason: "denied" };
@@ -94,7 +95,7 @@ export async function saveToHandle(
 
 /** Save As: ask for a new location, then save there. */
 export async function saveAs(
-  model: MnwdFileV1,
+  model: MnwdFile,
   suggestedName: string,
   compress: boolean,
 ): Promise<SaveResult> {

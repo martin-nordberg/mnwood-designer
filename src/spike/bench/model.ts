@@ -1,100 +1,21 @@
 /**
- * Phase 0 bench model (plan task 0.7): a subset of the document model of docs/design.md §5, enough
- * for boards, linked mirrored copies and mortise-and-tenon joints. Phase 1 replaces these types
- * with the real model; the shape of the JSON is kept the same so the fixture stays useful.
+ * The bench-500 performance model (design §18): boards, linked mirrored copies and
+ * mortise-and-tenon joints, built with the real model types.
  */
 
 import { Matrix4, Quaternion, Vector3 } from "three";
+import { createEmptyModel, wrapFile } from "../../model/factory.ts";
+import { seededIds } from "../../model/ids.ts";
+import type {
+  MnwdFile,
+  Model,
+  PartDefinition,
+  PartInstance,
+  Placement,
+  ShapingOp,
+} from "../../model/types.ts";
 
-export type Vec3 = [number, number, number];
-export type Quat = [number, number, number, number];
-export type FaceName = "L-" | "L+" | "W-" | "W+" | "T-" | "T+";
-export type EdgeName = `${"W" | "T"}${"-" | "+"}${"W" | "T"}${"-" | "+"}`;
-export type ParamValue = { auto: true } | { value: number };
-
-export interface Placement {
-  position: Vec3;
-  rotation: Quat;
-  mirrored: boolean;
-}
-
-export type ShapingOp =
-  | {
-      id: string;
-      type: "taper";
-      faces: FaceName[];
-      startFrom: "L-" | "L+";
-      startOffset: number;
-      endSize: { w?: number; t?: number };
-    }
-  | { id: string; type: "roundover"; edges: EdgeName[]; params: { radius: ParamValue } };
-
-export interface PartDefinition {
-  id: string;
-  kind: "board";
-  shape: { length: number; width: number; thickness: number };
-  material: { species: string };
-  grain: "L";
-  shaping: ShapingOp[];
-  notes: string;
-}
-
-export interface PartInstance {
-  id: string;
-  defId: string;
-  name: string;
-  placement: Placement;
-  link?: { groupId: string; op: number[] };
-  visible: boolean;
-  locked: boolean;
-  inCutList: boolean;
-}
-
-export interface Joint {
-  id: string;
-  type: "mortiseTenon";
-  familyId: string;
-  host: { inst: string; face: FaceName };
-  guest: { inst: string; face: FaceName };
-}
-
-export interface JointFamily {
-  id: string;
-  type: "mortiseTenon";
-  params: { tenonThickness: ParamValue; tenonLength: ParamValue; shoulder: ParamValue };
-}
-
-export interface BenchModel {
-  id: string;
-  meta: { title: string; description: string; notes: string; created: string; modified: string };
-  settings: {
-    units: "in";
-    display: "fraction";
-    precisionGeneral: number;
-    precisionJoinery: number;
-  };
-  ucsOrigin: Vec3;
-  definitions: Record<string, PartDefinition>;
-  instances: Record<string, PartInstance>;
-  linkGroups: Record<
-    string,
-    { id: string; defId: string; base: Placement; kind: "mirror" | "translate" }
-  >;
-  jointFamilies: Record<string, JointFamily>;
-  joints: Record<string, Joint>;
-  assemblies: Record<
-    string,
-    { id: string; name: string; children: { kind: "inst" | "asm"; id: string }[] }
-  >;
-  rootItems: { kind: "inst" | "asm"; id: string }[];
-}
-
-export interface MnwdFile {
-  format: "mnwd";
-  formatVersion: number;
-  appVersion: string;
-  model: BenchModel;
-}
+export type { MnwdFile, Model as BenchModel, PartDefinition, PartInstance, Placement, ShapingOp };
 
 /** World matrix = T(position) · R(rotation) · (mirrored ? S(-1,1,1) : I)  (design §5.2). */
 export function placementMatrix(p: Placement): Matrix4 {
@@ -121,24 +42,6 @@ export function matrixToPlacement(m: Matrix4): Placement {
   };
 }
 
-/** Deterministic 12-character base-36 IDs (design §5.7), from a seeded PRNG. */
-function idMaker(seed: number) {
-  let s = seed >>> 0;
-  const next = () => {
-    // mulberry32
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  return () => {
-    let id = "";
-    for (let i = 0; i < 12; i++) id += Math.floor(next() * 36).toString(36);
-    return id;
-  };
-}
-
 const AUTO = { auto: true } as const;
 
 interface Variant {
@@ -161,7 +64,7 @@ const VARIANTS: Variant[] = [
  * tenon joints and a 5-board top; plus 32 loose shelf boards. 500 boards, 288 joints.
  */
 export function generateBench(): MnwdFile {
-  const newId = idMaker(500);
+  const newId = seededIds(500);
   const leg = 1.75;
   const apronT = 0.75;
   const apronW = 4;
@@ -169,34 +72,27 @@ export function generateBench(): MnwdFile {
   const topBoards = 5;
   const overhang = 1;
 
-  const model: BenchModel = {
-    id: newId(),
-    meta: {
-      title: "Benchmark: 500 boards",
-      description: "Synthetic performance benchmark (docs/design.md §18).",
-      notes: "",
-      created: "2026-12-23T00:00:00.000Z",
-      modified: "2026-12-23T00:00:00.000Z",
-    },
-    settings: { units: "in", display: "fraction", precisionGeneral: 16, precisionJoinery: 64 },
-    ucsOrigin: [0, 0, 0],
-    definitions: {},
-    instances: {},
-    linkGroups: {},
-    jointFamilies: {},
-    joints: {},
-    assemblies: {},
-    rootItems: [],
-  };
+  const model: Model = createEmptyModel({
+    units: "in",
+    title: "Benchmark: 500 boards",
+    now: new Date("2026-12-23T00:00:00.000Z"),
+    settings: { defaultMaterial: { kind: "species", id: "white-oak" } },
+  });
+  model.id = newId();
+  model.meta.description = "Synthetic performance benchmark (docs/design.md §18).";
 
-  const addDef = (shape: PartDefinition["shape"], shaping: ShapingOp[] = []): string => {
+  const addDef = (
+    shape: { length: number; width: number; thickness: number },
+    shaping: ShapingOp[] = [],
+  ): string => {
     const id = newId();
     model.definitions[id] = {
       id,
       kind: "board",
       shape,
-      material: { species: "white-oak" },
+      material: { kind: "species", id: "white-oak" },
       grain: "L",
+      finish: { kind: "natural" },
       shaping,
       notes: "",
     };
@@ -265,7 +161,8 @@ export function generateBench(): MnwdFile {
         id: newId(),
         type: "roundover",
         edges: ["W+T+", "W-T+"],
-        params: { radius: { value: 0.25 } },
+        params: { size: { value: 0.25 } },
+        stops: { autoAtJoints: true, clearance: 0 },
       },
     ]);
     const family = newId();
@@ -377,5 +274,7 @@ export function generateBench(): MnwdFile {
     model.rootItems.push({ kind: "inst", id });
   }
 
-  return { format: "mnwd", formatVersion: 1, appVersion: "0.0.0", model };
+  const file = wrapFile(model);
+  file.appVersion = "0.0.0";
+  return file;
 }

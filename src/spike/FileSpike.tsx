@@ -1,4 +1,5 @@
 import { createSignal, For, onSettled, Show } from "solid-js";
+import type { MnwdFile } from "../model/types.ts";
 import {
   type OpenedFile,
   pickFile,
@@ -6,12 +7,11 @@ import {
   saveAs,
   saveToHandle,
 } from "../persistence/files.ts";
-import type { MnwdFileV1 } from "../persistence/schema.ts";
 import { launchQueueAvailable, openInNewWindow, takeHandoff } from "../persistence/windows.ts";
 import { generateBench } from "./bench/model.ts";
 
 interface Loaded {
-  file: MnwdFileV1;
+  file: MnwdFile;
   opened?: OpenedFile;
   name: string;
   source: string;
@@ -61,7 +61,7 @@ export function FileSpike(props: { launched?: FileSystemFileHandle }) {
 
   const saveAsNew = async () => {
     const l = loaded();
-    const file = l?.file ?? (generateBench() as MnwdFileV1);
+    const file = l?.file ?? (generateBench() as MnwdFile);
     const r = await saveAs(touch(file), file.model.meta.title, compress());
     if (r.ok) {
       setLoaded({ file, opened: r.opened, name: r.opened.handle.name, source: "Save As" });
@@ -137,7 +137,7 @@ export function FileSpike(props: { launched?: FileSystemFileHandle }) {
   );
 }
 
-const touch = (file: MnwdFileV1): MnwdFileV1 => ({
+const touch = (file: MnwdFile): MnwdFile => ({
   ...file,
   model: { ...file.model, meta: { ...file.model.meta, modified: new Date().toISOString() } },
 });

@@ -1,0 +1,308 @@
+/**
+ * The document model (docs/design.md §5). Pure, serializable data: no classes, no methods.
+ * All lengths are in the model's canonical unit (inches or millimeters); angles in degrees.
+ */
+
+import type { Units } from "./units.ts";
+
+export type { Units };
+
+export type Vec2 = [number, number];
+export type Vec3 = [number, number, number];
+export type Quat = [number, number, number, number];
+/** Column-major 4×4 affine matrix (16 numbers), the layout of Three.js `Matrix4.elements`. */
+export type Affine = number[];
+
+export type DefId = string;
+export type InstId = string;
+export type LinkGroupId = string;
+export type JointId = string;
+export type JointFamilyId = string;
+export type AsmId = string;
+export type ViewId = string;
+export type ColorId = string;
+export type DimKey = string;
+export type DimId = string;
+export type ShapingOpId = string;
+
+// ---- Faces and edges ------------------------------------------------------------------------
+
+/** Faces of a box-like part, named by local axis and side: L = grain, W = width, T = thickness. */
+export type FaceName = "L-" | "L+" | "W-" | "W+" | "T-" | "T+";
+export const FACE_NAMES: readonly FaceName[] = ["L-", "L+", "W-", "W+", "T-", "T+"];
+export type Axis = "L" | "W" | "T";
+/** An edge is named by its two faces, in L, W, T order (e.g. "W+T+", "L-W-"). */
+export type EdgeName = `${FaceName}${FaceName}`;
+
+// ---- Settings -------------------------------------------------------------------------------
+
+export type DisplayFormat = "fraction" | "decimal";
+
+export type MaterialRef =
+  | { kind: "species"; id: string; quartersawn?: boolean }
+  | { kind: "sheet"; id: string }
+  | { kind: "nonwood"; id: string };
+
+export interface ModelSettings {
+  units: Units;
+  display: DisplayFormat;
+  /** Fraction denominator for general dimensions (e.g. 16), or decimal places in decimal mode. */
+  precisionGeneral: number;
+  /** Fraction denominator for joinery dimensions (e.g. 64). */
+  precisionJoinery: number;
+  /** MeasureInput slider stop and arrow step [MEAS-02..04]. */
+  sliderStep: number;
+  arrowStep: number;
+  /** Rough-lumber allowances [OUT-12, R-5]. */
+  allowances: { length: number; width: number; thickness: number };
+  nominalThicknesses: number[];
+  /** Model-wide opacity, 0..1 [VIEW-05]. */
+  opacity: number;
+  /** Dimension text size in CSS px [DIM-04]. */
+  dimTextSize: number;
+  /** Collision prevention off [COLL-07]. */
+  sketchMode: boolean;
+  defaultMaterial: MaterialRef;
+  /** Joint fit clearance [JOIN-07]. */
+  fitClearance: number;
+  /** Shop moisture content range, % [GRAIN-03]. */
+  humidityRange: [number, number];
+  /** Rough-lumber waste factor, e.g. 0.2 for 20% [OUT-13]. */
+  wasteFactor: number;
+  /** Write gzip-compressed files (R-4). */
+  compressOnSave: boolean;
+}
+
+// ---- Parts ----------------------------------------------------------------------------------
+
+export type PartKind = "board" | "panel" | "cylinder" | "solid";
+export type Grain = "L" | "W" | "none";
+
+export interface BoardShape {
+  /** Body length, shoulder to shoulder (§5.4); joints add extensions beyond L- and L+. */
+  length: number;
+  width: number;
+  thickness: number;
+}
+
+export interface PanelShape extends BoardShape {
+  banding: Partial<Record<FaceName, { thickness: number; material: MaterialRef }>>;
+}
+
+export interface CylinderShape {
+  diameter: number;
+  length: number;
+}
+
+/** Tile, glass, metal plate [PART-08]. */
+export type SolidShape = BoardShape;
+
+export type PartShape =
+  | { kind: "board"; shape: BoardShape }
+  | { kind: "panel"; shape: PanelShape }
+  | { kind: "cylinder"; shape: CylinderShape }
+  | { kind: "solid"; shape: SolidShape };
+
+export type Finish =
+  | { kind: "natural" }
+  | { kind: "paint"; colorId: ColorId }
+  | { kind: "stain"; tint: string; strength: number };
+
+export type ParamValue = { auto: true } | { value: number | string | boolean };
+
+export type StopSpec =
+  { autoAtJoints: true; clearance: number } | { autoAtJoints: false; start: number; end: number };
+
+export type ShapingOp =
+  | {
+      id: ShapingOpId;
+      type: "roundover" | "chamfer";
+      edges: EdgeName[];
+      params: { size: ParamValue };
+      stops: StopSpec;
+    }
+  | {
+      id: ShapingOpId;
+      type: "taper";
+      /** 1, 2 or 4 faces among W-, W+, T-, T+ [SHAPE-03]. */
+      faces: FaceName[];
+      startFrom: "L-" | "L+";
+      /** Distance from `startFrom` where the taper begins. */
+      startOffset: number;
+      /** Size at the far end, across W and/or T. */
+      endSize: { w?: number; t?: number };
+    };
+
+interface DefinitionBase {
+  id: DefId;
+  material: MaterialRef;
+  grain: Grain;
+  finish: Finish;
+  shaping: ShapingOp[];
+  roughStock?: { nominal?: number; allowance?: Partial<{ length: number; width: number }> };
+  gluedUp?: { boards: number };
+  notes: string;
+}
+
+export type PartDefinition = DefinitionBase & PartShape;
+
+export interface Placement {
+  position: Vec3;
+  rotation: Quat;
+  mirrored: boolean;
+}
+
+export interface PartInstance {
+  id: InstId;
+  defId: DefId;
+  name: string;
+  label?: string;
+  /** Used when the instance is not in a link group. */
+  placement: Placement;
+  /** placement = op ∘ group.base (§5.2). */
+  link?: { groupId: LinkGroupId; op: Affine };
+  opacity?: number;
+  visible: boolean;
+  locked: boolean;
+  inCutList: boolean;
+  allowOverlapWith?: InstId[];
+}
+
+export interface LinkGroup {
+  id: LinkGroupId;
+  defId: DefId;
+  base: Placement;
+  kind: "translate" | "mirror" | "linear" | "polar" | "mixed";
+}
+
+// ---- Joints ---------------------------------------------------------------------------------
+
+export type JointTypeId = "butt" | "dowel" | "mortiseTenon" | "dado" | "groove" | "rabbet";
+
+export interface Joint {
+  id: JointId;
+  type: JointTypeId;
+  familyId: JointFamilyId;
+  /** Receiving part (mortise, dado, groove, rabbet). */
+  host: { inst: InstId; face: FaceName };
+  /** Inserted part (tenon, shelf end, panel edge). */
+  guest: { inst: InstId; face: FaceName };
+}
+
+export interface JointFamily {
+  id: JointFamilyId;
+  type: JointTypeId;
+  params: Record<string, ParamValue>;
+  presetId?: string;
+}
+
+// ---- Organization, dimensions, views --------------------------------------------------------
+
+export type ItemRef = { kind: "inst"; id: InstId } | { kind: "asm"; id: AsmId };
+
+export interface Assembly {
+  id: AsmId;
+  name: string;
+  children: ItemRef[];
+  explode?: { factor: number };
+}
+
+export interface DimOverride {
+  offset?: Vec2;
+  deleted?: true;
+}
+
+export interface ManualDim {
+  id: DimId;
+  a: { inst: InstId; point: string };
+  b: { inst: InstId; point: string };
+  view: string;
+  offset: number;
+}
+
+export type StandardViewName = "front" | "back" | "left" | "right" | "top" | "bottom";
+
+export interface SavedView {
+  id: ViewId;
+  name: string;
+  camera: {
+    kind: StandardViewName | "iso" | "free";
+    rotation: Quat;
+    center: Vec3;
+    unitsPerPx: number;
+  };
+  visibility: Record<InstId, boolean>;
+  explode: number;
+  xray: boolean;
+}
+
+export interface SheetView {
+  id: string;
+  source: StandardViewName | "iso" | ViewId;
+  scale: number;
+  position: Vec2;
+  scope: "model" | AsmId | DefId;
+  dimOverrides: Record<DimKey, DimOverride>;
+}
+
+export interface Sheet {
+  id: string;
+  name: string;
+  paper: string;
+  orientation: "portrait" | "landscape";
+  titleBlock: Record<string, string>;
+  views: SheetView[];
+}
+
+export interface PaintColor {
+  id: ColorId;
+  palette: string;
+  number: string;
+  name: string;
+  hex: string;
+}
+
+export interface StockInventory {
+  boards: { species: string; thickness: number; length: number; width?: number; count: number }[];
+  sheets: { material: string; thickness: number; length: number; width: number; count: number }[];
+  kerf: number;
+}
+
+// ---- Model ----------------------------------------------------------------------------------
+
+export interface ModelMeta {
+  title: string;
+  description: string;
+  notes: string;
+  /** ISO 8601. */
+  created: string;
+  modified: string;
+}
+
+export interface Model {
+  id: string;
+  meta: ModelMeta;
+  settings: ModelSettings;
+  /** Display and entry origin only [MODEL-02]. */
+  ucsOrigin: Vec3;
+  definitions: Record<DefId, PartDefinition>;
+  instances: Record<InstId, PartInstance>;
+  linkGroups: Record<LinkGroupId, LinkGroup>;
+  jointFamilies: Record<JointFamilyId, JointFamily>;
+  joints: Record<JointId, Joint>;
+  assemblies: Record<AsmId, Assembly>;
+  rootItems: ItemRef[];
+  dimensions: { overrides: Record<DimKey, DimOverride>; manual: Record<DimId, ManualDim> };
+  savedViews: Record<ViewId, SavedView>;
+  sheets: Sheet[] | null;
+  colors: Record<ColorId, PaintColor>;
+  stock: StockInventory;
+}
+
+export interface MnwdFile {
+  format: "mnwd";
+  formatVersion: number;
+  appVersion: string;
+  model: Model;
+  thumbnail?: string;
+}

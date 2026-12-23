@@ -94,7 +94,7 @@ describe("bench-500 evaluation", () => {
     if (!apron) throw new Error("no apron");
     // Make unique, then widen: only this apron and the legs it joins change.
     const def = model.definitions[apron.defId];
-    if (!def) throw new Error("no def");
+    if (def?.kind !== "board") throw new Error("no board def");
     const newDef = {
       ...def,
       id: "editeddef000",

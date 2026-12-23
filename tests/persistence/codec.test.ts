@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import type { MnwdFile } from "../../src/model/types.ts";
 import { decodeFile, encodeFile, isGzip } from "../../src/persistence/codec.ts";
-import type { MnwdFileV1 } from "../../src/persistence/schema.ts";
 import { generateBench } from "../../src/spike/bench/model.ts";
 
-const bench = generateBench() as MnwdFileV1;
+const bench = generateBench() as MnwdFile;
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
 describe("decodeFile", () => {

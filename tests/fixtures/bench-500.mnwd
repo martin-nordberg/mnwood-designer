@@ -15,7 +15,37 @@
       "units": "in",
       "display": "fraction",
       "precisionGeneral": 16,
-      "precisionJoinery": 64
+      "precisionJoinery": 64,
+      "sliderStep": 0.125,
+      "arrowStep": 0.0625,
+      "allowances": {
+        "length": 4,
+        "width": 0.5,
+        "thickness": 0.125
+      },
+      "nominalThicknesses": [
+        1,
+        1.25,
+        1.5,
+        2,
+        2.5,
+        3,
+        4
+      ],
+      "opacity": 1,
+      "dimTextSize": 12,
+      "sketchMode": false,
+      "defaultMaterial": {
+        "kind": "species",
+        "id": "white-oak"
+      },
+      "fitClearance": 0.005,
+      "humidityRange": [
+        6,
+        12
+      ],
+      "wasteFactor": 0.2,
+      "compressOnSave": false
     },
     "ucsOrigin": [
       0,
@@ -32,9 +62,13 @@
           "thickness": 1.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [
           {
             "id": "mrpl1t4ir1vt",
@@ -62,9 +96,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [],
         "notes": ""
       },
@@ -77,9 +115,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [],
         "notes": ""
       },
@@ -92,9 +134,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [
           {
             "id": "lye6nm2nyfkm",
@@ -104,9 +150,13 @@
               "W-T+"
             ],
             "params": {
-              "radius": {
+              "size": {
                 "value": 0.25
               }
+            },
+            "stops": {
+              "autoAtJoints": true,
+              "clearance": 0
             }
           }
         ],
@@ -121,9 +171,13 @@
           "thickness": 1.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [
           {
             "id": "ebqisl3dja2a",
@@ -151,9 +205,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [],
         "notes": ""
       },
@@ -166,9 +224,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [],
         "notes": ""
       },
@@ -181,9 +243,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [
           {
             "id": "wlju4em863jw",
@@ -193,9 +259,13 @@
               "W-T+"
             ],
             "params": {
-              "radius": {
+              "size": {
                 "value": 0.25
               }
+            },
+            "stops": {
+              "autoAtJoints": true,
+              "clearance": 0
             }
           }
         ],
@@ -210,9 +280,13 @@
           "thickness": 1.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [
           {
             "id": "nzcmuxcm2xe8",
@@ -240,9 +314,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [],
         "notes": ""
       },
@@ -255,9 +333,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [],
         "notes": ""
       },
@@ -270,9 +352,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [
           {
             "id": "ltdghiqkcd6n",
@@ -282,9 +368,13 @@
               "W-T+"
             ],
             "params": {
-              "radius": {
+              "size": {
                 "value": 0.25
               }
+            },
+            "stops": {
+              "autoAtJoints": true,
+              "clearance": 0
             }
           }
         ],
@@ -299,9 +389,13 @@
           "thickness": 1.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [
           {
             "id": "ihlxswltuudc",
@@ -329,9 +423,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [],
         "notes": ""
       },
@@ -344,9 +442,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [],
         "notes": ""
       },
@@ -359,9 +461,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [
           {
             "id": "i7uu7cov892v",
@@ -371,9 +477,13 @@
               "W-T+"
             ],
             "params": {
-              "radius": {
+              "size": {
                 "value": 0.25
               }
+            },
+            "stops": {
+              "autoAtJoints": true,
+              "clearance": 0
             }
           }
         ],
@@ -388,9 +498,13 @@
           "thickness": 1.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [
           {
             "id": "jzqzo3to1lxk",
@@ -418,9 +532,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [],
         "notes": ""
       },
@@ -433,9 +551,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [],
         "notes": ""
       },
@@ -448,9 +570,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [
           {
             "id": "3idc48g5yoqw",
@@ -460,9 +586,13 @@
               "W-T+"
             ],
             "params": {
-              "radius": {
+              "size": {
                 "value": 0.25
               }
+            },
+            "stops": {
+              "autoAtJoints": true,
+              "clearance": 0
             }
           }
         ],
@@ -477,9 +607,13 @@
           "thickness": 1.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [
           {
             "id": "scuaafpnkfqb",
@@ -507,9 +641,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [],
         "notes": ""
       },
@@ -522,9 +660,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [],
         "notes": ""
       },
@@ -537,9 +679,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [
           {
             "id": "pnhmbat7tm2b",
@@ -549,9 +695,13 @@
               "W-T+"
             ],
             "params": {
-              "radius": {
+              "size": {
                 "value": 0.25
               }
+            },
+            "stops": {
+              "autoAtJoints": true,
+              "clearance": 0
             }
           }
         ],
@@ -566,9 +716,13 @@
           "thickness": 0.75
         },
         "material": {
-          "species": "white-oak"
+          "kind": "species",
+          "id": "white-oak"
         },
         "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
         "shaping": [],
         "notes": ""
       }
@@ -21486,6 +21640,18 @@
         "kind": "inst",
         "id": "6wm7yg4csf0n"
       }
-    ]
+    ],
+    "dimensions": {
+      "overrides": {},
+      "manual": {}
+    },
+    "savedViews": {},
+    "sheets": null,
+    "colors": {},
+    "stock": {
+      "boards": [],
+      "sheets": [],
+      "kerf": 0.125
+    }
   }
 }

@@ -7,13 +7,19 @@
 import { Box3, type Matrix4, Vector3 } from "three";
 import type { Kernel, MeshData, Solid } from "../../geometry/kernel/interface.ts";
 import { roundoverProfile } from "../../geometry/spike/legCorner.ts";
+import type { BoardShape, Joint, ParamValue } from "../../model/types.ts";
 import {
   type BenchModel,
-  type Joint,
   type PartDefinition,
   type PartInstance,
   placementMatrix,
 } from "./model.ts";
+
+/** The bench uses boards only. */
+function boxShape(def: PartDefinition): BoardShape {
+  if (def.kind === "cylinder") throw new Error("bench evaluator: boards only");
+  return def.shape;
+}
 
 type BoxSpec = { min: [number, number, number]; max: [number, number, number] };
 
@@ -124,10 +130,10 @@ export class BenchEvaluator {
 
   /** Tenon on a guest end face, in the guest's local frame. Auto params: rules of thumb. */
   private tenon(def: PartDefinition, joint: Joint): BoxSpec {
-    const { length: L, width: W, thickness: T } = def.shape;
+    const { length: L, width: W, thickness: T } = boxShape(def);
     const fam = this.model.jointFamilies[joint.familyId];
-    const val = (p: { auto: true } | { value: number } | undefined, auto: number) =>
-      p && "value" in p ? p.value : auto;
+    const val = (p: ParamValue | undefined, auto: number) =>
+      p && "value" in p && typeof p.value === "number" ? p.value : auto;
     const tt = val(fam?.params.tenonThickness, T / 3);
     const tl = val(fam?.params.tenonLength, 1.25);
     const sh = val(fam?.params.shoulder, Math.min(0.5, W / 6));
@@ -178,11 +184,12 @@ export class BenchEvaluator {
     const inst = this.inst(instId);
     const def = this.def(inst.defId);
     const id = `${def.id.slice(0, 6)}${Math.random().toString(36).slice(2, 8)}`;
+    const shape = boxShape(def);
     this.model.definitions[id] = {
       ...def,
       id,
-      shape: { ...def.shape, width: def.shape.width + delta },
-    };
+      shape: { ...shape, width: shape.width + delta },
+    } as PartDefinition;
     inst.defId = id;
     this.worldCache.delete(instId);
     return this.evaluate(this.affected(instId));
@@ -233,7 +240,7 @@ export class BenchEvaluator {
       return own(k.tag(own(k.translate(own(k.box(size)), b.min)), tag));
     };
     try {
-      const { length: L, width: W, thickness: T } = inputs.def.shape;
+      const { length: L, width: W, thickness: T } = boxShape(inputs.def as PartDefinition);
       // 1. Blank.  2. Joint additions.
       let solid = boxSolid({ min: [0, 0, 0], max: [L, W, T] }, BENCH_TAG.blank);
       if (inputs.tenons.length)
@@ -266,7 +273,10 @@ export class BenchEvaluator {
       const cutters: Solid[] = [];
       for (const op of inputs.def.shaping) {
         if (op.type !== "roundover") continue;
-        const r = "value" in op.params.radius ? op.params.radius.value : 0.25;
+        const r =
+          "value" in op.params.size && typeof op.params.size.value === "number"
+            ? op.params.size.value
+            : 0.25;
         for (const edge of op.edges) {
           const corner: [number, number] = [edge[1] === "+" ? W : 0, edge[3] === "+" ? T : 0];
           const inward: [1 | -1, 1 | -1] = [edge[1] === "+" ? -1 : 1, edge[3] === "+" ? -1 : 1];
