@@ -4,6 +4,7 @@
  */
 
 import { type Accessor, createSignal } from "solid-js";
+import { setUcsOrigin } from "../commands/modelCommands.ts";
 import { updateInstances } from "../commands/partCommands.ts";
 import type { PartKind } from "../model/types.ts";
 import type { Session } from "./session.ts";
@@ -122,6 +123,11 @@ const DEFS: Def[] = [
     hint: "Lock the selected parts against edits (again to unlock)",
   },
   { id: "view.showAll", label: "Show all parts" },
+  {
+    id: "tools.resetOrigin",
+    label: "Reset origin",
+    hint: "Put the origin back at the model's zero",
+  },
   { id: "tools.cutList", label: "Cut list…" },
   { id: "tools.checkModel", label: "Check model" },
   { id: "help.shortcuts", label: "Shortcuts and pen reference" },
@@ -243,6 +249,12 @@ export function createActions(session: Session): ActionRegistry {
     run: () => (ui.tool() === "select" ? session.selection.clear() : ui.setTool("select")),
     checked: () => ui.tool() === "select",
   });
+  // Viewport tools built so far; the rest stay disabled until their phase.
+  for (const tool of ["origin"] as const)
+    registry.bind(`tool.${tool}`, {
+      run: () => ui.setTool(ui.tool() === tool ? "select" : tool),
+      checked: () => ui.tool() === tool,
+    });
   const selected = () => session.selection.instances();
   const hasSelection = () => selected().length > 0;
   registry.bind("sel.hide", {
@@ -257,6 +269,10 @@ export function createActions(session: Session): ActionRegistry {
       store.dispatch(updateInstances, { insts: selected(), changes: { locked: anyUnlocked } });
     },
     enabled: hasSelection,
+  });
+  registry.bind("tools.resetOrigin", {
+    run: () => store.dispatch(setUcsOrigin, { origin: [0, 0, 0] }),
+    enabled: () => store.model().ucsOrigin.some((v) => v !== 0),
   });
   registry.bind("view.showAll", {
     run: () => {

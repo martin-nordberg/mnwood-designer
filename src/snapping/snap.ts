@@ -119,6 +119,8 @@ export interface PlaneSnapInput {
   unitsPerPx: number;
   step: number;
   radiusPx?: number;
+  /** Return snapped points where they are, not moved onto the plane (picking a 3-D point). */
+  keepDepth?: boolean;
 }
 
 /** The point on the plane straight behind (along n) a candidate. */
@@ -145,7 +147,12 @@ export function snapOnPlane(s: PlaneSnapInput): SnapResult {
     )
       best = { p, d };
   }
-  if (best) return { point: ontoPlane(s.plane, best.p.point), kind: best.p.kind, guides: [] };
+  if (best)
+    return {
+      point: s.keepDepth ? best.p.point.clone() : ontoPlane(s.plane, best.p.point),
+      kind: best.p.kind,
+      guides: [],
+    };
 
   // 2. Alignment with other parts along the plane's axes, then increments for what is left.
   const tol = r * s.unitsPerPx;

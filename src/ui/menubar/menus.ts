@@ -82,7 +82,14 @@ export const MENUS: MenuDef[] = [
   },
   {
     label: "Tools",
-    items: ["tool.measure", "tool.origin", "-", "tools.cutList", "tools.checkModel"],
+    items: [
+      "tool.measure",
+      "tool.origin",
+      "tools.resetOrigin",
+      "-",
+      "tools.cutList",
+      "tools.checkModel",
+    ],
   },
   { label: "Help", items: ["help.shortcuts", "-", "help.about"] },
 ];

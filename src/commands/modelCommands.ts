@@ -1,6 +1,6 @@
 /** Commands on model-level data: metadata and settings [MODEL-10, MEAS-04]. */
 
-import type { ModelMeta, ModelSettings } from "../model/types.ts";
+import type { ModelMeta, ModelSettings, Vec3 } from "../model/types.ts";
 import { defineCommand } from "./command.ts";
 
 export const setMeta = defineCommand<Partial<Pick<ModelMeta, "title" | "description" | "notes">>>({
@@ -19,6 +19,17 @@ export const setSettings = defineCommand<Partial<Omit<ModelSettings, "units">>>(
   apply(draft, args) {
     if ("units" in args) return { error: "A model's units can't be changed." };
     Object.assign(draft.settings, args);
+    return undefined;
+  },
+});
+
+/** Move the UCS origin [MODEL-02]: translation only; stored geometry is unchanged. */
+export const setUcsOrigin = defineCommand<{ origin: Vec3 }>({
+  id: "model.setUcsOrigin",
+  label: (a) => (a.origin.every((v) => v === 0) ? "Reset origin" : "Set origin"),
+  apply(draft, args) {
+    if (!args.origin.every(Number.isFinite)) return { error: "The origin must be a point." };
+    draft.ucsOrigin = [args.origin[0], args.origin[1], args.origin[2]];
     return undefined;
   },
 });

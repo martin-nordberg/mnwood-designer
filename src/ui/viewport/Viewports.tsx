@@ -16,7 +16,8 @@ import { type PartHit, Picker } from "../../render/picking.ts";
 import { type Projection, snapshot } from "../../render/projection.ts";
 import { Renderer, type Viewport } from "../../render/renderer.ts";
 import { SceneSync } from "../../render/sceneSync.ts";
-import type { ViewKind } from "../../render/views.ts";
+import { isStandard, type ViewKind } from "../../render/views.ts";
+import { choosePlane, rayOnPlane } from "../../tools/createMath.ts";
 import { ToolHost } from "../../tools/host.ts";
 import { toolFactories } from "../../tools/index.ts";
 import { selectTool } from "../../tools/select.tsx";
@@ -194,10 +195,14 @@ export function Viewports() {
       {
         onActiveViewport: (vp) => setActive(vp.id),
         onPointer: (p) => {
+          // The point on the UCS plane facing the view (as the Create tool uses), so the depth
+          // coordinate means something [UI-05, PROP-02].
           const vp = r.viewportAt(p.x, p.y);
-          ui.setCursor(
-            vp ? (r.worldAt(vp, p.x, p.y).toArray() as [number, number, number]) : undefined,
-          );
+          if (!vp) return ui.setCursor(undefined);
+          const dir = r.basisOf(vp).dir;
+          const plane = choosePlane(dir, isStandard(vp.kind), store.current().ucsOrigin);
+          const at = rayOnPlane(plane, r.worldAt(vp, p.x, p.y), dir);
+          ui.setCursor(at ? (at.toArray() as [number, number, number]) : undefined);
         },
         onHover: (hit, x, y, e) => {
           ui.setHover(hit ? { kind: "inst", id: hit.instId } : undefined);
