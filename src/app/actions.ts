@@ -4,7 +4,7 @@
  */
 
 import { type Accessor, createSignal } from "solid-js";
-import { setUcsOrigin } from "../commands/modelCommands.ts";
+import { setSettings, setUcsOrigin } from "../commands/modelCommands.ts";
 import { updateInstances } from "../commands/partCommands.ts";
 import type { PartKind } from "../model/types.ts";
 import { createClipboard, type PartsClipboard } from "./clipboard.ts";
@@ -136,6 +136,11 @@ const DEFS: Def[] = [
     id: "tools.resetOrigin",
     label: "Reset origin",
     hint: "Put the origin back at the model's zero",
+  },
+  {
+    id: "edit.sketchMode",
+    label: "Sketch mode",
+    hint: "Sketch mode: parts may pass through each other; overlaps are still flagged",
   },
   { id: "tools.cutList", label: "Cut list…" },
   { id: "tools.checkModel", label: "Check model" },
@@ -280,6 +285,11 @@ export function createActions(session: Session): ActionRegistry {
       store.dispatch(updateInstances, { insts: selected(), changes: { locked: anyUnlocked } });
     },
     enabled: hasSelection,
+  });
+  // Sketch mode suspends collision prevention [COLL-07].
+  registry.bind("edit.sketchMode", {
+    run: () => store.dispatch(setSettings, { sketchMode: !store.current().settings.sketchMode }),
+    checked: () => store.model().settings.sketchMode,
   });
   registry.bind("tools.resetOrigin", {
     run: () => store.dispatch(setUcsOrigin, { origin: [0, 0, 0] }),

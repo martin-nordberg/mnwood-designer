@@ -6,7 +6,17 @@
  */
 
 import { createEffect, createSignal, For, onSettled, Show, useContext } from "solid-js";
-import { Box3, Vector3 } from "three";
+import {
+  Box3,
+  BufferAttribute,
+  BufferGeometry,
+  DoubleSide,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  Vector3,
+} from "three";
+import { collisionWatcher } from "../../app/collisions.ts";
 import { selKey } from "../../app/selection.ts";
 import { SessionContext } from "../../app/session.ts";
 import { attachNavigation, type NavHost } from "../../input/navigation.ts";
@@ -347,6 +357,40 @@ export function Viewports() {
       if (canvas) canvas.style.cursor = cursor;
       if (!tool?.overlay) return;
       return registerOverlay("tool", tool.overlay, 10);
+    },
+  );
+
+  // Overlapping parts: their intersections in red, seen through everything [COLL-01, UI-04].
+  createEffect(
+    () => ({ r: viewportServices()?.renderer, overlaps: collisionWatcher()?.overlaps() ?? [] }),
+    ({ r, overlaps }) => {
+      if (!r || !overlaps.length) return;
+      const group = new Group();
+      group.name = "overlaps";
+      const fill = new MeshBasicMaterial({
+        color: 0xff3b30,
+        transparent: true,
+        opacity: 0.55,
+        depthTest: false,
+        side: DoubleSide,
+      });
+      for (const o of overlaps) {
+        const g = new BufferGeometry();
+        g.setAttribute("position", new BufferAttribute(new Float32Array(o.mesh.positions), 3));
+        g.setIndex(new BufferAttribute(new Uint32Array(o.mesh.indices), 1));
+        const mesh = new Mesh(g, fill);
+        mesh.renderOrder = 5;
+        mesh.userData.overlap = [o.a, o.b];
+        group.add(mesh);
+      }
+      r.overlay.add(group);
+      r.requestRender();
+      return () => {
+        r.overlay.remove(group);
+        for (const c of group.children) (c as Mesh).geometry.dispose();
+        fill.dispose();
+        r.requestRender();
+      };
     },
   );
 

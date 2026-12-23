@@ -221,6 +221,7 @@ export function Toolbar() {
         <ToolButton action="view.dimensions" icon="dims" />
         <ToolButton action="view.xray" icon="xray" />
         <ToolButton action="view.jointHighlight" icon="highlight" />
+        <ToolButton action="edit.sketchMode" icon="sketch" />
         <OpacitySlider />
       </Group>
     </div>

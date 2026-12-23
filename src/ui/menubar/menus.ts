@@ -33,6 +33,8 @@ export const MENUS: MenuDef[] = [
       "edit.duplicate",
       "edit.delete",
       "-",
+      "edit.sketchMode",
+      "-",
       "edit.selectAll",
       "-",
       "edit.preferences",

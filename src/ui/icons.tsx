@@ -101,6 +101,7 @@ const paths: Record<string, JSX.Element> = {
       <rect x="7" y="3" width="10" height="10" stroke-dasharray="2 2" />
     </>
   ),
+  sketch: <path d="M3 17l2-6 9-9 4 4-9 9zM5 11l4 4M12 4l4 4" stroke-dasharray="2 1.5" />,
   highlight: (
     <>
       <path d="M2 6h9v8H2" />
