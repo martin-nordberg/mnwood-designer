@@ -28,6 +28,8 @@ export type ToolId =
 
 export type ViewName = "front" | "back" | "left" | "right" | "top" | "bottom" | "iso";
 
+export type ShapeType = "roundover" | "chamfer" | "taper" | "arc";
+
 export interface CreateSpec {
   kind: PartKind;
   /** Thickness for boards, panels and solids; diameter for cylinders. */
@@ -79,8 +81,8 @@ export interface UiState {
   jointHighlight: Accessor<boolean>;
   setJointHighlight(v: boolean): void;
   /** What the Shape tool adds [SHAPE-01..03]. */
-  shapeType: Accessor<"roundover" | "chamfer" | "taper">;
-  setShapeType(t: "roundover" | "chamfer" | "taper"): void;
+  shapeType: Accessor<ShapeType>;
+  setShapeType(t: ShapeType): void;
   /** The joint type the Joint tool makes [JOIN-01]. */
   jointType: Accessor<JointTypeId>;
   setJointType(t: JointTypeId): void;
@@ -172,7 +174,7 @@ export function createUiState(units: Units): UiState {
   const [grainArrows, setGrainArrows] = createSignal(false);
   const [jointHighlight, setJointHighlight] = createSignal(false);
   const [jointType, setJointType] = createSignal<JointTypeId>("mortiseTenon");
-  const [shapeType, setShapeType] = createSignal<"roundover" | "chamfer" | "taper">("roundover");
+  const [shapeType, setShapeType] = createSignal<ShapeType>("roundover");
   const [prompt, setPrompt] = createSignal("");
   const [notices, setNotices] = createSignal<Notice[]>([]);
   const [hover, setHover] = createSignal<SelItem | undefined>(undefined);

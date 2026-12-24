@@ -323,7 +323,8 @@ export const updateDefinitions = defineCommand<{ defs: DefId[]; changes: Definit
 type ShapingChanges = Partial<
   Omit<Extract<ShapingOp, { type: "roundover" | "chamfer" }>, "id" | "type">
 > &
-  Partial<Omit<Extract<ShapingOp, { type: "taper" }>, "id" | "type">>;
+  Partial<Omit<Extract<ShapingOp, { type: "taper" }>, "id" | "type">> &
+  Partial<Omit<Extract<ShapingOp, { type: "arc" }>, "id" | "type">>;
 
 export const updateShaping = defineCommand<{
   def: DefId;
@@ -367,11 +368,14 @@ export const addShaping = defineCommand<{ def: DefId; op: NewShapingOp; id?: Sha
         Object.assign(same.endSize, op.endSize);
         return undefined;
       }
+    } else if (op.type === "arc") {
+      if (def.kind !== "board" && def.kind !== "panel")
+        return { error: "Arcs are cut from boards and panels." };
     } else {
       const same = def.shaping.find(
         (s) => s.type === op.type && JSON.stringify(s.params) === JSON.stringify(op.params),
       );
-      if (same && same.type !== "taper") {
+      if (same && (same.type === "roundover" || same.type === "chamfer")) {
         for (const e of op.edges) if (!same.edges.includes(e)) same.edges.push(e);
         return undefined;
       }

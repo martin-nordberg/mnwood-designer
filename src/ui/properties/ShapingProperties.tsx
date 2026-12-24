@@ -10,11 +10,18 @@ import { MeasureInput } from "../measure/MeasureInput.tsx";
 import { Check, Row, useEdit } from "./fields.tsx";
 import { ParamField } from "./JointProperties.tsx";
 
-const SHAPING_NAMES = { roundover: "Roundover", chamfer: "Chamfer", taper: "Taper" } as const;
+const SHAPING_NAMES = {
+  roundover: "Roundover",
+  chamfer: "Chamfer",
+  taper: "Taper",
+  arc: "Arc",
+} as const;
+const SEG_NAMES = { line: "Straight", arc: "3-point arc", fair: "Fair curve" } as const;
 export const shapingName = (type: keyof typeof SHAPING_NAMES) => SHAPING_NAMES[type];
 
 export function ShapingFields(props: { inst: InstId; op: ShapingOpId }) {
-  const { store } = useContext(SessionContext);
+  const session = useContext(SessionContext);
+  const { store } = session;
   const edit = useEdit();
   const m = () => store.model();
   const defId = () => m().instances[props.inst]?.defId ?? "";
@@ -22,7 +29,11 @@ export function ShapingFields(props: { inst: InstId; op: ShapingOpId }) {
   const s = () => m().settings;
   const edgeOp = () => {
     const o = op();
-    return o && o.type !== "taper" ? o : undefined;
+    return o && (o.type === "roundover" || o.type === "chamfer") ? o : undefined;
+  };
+  const arcOp = () => {
+    const o = op();
+    return o?.type === "arc" ? o : undefined;
   };
   const taperOp = () => {
     const o = op();
@@ -126,6 +137,33 @@ export function ShapingFields(props: { inst: InstId; op: ShapingOpId }) {
                     />
                   </Row>
                 </Show>
+              </>
+            )}
+          </Show>
+          <Show when={arcOp()}>
+            {(arc) => (
+              <>
+                <Row label="Cut from">
+                  <span class="prop-readonly">{arc().face}</span>
+                </Row>
+                <Row label="Curve">
+                  <span class="prop-readonly">
+                    {arc()
+                      .curve.segs.map((g) => SEG_NAMES[g.kind])
+                      .join(", ")}
+                  </span>
+                </Row>
+                <div class="prop-actions">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const { editArc } = await import("../dialogs/curveEditor.tsx");
+                      await editArc(session, props.inst, props.op);
+                    }}
+                  >
+                    Edit curve…
+                  </button>
+                </div>
               </>
             )}
           </Show>

@@ -25,11 +25,13 @@ import { type Arena, withArena } from "./kernel/arena.ts";
 import type { Kernel, MeshData, Solid } from "./kernel/interface.ts";
 import { buildBlank, segmentsFor } from "./parts/blank.ts";
 import {
+  arcOutline,
   cutterProfile,
   edgeFrame,
   edgeMatrix,
   edgeOpSize,
   type Footprint,
+  SHAPING_SKIN,
   stopIntervals,
   taperPlanes,
 } from "./shaping.ts";
@@ -279,6 +281,18 @@ export function evaluatePart(k: Kernel, inputs: EvalInputs): EvaluatedPart {
     const shapers: Solid[] = [];
     inputs.part.shaping.forEach((op, index) => {
       if (op.type === "taper") return;
+      if (op.type === "arc") {
+        try {
+          const outline = arcOutline(size, op, inputs.chordError);
+          const tag = nextTag();
+          const c = a.own(k.extrude([outline], size[2] + 2 * SHAPING_SKIN));
+          shapers.push(a.own(k.tag(a.own(k.translate(c, [0, 0, -SHAPING_SKIN])), tag)));
+          tagTable.push({ kind: "shaping", index });
+        } catch (e) {
+          errors.push({ feature: `shaping ${index}`, message: String(e) });
+        }
+        return;
+      }
       try {
         const r = edgeOpSize(op, size, inputs.chordError);
         const profile = cutterProfile(op.type, r, inputs.chordError);

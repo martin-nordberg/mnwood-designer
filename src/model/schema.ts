@@ -68,7 +68,15 @@ const stops = v.variant("autoAtJoints", [
   v.object({ autoAtJoints: v.literal(false), start: nonNeg, end: nonNeg }),
 ]);
 
+const curveSeg = v.variant("kind", [
+  v.object({ kind: v.literal("line"), to: vec2 }),
+  v.object({ kind: v.literal("arc"), via: vec2, to: vec2 }),
+  v.object({ kind: v.literal("fair"), via: v.array(vec2), to: vec2 }),
+]);
+const curve2d = v.object({ start: vec2, segs: v.array(curveSeg) });
+
 const shapingOp = v.variant("type", [
+  v.object({ id, type: v.literal("arc"), face: v.picklist(["W-", "W+"]), curve: curve2d }),
   v.object({
     id,
     type: v.literal("roundover"),

@@ -118,6 +118,21 @@ export type ParamValue = { auto: true } | { value: number | string | boolean };
 export type StopSpec =
   { autoAtJoints: true; clearance: number } | { autoAtJoints: false; start: number; end: number };
 
+/** A curve segment [PART-05, SHAPE-07]: a line, a 3-point arc, or a fair curve through points. */
+export type CurveSeg =
+  | { kind: "line"; to: Vec2 }
+  | { kind: "arc"; via: Vec2; to: Vec2 }
+  | { kind: "fair"; via: Vec2[]; to: Vec2 };
+
+/** An open 2-D curve: a start point and segments, each from where the last one ended. */
+export interface Curve2D {
+  start: Vec2;
+  segs: CurveSeg[];
+}
+
+/** The long faces an arc can be cut from [SHAPE-07]. */
+export type ArcFace = "W-" | "W+";
+
 export type ShapingOp =
   | {
       id: ShapingOpId;
@@ -136,6 +151,17 @@ export type ShapingOp =
       startOffset: number;
       /** Size at the far end, across W and/or T. */
       endSize: { w?: number; t?: number };
+    }
+  | {
+      id: ShapingOpId;
+      /**
+       * An arc (or any curve) cut from a long face, through the thickness [SHAPE-07]: arched
+       * aprons and rails, cut-out feet. The curve is in the face's plane: x along the length
+       * from the L- end, y into the part from the face. What lies between it and the face goes.
+       */
+      type: "arc";
+      face: ArcFace;
+      curve: Curve2D;
     };
 
 interface DefinitionBase {

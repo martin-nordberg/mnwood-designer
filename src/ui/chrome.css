@@ -351,3 +351,59 @@
   font-weight: 600;
   border-top: 1px solid var(--c-navy-600);
 }
+
+/* Curve editor [PART-05, SHAPE-07] */
+.curve-editor svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  background: var(--c-paper, #fff);
+  border: 1px solid var(--c-border, #ccc);
+  touch-action: none;
+}
+.curve-part {
+  fill: #e8d5b5;
+  stroke: #6b4f2a;
+  stroke-width: 1;
+}
+.curve-face {
+  stroke: #b0412e;
+  stroke-width: 2;
+}
+.curve-path {
+  fill: none;
+  stroke: #1f4e8c;
+  stroke-width: 2;
+}
+.curve-handle {
+  fill: #fff;
+  stroke: #1f4e8c;
+  stroke-width: 2;
+  cursor: grab;
+}
+.curve-handle.selected {
+  fill: #1f4e8c;
+}
+.curve-seg,
+.curve-point {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+.curve-point input {
+  width: 6rem;
+}
+.curve-cut {
+  fill: #fff;
+  fill-opacity: 0.85;
+  stroke: none;
+}
+.curve-seg > span,
+.curve-point > span {
+  white-space: nowrap;
+}
+.curve-seg .prop-select {
+  width: auto;
+  flex: 0 0 auto;
+}

@@ -7,6 +7,7 @@ import type { JSX } from "@solidjs/web";
 import { createSignal, For, Show, useContext } from "solid-js";
 import { ActionsContext } from "../../app/context.ts";
 import { SessionContext } from "../../app/session.ts";
+import type { ShapeType } from "../../app/ui.ts";
 import { stockSizes } from "../../app/ui.ts";
 import { setSettings } from "../../commands/modelCommands.ts";
 import { NONWOOD, SHEET_MATERIALS } from "../../data/index.ts";
@@ -225,13 +226,14 @@ function ShapeTypePicker() {
       aria-label="Shaping type"
       value={ui.shapeType()}
       onChange={(e) => {
-        ui.setShapeType(e.currentTarget.value as "roundover" | "chamfer" | "taper");
+        ui.setShapeType(e.currentTarget.value as ShapeType);
         ui.setTool("shape");
       }}
     >
       <option value="roundover">Roundover</option>
       <option value="chamfer">Chamfer</option>
       <option value="taper">Taper</option>
+      <option value="arc">Arc from an edge</option>
     </select>
   );
 }

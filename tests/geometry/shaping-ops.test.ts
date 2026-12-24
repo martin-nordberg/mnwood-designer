@@ -91,7 +91,7 @@ describe("roundover, chamfer and taper on linked and mirrored copies [SHAPE-01..
     store.dispatch(addShaping, { def, op: { ...op("W+T-", 0.125), type: "chamfer" } });
     const shaping = store.current().definitions[def]?.shaping ?? [];
     expect(shaping.map((s) => s.type)).toEqual(["roundover", "chamfer"]);
-    expect(shaping[0]?.type !== "taper" && shaping[0]?.edges).toEqual(["W+T+", "W-T+"]);
+    expect(shaping[0]?.type === "roundover" && shaping[0]?.edges).toEqual(["W+T+", "W-T+"]);
     const svc = new GeometryService(kernel, jointContributions);
     svc.init(store.current());
     const part = svc.partOf(id(m, "Top"))?.part;

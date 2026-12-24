@@ -11,7 +11,8 @@
  * Mirrored copies share the evaluated part; the renderer reflects it, so their shaping mirrors.
  */
 
-import type { EdgeName, FaceName, ShapingOp, StopSpec, Vec3 } from "../model/types.ts";
+import type { EdgeName, FaceName, ShapingOp, StopSpec, Vec2, Vec3 } from "../model/types.ts";
+import { flattenCurve } from "./curves/curves.ts";
 import type { Polygon2D } from "./kernel/interface.ts";
 import { segmentsFor } from "./parts/blank.ts";
 
@@ -22,6 +23,32 @@ const AXIS = { L: 0, W: 1, T: 2 } as const;
 type NoId<T> = T extends unknown ? Omit<T, "id"> : never;
 export type EdgeOp = NoId<Extract<ShapingOp, { type: "roundover" | "chamfer" }>>;
 export type TaperOp = NoId<Extract<ShapingOp, { type: "taper" }>>;
+export type ArcOp = NoId<Extract<ShapingOp, { type: "arc" }>>;
+
+/**
+ * An arc's cutter [SHAPE-07]: the outline between the curve and its face, in the part's L × W
+ * plane (counter-clockwise), reaching a skin past the face. Extruded through the thickness.
+ */
+export function arcOutline(size: Vec3, op: ArcOp, chordError: number): Polygon2D {
+  const pts = flattenCurve(op.curve, chordError);
+  const W = size[1];
+  if (pts.length < 2) throw new Error("The arc needs at least two points.");
+  if (Math.max(...pts.map((p) => p[1])) >= W - 1e-6)
+    throw new Error("The arc would cut the part in two.");
+  const first = pts[0] as Vec2;
+  const last = pts[pts.length - 1] as Vec2;
+  const poly: [number, number][] = [
+    ...pts.map((p) => [p[0], p[1]] as [number, number]),
+    [last[0], -SKIN],
+    [first[0], -SKIN],
+  ];
+  const local = poly.map(([x, y]) => [x, op.face === "W-" ? y : W - y] as [number, number]);
+  if (polygonArea(local) < 0) local.reverse();
+  if (Math.abs(polygonArea(local)) < 1e-9) throw new Error("The arc doesn't cut anything.");
+  return local;
+}
+
+export const SHAPING_SKIN = SKIN;
 
 /** Where a mating part sits on a face of this part (local box, flat on the face). */
 export interface Footprint {

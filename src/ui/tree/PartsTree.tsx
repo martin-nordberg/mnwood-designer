@@ -301,9 +301,11 @@ export function PartsTree() {
                     <span class="tree-sub">
                       {op.type === "taper"
                         ? op.faces.join(" ")
-                        : op.edges.length === 1
-                          ? op.edges[0]
-                          : `${op.edges.length} edges`}
+                        : op.type === "arc"
+                          ? op.face
+                          : op.edges.length === 1
+                            ? op.edges[0]
+                            : `${op.edges.length} edges`}
                     </span>
                   </button>
                 </li>

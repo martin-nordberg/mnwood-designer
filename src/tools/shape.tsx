@@ -9,10 +9,27 @@ import { Vector3 } from "three";
 import { addShaping, type NewShapingOp } from "../commands/partCommands.ts";
 import { newId } from "../model/ids.ts";
 import { bodySize, worldMatrix } from "../model/transforms.ts";
-import type { InstId, Model, TaperFace } from "../model/types.ts";
+import type { ArcFace, InstId, Model, TaperFace } from "../model/types.ts";
 import type { Tool, ToolContext, ToolPointer } from "./tool.ts";
 
-const NAMES = { roundover: "Roundover", chamfer: "Chamfer", taper: "Taper" } as const;
+const NAMES = { roundover: "Roundover", chamfer: "Chamfer", taper: "Taper", arc: "Arc" } as const;
+
+/** An arc a tenth of the length in from each end, rising a quarter of the width [SHAPE-07]. */
+export function defaultArc(model: Model, inst: InstId, face: ArcFace): NewShapingOp {
+  const i = model.instances[inst];
+  const def = i && model.definitions[i.defId];
+  const [L, W] = def ? bodySize(def) : [10, 4, 1];
+  const q = model.settings.units === "in" ? 1 / 16 : 1;
+  const r = (v: number) => Math.round(v / q) * q;
+  return {
+    type: "arc",
+    face,
+    curve: {
+      start: [r(L * 0.1), 0],
+      segs: [{ kind: "arc", via: [r(L / 2), r(W / 4)], to: [r(L * 0.9), 0] }],
+    },
+  };
+}
 
 /** A taper starts below the end that's higher in the world (a leg's top), a quarter down. */
 export function defaultTaper(model: Model, inst: InstId, face: TaperFace): NewShapingOp {
@@ -58,12 +75,14 @@ export function shapeTool(ctx: ToolContext): Tool {
     cursor: () => "crosshair",
     prompt: () => {
       const t = ui.shapeType();
+      if (t === "arc")
+        return "Arc: click the edge face to cut the arc from (an apron's bottom edge); Esc leaves";
       return t === "taper"
         ? "Taper: click the face to taper; Shift-click more faces of the part; Esc leaves"
         : `${NAMES[t]}: click an edge of a part; again on more edges to add them; Esc leaves`;
     },
     onHover(p) {
-      if (ui.shapeType() === "taper") {
+      if (ui.shapeType() === "taper" || ui.shapeType() === "arc") {
         const h = p.hit();
         ui.setHover(h?.face ? { kind: "face", inst: h.instId, face: h.face } : undefined);
       } else {
@@ -74,6 +93,14 @@ export function shapeTool(ctx: ToolContext): Tool {
     onUp(p, click) {
       if (!click) return;
       const type = ui.shapeType();
+      if (type === "arc") {
+        const h = p.hit();
+        if (!h?.face || !editable(h.instId)) return;
+        if (h.face !== "W-" && h.face !== "W+")
+          return void ui.notify("Click an edge face (W- or W+): the arc is cut from it.", "error");
+        add(h.instId, defaultArc(store.current(), h.instId, h.face));
+        return;
+      }
       if (type === "taper") {
         const h = p.hit();
         if (!h?.face || !editable(h.instId)) return;
