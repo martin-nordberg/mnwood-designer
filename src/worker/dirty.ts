@@ -9,7 +9,7 @@ import type { Patch } from "immer";
 import type { InstId, Model } from "../model/types.ts";
 
 /** Settings that change geometry; the rest (opacity, text size…) don't. */
-const GEOMETRY_SETTINGS = new Set(["units", "fitClearance"]);
+const GEOMETRY_SETTINGS = new Set(["units", "fitClearance", "easeEdges"]);
 
 export function affectedInstances(
   prev: Model,

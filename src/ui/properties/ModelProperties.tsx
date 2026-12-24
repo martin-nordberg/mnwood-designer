@@ -3,6 +3,7 @@
 import { useContext } from "solid-js";
 import { SessionContext } from "../../app/session.ts";
 import { setMeta, setSettings } from "../../commands/modelCommands.ts";
+import { EASE_SIZES } from "../../data/index.ts";
 import { formatForSettings } from "../../model/format.ts";
 import type { ModelSettings } from "../../model/types.ts";
 import { MeasureInput } from "../measure/MeasureInput.tsx";
@@ -140,6 +141,23 @@ export function ModelProperties() {
               const ref = parseMaterialKey(k);
               if (ref) set({ defaultMaterial: ref });
             }}
+          />
+        </Row>
+        <Row
+          label="Ease edges"
+          hint="A small chamfer on every part's edges; parts can differ [SHAPE-11]"
+        >
+          <Choice
+            label="Ease edges"
+            value={String(s().easeEdges ?? 0)}
+            options={[
+              { value: "0", label: "Off" },
+              ...EASE_SIZES[s().units].map((v) => ({
+                value: String(v),
+                label: formatForSettings(v, s(), { joinery: true, withUnit: true }),
+              })),
+            ]}
+            onChange={(v) => set({ easeEdges: Number(v) })}
           />
         </Row>
         <Row label="Sketch mode" hint="Turn collision prevention off while sketching [COLL-07]">

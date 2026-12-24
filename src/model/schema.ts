@@ -50,6 +50,7 @@ const settings = v.object({
   fitClearance: nonNeg,
   humidityRange: v.tuple([nonNeg, nonNeg]),
   wasteFactor: nonNeg,
+  easeEdges: v.optional(nonNeg),
   compressOnSave: v.boolean(),
 });
 
@@ -111,6 +112,7 @@ const definitionBase = {
     }),
   ),
   gluedUp: v.optional(v.object({ boards: v.pipe(num, v.integer(), v.minValue(2)) })),
+  ease: v.optional(nonNeg),
   notes: v.string(),
 };
 

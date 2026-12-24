@@ -134,7 +134,7 @@ test("wood grain textures toggle; stain tints the wood; paint covers the grain [
       return !!w.__mnwd.scene.objects.get(inst.id).material.map;
     }, name);
   expect(await hasMap("Top")).toBe(false);
-  await page.getByRole("menuitem", { name: "View" }).click();
+  await page.getByRole("menuitem", { name: "View", exact: true }).click();
   await page.getByText("Wood grain textures").click();
   await expect.poll(() => hasMap("Top")).toBe(true);
   await expect.poll(() => hasMap("Shelf")).toBe(true); // plywood

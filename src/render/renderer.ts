@@ -22,9 +22,11 @@ import {
   Raycaster,
   Scene,
   Sphere,
+  SRGBColorSpace,
   Vector2,
   Vector3,
   WebGLRenderer,
+  WebGLRenderTarget,
 } from "three";
 import { LAYOUT_VIEWS, type Layout, layoutRects, type Rect } from "./layout.ts";
 import {
@@ -394,6 +396,50 @@ export class Renderer {
     cam.quaternion.copy(vp.q);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld(true);
+  }
+
+  /**
+   * One viewport as a PNG at `scale` × its CSS size, sharper than the screen [OUT-21]. Renders
+   * into an offscreen target, so the on-screen frame is untouched.
+   */
+  capture(vp: Viewport, scale = 2): Promise<Blob> {
+    const max = this.renderer.capabilities.maxTextureSize;
+    const k = Math.min(scale, max / vp.rect.width, max / vp.rect.height);
+    const w = Math.max(1, Math.round(vp.rect.width * k));
+    const h = Math.max(1, Math.round(vp.rect.height * k));
+    const target = new WebGLRenderTarget(w, h, { samples: 4 });
+    target.texture.colorSpace = SRGBColorSpace;
+    const pixels = new Uint8Array(w * h * 4);
+    try {
+      for (const fn of this.beforeRender) fn();
+      this.updateCamera(vp);
+      this.renderer.setRenderTarget(target);
+      this.renderer.setClearColor(BACKGROUND);
+      this.renderer.clear();
+      this.renderer.render(this.scene, vp.camera);
+      this.renderer.readRenderTargetPixels(target, 0, 0, w, h, pixels);
+    } finally {
+      this.renderer.setRenderTarget(null);
+      target.dispose();
+      this.requestRender();
+    }
+    // WebGL rows run bottom-up.
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return Promise.reject(new Error("No 2-D canvas."));
+    const image = ctx.createImageData(w, h);
+    const row = w * 4;
+    for (let y = 0; y < h; y++)
+      image.data.set(pixels.subarray((h - 1 - y) * row, (h - y) * row), y * row);
+    ctx.putImageData(image, 0, 0);
+    return new Promise((resolve, reject) =>
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error("The image couldn't be made."))),
+        "image/png",
+      ),
+    );
   }
 
   private renderNow(): void {

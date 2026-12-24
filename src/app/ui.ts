@@ -37,7 +37,11 @@ export interface CreateSpec {
 }
 
 export type ViewRequest =
-  { kind: "view"; view: ViewName } | { kind: "fit" } | { kind: "fitSelection" };
+  | { kind: "view"; view: ViewName }
+  | { kind: "fit" }
+  | { kind: "fitSelection" }
+  /** The active view as a PNG [OUT-21]. */
+  | { kind: "capture"; done: (png: Promise<Blob>) => void };
 
 export function createEmitter<T>() {
   const listeners = new Set<(value: T) => void>();

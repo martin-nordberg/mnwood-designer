@@ -267,7 +267,7 @@ export const updateInstances = defineCommand<{ insts: InstId[]; changes: Instanc
 });
 
 export type DefinitionChanges = Partial<
-  Pick<PartDefinition, "material" | "grain" | "finish" | "notes" | "roughStock">
+  Pick<PartDefinition, "material" | "grain" | "finish" | "notes" | "roughStock" | "ease">
 >;
 
 /** Edit shared attributes of one or more definitions (material, grain, finish, notes). */

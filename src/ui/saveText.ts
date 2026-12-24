@@ -6,18 +6,26 @@ export interface TextFileType {
   description: string;
 }
 
-export const FILE_TYPES: Record<"csv" | "svg" | "dxf", TextFileType> = {
+export const FILE_TYPES: Record<"csv" | "svg" | "dxf" | "png", TextFileType> = {
   csv: { ext: ".csv", mime: "text/csv", description: "CSV spreadsheet" },
   svg: { ext: ".svg", mime: "image/svg+xml", description: "SVG drawing" },
   dxf: { ext: ".dxf", mime: "application/dxf", description: "DXF drawing" },
+  png: { ext: ".png", mime: "image/png", description: "PNG image" },
 };
 
-export async function saveText(
+export function saveText(
   name: string,
   type: TextFileType,
   text: string,
 ): Promise<"saved" | "cancelled"> {
-  const blob = new Blob([text], { type: `${type.mime};charset=utf-8` });
+  return saveBlob(name, type, new Blob([text], { type: `${type.mime};charset=utf-8` }));
+}
+
+export async function saveBlob(
+  name: string,
+  type: TextFileType,
+  blob: Blob,
+): Promise<"saved" | "cancelled"> {
   const file = `${name.replace(/[\\/:*?"<>|]+/g, "-")}${type.ext}`;
   if ("showSaveFilePicker" in window) {
     try {

@@ -90,6 +90,7 @@ const DEFS: Def[] = [
   { id: "file.print", label: "Print drawings…" },
   { id: "file.exportOutlineSvg", label: "Export part outline as SVG…" },
   { id: "file.exportOutlineDxf", label: "Export part outline as DXF…" },
+  { id: "file.savePng", label: "Save view as PNG…" },
   { id: "file.settings", label: "Model settings…" },
   { id: "edit.undo", label: "Undo", shortcut: "Ctrl+Z" },
   { id: "edit.redo", label: "Redo", shortcut: "Ctrl+Y" },
@@ -244,6 +245,21 @@ export function createActions(session: Session): ActionRegistry {
   for (const v of Object.keys(VIEW_KEYS) as ViewName[])
     registry.bind(`view.${v}`, { run: () => ui.viewRequests.emit({ kind: "view", view: v }) });
   registry.bind("view.fit", { run: () => ui.viewRequests.emit({ kind: "fit" }) });
+  registry.bind("file.savePng", {
+    run: () =>
+      ui.viewRequests.emit({
+        kind: "capture",
+        done: (png) =>
+          void Promise.all([png, import("../ui/saveText.ts")])
+            .then(([blob, { FILE_TYPES, saveBlob }]) =>
+              saveBlob(store.current().meta.title || "View", FILE_TYPES.png, blob),
+            )
+            .then((r) => {
+              if (r === "saved") ui.notify("View saved as PNG");
+            })
+            .catch((e: Error) => ui.notify(`The view couldn't be saved: ${e.message}`, "error")),
+      }),
+  });
   registry.bind("view.fitSelection", { run: () => ui.viewRequests.emit({ kind: "fitSelection" }) });
   for (const layout of ["single", "side", "quad"] as const)
     registry.bind(`view.layout.${layout}`, {

@@ -10,6 +10,7 @@
 
 import { bodySize } from "../model/transforms.ts";
 import type {
+  EdgeName,
   InstId,
   JointId,
   Model,
@@ -99,6 +100,42 @@ export interface EvalInputs {
 }
 
 /** Inputs for an instance, plus the joint IDs in the same (canonical) order as contributions. */
+const ALL_EDGES: EdgeName[] = [
+  "L-W-",
+  "L-W+",
+  "L+W-",
+  "L+W+",
+  "L-T-",
+  "L-T+",
+  "L+T-",
+  "L+T+",
+  "W-T-",
+  "W-T+",
+  "W+T-",
+  "W+T+",
+];
+
+/**
+ * Ease edges [SHAPE-11]: a small chamfer on every edge that no other edge op shapes, left
+ * alone where joints meet, at most a third of the part's smallest size.
+ */
+export function withEase(shaping: ShapingInput[], ease: number, size: Vec3): ShapingInput[] {
+  if (!(ease > 0)) return shaping;
+  const taken = new Set(shaping.flatMap((op) => ("edges" in op ? op.edges : [])));
+  const edges = ALL_EDGES.filter((e) => !taken.has(e));
+  if (!edges.length) return shaping;
+  const r = Math.min(ease, Math.min(...size) / 3);
+  return [
+    ...shaping,
+    {
+      type: "chamfer",
+      edges,
+      params: { size: { value: r } },
+      stops: { autoAtJoints: true, clearance: 0 },
+    },
+  ];
+}
+
 export function evalInputs(
   model: Model,
   instId: InstId,
@@ -115,7 +152,13 @@ export function evalInputs(
       part: {
         kind: def.kind,
         shape: def.shape,
-        shaping: def.shaping.map(({ id: _id, ...op }) => op as ShapingInput),
+        shaping: withEase(
+          def.shaping.map(({ id: _id, ...op }) => op as ShapingInput),
+          def.kind === "board" || def.kind === "panel"
+            ? (def.ease ?? model.settings.easeEdges ?? 0)
+            : 0,
+          bodySize(def),
+        ),
       },
       contributions: entries.map((e) => e.contribution),
       chordError: CHORD_ERROR[model.settings.units],

@@ -77,7 +77,7 @@ test("drag a dimension (kept), delete one (stays deleted), restore them [DIM-03,
       return Object.keys((window as any).__mnwd.session.store.current().instances).length;
     }),
   ).toBe(8);
-  await page.getByRole("menuitem", { name: "View" }).click();
+  await page.getByRole("menuitem", { name: "View", exact: true }).click();
   await page.getByRole("menuitem", { name: "Restore auto dimensions" }).click();
   await expect(front.locator('[data-dim^="overall:z"]')).toHaveCount(1);
   expect(await stored()).toEqual({});

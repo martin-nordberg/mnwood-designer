@@ -8,7 +8,7 @@ test("menus open by click, switch on hover, navigate by keyboard and close on Es
   await page.goto("/");
   await page.getByRole("menuitem", { name: "File" }).click();
   await expect(page.getByRole("menu", { name: "File" })).toBeVisible();
-  await page.getByRole("menuitem", { name: "View" }).hover();
+  await page.getByRole("menuitem", { name: "View", exact: true }).hover();
   await expect(page.getByRole("menu", { name: "View" })).toBeVisible();
   await expect(page.getByRole("menu", { name: "File" })).toHaveCount(0);
   await page.keyboard.press("ArrowRight");
@@ -19,7 +19,7 @@ test("menus open by click, switch on hover, navigate by keyboard and close on Es
 
 test("menu toggles and layout choices drive the shell", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("menuitem", { name: "View" }).click();
+  await page.getByRole("menuitem", { name: "View", exact: true }).click();
   await page.getByRole("menuitemcheckbox", { name: "Parts pane" }).click();
   await expect(page.locator(".shell-left")).toHaveClass(/closed/);
   await page.getByRole("button", { name: "One view" }).click();
@@ -47,7 +47,10 @@ test("toolbar buttons are pen-sized with tooltips, and create offers stock sizes
     expect(box?.width).toBeGreaterThanOrEqual(32);
     expect(await b.getAttribute("title")).toBeTruthy();
   }
-  await expect(page.getByRole("button", { name: "Front" })).toHaveAttribute("title", "Front (F)");
+  await expect(page.getByRole("button", { name: "Front", exact: true })).toHaveAttribute(
+    "title",
+    "Front (F)",
+  );
   await page.getByRole("button", { name: "Cylinder" }).click();
   const stock = page.getByRole("combobox", { name: "Stock diameter" });
   await expect(stock).toBeVisible();

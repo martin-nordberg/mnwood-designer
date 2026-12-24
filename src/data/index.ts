@@ -254,3 +254,9 @@ export function toolAtMost(
   const fits = toolSizes(category, units).filter((s) => s <= value + 1e-9);
   return fits.length ? Math.max(...fits) : undefined;
 }
+
+/** Ease-edge sizes offered [SHAPE-11]. */
+export const EASE_SIZES: Record<Units, number[]> = {
+  in: [1 / 64, 1 / 32, 1 / 16, 1 / 8],
+  mm: [0.5, 1, 1.5, 2, 3],
+};

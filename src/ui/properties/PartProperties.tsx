@@ -18,8 +18,9 @@ import {
   updateInstances,
 } from "../../commands/partCommands.ts";
 import { stretchFace } from "../../commands/propagate.ts";
-import { nominalThickness, species } from "../../data/index.ts";
+import { EASE_SIZES, nominalThickness, species } from "../../data/index.ts";
 import { extensions } from "../../joints/contributions.ts";
+import { formatForSettings } from "../../model/format.ts";
 import { bodySize, resolvedPlacement } from "../../model/transforms.ts";
 import type { Axis, Grain, InstId, Vec3 } from "../../model/types.ts";
 import { nominalLabel } from "../../outputs/roughlist.ts";
@@ -446,6 +447,34 @@ export function PartProperties(props: { inst: InstId }) {
               </Show>
             </Accordion>
             <Accordion title="Shaping" count={d().shaping.length}>
+              <Show when={d().kind === "board" || d().kind === "panel"}>
+                <Row
+                  label="Ease edges"
+                  hint="A small chamfer on the edges no other shaping touches [SHAPE-11]"
+                >
+                  <Choice
+                    label="Part ease edges"
+                    value={d().ease === undefined ? "model" : String(d().ease)}
+                    options={[
+                      {
+                        value: "model",
+                        label: `As the model (${s().easeEdges ? formatForSettings(s().easeEdges ?? 0, s(), { joinery: true }) : "off"})`,
+                      },
+                      { value: "0", label: "Off" },
+                      ...EASE_SIZES[s().units].map((v) => ({
+                        value: String(v),
+                        label: formatForSettings(v, s(), { joinery: true }),
+                      })),
+                    ]}
+                    onChange={(v) =>
+                      edit.run(updateDefinitions, {
+                        defs: [d().id],
+                        changes: { ease: v === "model" ? undefined : Number(v) },
+                      })
+                    }
+                  />
+                </Row>
+              </Show>
               <Show
                 when={d().shaping.length}
                 fallback={

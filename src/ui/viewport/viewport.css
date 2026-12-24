@@ -234,3 +234,37 @@
 .grain-dot {
   fill: #f3e2c0;
 }
+.view-cube {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  pointer-events: none;
+  overflow: visible;
+}
+.view-cube-face {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.view-cube-face polygon {
+  fill: var(--c-navy-600);
+  stroke: var(--c-gray-400);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+.view-cube-face text {
+  fill: var(--c-gray-100, #eef);
+  font-size: 9.5px;
+  font-family: inherit;
+  pointer-events: none;
+  user-select: none;
+}
+.view-cube-face:hover polygon,
+.view-cube-face:focus-visible polygon {
+  fill: var(--c-accent);
+}
+.view-cube-face.current polygon {
+  stroke: var(--c-accent);
+}
+.view-cube-face:focus-visible {
+  outline: none;
+}

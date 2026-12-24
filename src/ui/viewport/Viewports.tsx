@@ -35,6 +35,7 @@ import { selectTool } from "../../tools/select.tsx";
 import type { ToolContext, ToolPointer } from "../../tools/tool.ts";
 import { registerOverlay, ViewportOverlay } from "../overlay/overlays.tsx";
 import { InlineEntry } from "./InlineEntry.tsx";
+import { ViewCube } from "./ViewCube.tsx";
 
 const VIEW_LABELS: Record<ViewKind, string> = {
   front: "Front",
@@ -261,6 +262,8 @@ export function Viewports() {
       const vp = r.getViewports()[active()] ?? r.getViewports()[0];
       if (req.kind === "view" && vp) r.setView(vp, req.view);
       else if (req.kind === "fit") r.zoomToFit();
+      else if (req.kind === "capture")
+        req.done(vp ? r.capture(vp) : Promise.reject(new Error("There is no view to save.")));
       else if (req.kind === "fitSelection") {
         const ids = selection.instances();
         r.fitBox(visibleBox(ids.length ? ids : undefined));
@@ -437,6 +440,20 @@ export function Viewports() {
             data-view={v.kind}
           >
             <Show when={projections()[v.id]}>{(proj) => <ViewportOverlay proj={proj()} />}</Show>
+            <Show
+              when={v.rect.width >= 220 && v.rect.height >= 160 ? projections()[v.id] : undefined}
+            >
+              {(proj) => (
+                <ViewCube
+                  proj={proj()}
+                  onPick={(kind) => {
+                    const vp = viewportServices()?.renderer.getViewports()[v.id];
+                    if (vp) viewportServices()?.renderer.setView(vp, kind);
+                    setActive(v.id);
+                  }}
+                />
+              )}
+            </Show>
             <select
               class="viewport-view"
               aria-label={`View ${v.id + 1}`}

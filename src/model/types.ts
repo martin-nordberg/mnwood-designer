@@ -72,6 +72,8 @@ export interface ModelSettings {
   humidityRange: [number, number];
   /** Rough-lumber waste factor, e.g. 0.2 for 20% [OUT-13]. */
   wasteFactor: number;
+  /** Ease every part's edges by this much; 0 or absent is off [SHAPE-11]. */
+  easeEdges?: number;
   /** Write gzip-compressed files (R-4). */
   compressOnSave: boolean;
 }
@@ -144,6 +146,8 @@ interface DefinitionBase {
   shaping: ShapingOp[];
   roughStock?: { nominal?: number; allowance?: Partial<{ length: number; width: number }> };
   gluedUp?: { boards: number };
+  /** Ease this part's edges by this much (0: not at all), instead of the model's [SHAPE-11]. */
+  ease?: number;
   notes: string;
 }
 

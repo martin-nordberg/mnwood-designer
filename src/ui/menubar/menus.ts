@@ -22,6 +22,7 @@ export const MENUS: MenuDef[] = [
       "file.print",
       "file.exportOutlineSvg",
       "file.exportOutlineDxf",
+      "file.savePng",
       "-",
       "file.settings",
     ],
