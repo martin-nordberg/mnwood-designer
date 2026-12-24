@@ -198,6 +198,108 @@ export const duplicateLinked = defineCommand<DuplicateArgs>({
   },
 });
 
+/** Rotation by `deg` about an axis through `center`. */
+export function rotateAboutMatrix(center: Vec3, axis: Vec3, deg: number): Matrix4 {
+  const a = new Vector3(...axis).normalize();
+  return new Matrix4()
+    .makeTranslation(center[0], center[1], center[2])
+    .multiply(new Matrix4().makeRotationAxis(a, (deg * Math.PI) / 180))
+    .multiply(new Matrix4().makeTranslation(-center[0], -center[1], -center[2]));
+}
+
+/**
+ * Run `duplicateLinked` once per transform, then put each source's copies (and each assembly's
+ * copies) after it in the order made, not the reverse.
+ */
+function arrayOf(
+  draft: Draft<Model>,
+  insts: InstId[],
+  transforms: Matrix4[],
+  ctx: Parameters<typeof duplicateLinked.apply>[2],
+): undefined | { error: string } {
+  if (!insts.length) return { error: "Select the parts to copy." };
+  const made = new Map<string, string[]>();
+  for (const w of transforms) {
+    const ids = Object.fromEntries(insts.map((id) => [id, ctx.newId()]));
+    const asmsBefore = new Set(Object.keys(draft.assemblies));
+    const err = duplicateLinked.apply(draft, { insts, transform: matrixToAffine(w), ids }, ctx);
+    if (err) return err;
+    for (const [src, copy] of Object.entries(ids)) made.set(src, [...(made.get(src) ?? []), copy]);
+    for (const a of Object.keys(draft.assemblies))
+      if (!asmsBefore.has(a)) made.set(`asm:${a}`, [a]);
+  }
+  const order = new Map<string, number>();
+  let n = 0;
+  for (const list of made.values()) for (const id of list) order.set(id, n++);
+  const lists = [draft.rootItems, ...Object.values(draft.assemblies).map((a) => a.children)];
+  for (const list of lists) {
+    // Within each list, the new items keep their slots but take them in the order made.
+    const slots = list.flatMap((r, i) => (order.has(r.id) ? [i] : []));
+    const items = slots
+      .map((i) => list[i] as Draft<ItemRef>)
+      .sort((x, y) => (order.get(x.id) ?? 0) - (order.get(y.id) ?? 0));
+    slots.forEach((slot, k) => {
+      list[slot] = items[k] as Draft<ItemRef>;
+    });
+  }
+  return undefined;
+}
+
+/**
+ * Linear array [DUP-05]: `count` in all (the originals first), each `step` from the last; or,
+ * with `spread`, the last one `step` away and the rest evenly between. One-time: the copies are
+ * linked, but no count or spacing is kept.
+ */
+export const arrayLinear = defineCommand<{
+  insts: InstId[];
+  count: number;
+  step: Vec3;
+  spread?: boolean;
+}>({
+  id: "part.arrayLinear",
+  label: (a) => `Linear array of ${a.count}`,
+  apply(draft, args, ctx) {
+    if (!Number.isInteger(args.count) || args.count < 2)
+      return { error: "An array needs 2 or more." };
+    if (args.step.every((v) => Math.abs(v) < 1e-12)) return { error: "Give the copies a spacing." };
+    const k = args.spread ? 1 / (args.count - 1) : 1;
+    const step = args.step.map((v) => v * k) as Vec3;
+    const transforms = Array.from({ length: args.count - 1 }, (_, i) =>
+      new Matrix4().makeTranslation(step[0] * (i + 1), step[1] * (i + 1), step[2] * (i + 1)),
+    );
+    return arrayOf(draft, args.insts, transforms, ctx);
+  },
+});
+
+/**
+ * Polar array [DUP-06]: `count` in all around an axis through `center`: evenly over a full turn,
+ * or from 0 to `angle` (both ends included) for less. One-time, like the linear array.
+ */
+export const arrayPolar = defineCommand<{
+  insts: InstId[];
+  count: number;
+  center: Vec3;
+  axis: Vec3;
+  /** Degrees; 360 (or more) is a full turn. */
+  angle?: number;
+}>({
+  id: "part.arrayPolar",
+  label: (a) => `Polar array of ${a.count}`,
+  apply(draft, args, ctx) {
+    if (!Number.isInteger(args.count) || args.count < 2)
+      return { error: "An array needs 2 or more." };
+    const total = args.angle ?? 360;
+    if (!(Math.abs(total) > 1e-9)) return { error: "Give the copies an angle to spread over." };
+    if (args.axis.every((v) => Math.abs(v) < 1e-12)) return { error: "Pick an axis." };
+    const full = Math.abs(total) >= 360 - 1e-9;
+    const each = full ? 360 / args.count : total / (args.count - 1);
+    const transforms = Array.from({ length: args.count - 1 }, (_, i) =>
+      rotateAboutMatrix(args.center, args.axis, each * (i + 1)),
+    );
+    return arrayOf(draft, args.insts, transforms, ctx);
+  },
+});
+
 /** Mirror across a plane: linked mirrored copies [DUP-02, DUP-03]. */
 export const mirrorParts = (
   insts: InstId[],

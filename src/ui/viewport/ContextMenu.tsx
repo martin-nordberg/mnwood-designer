@@ -8,6 +8,8 @@ const PART_ITEMS = [
   "edit.copy",
   "edit.cut",
   "edit.duplicate",
+  "sel.arrayLinear",
+  "sel.arrayPolar",
   "edit.delete",
   "-",
   "sel.group",

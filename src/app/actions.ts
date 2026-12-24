@@ -144,6 +144,16 @@ const DEFS: Def[] = [
   })),
   ...TOOLS.map(([tool, label, shortcut]) => ({ id: `tool.${tool}`, label, shortcut })),
   {
+    id: "sel.arrayLinear",
+    label: "Linear array…",
+    hint: "Linked copies of the selection in a row [DUP-05]",
+  },
+  {
+    id: "sel.arrayPolar",
+    label: "Polar array…",
+    hint: "Linked copies of the selection around an axis [DUP-06]",
+  },
+  {
     id: "sel.group",
     label: "Group into assembly",
     shortcut: "Ctrl+G",
@@ -550,6 +560,18 @@ export function createActions(session: Session): ActionRegistry {
     enabled: hasSelection,
   });
   registry.bind("sel.isolate", { run: () => ui.setIsolated(selected()), enabled: hasSelection });
+  // Arrays [DUP-05, DUP-06]: a dialog that previews the copies; they end up selected.
+  const runArray = async (kind: "linear" | "polar") => {
+    const insts = selected();
+    if (!insts.length) return;
+    const before = store.current();
+    const { runArrayDialog } = await import("../ui/dialogs/arrays.tsx");
+    if (!(await runArrayDialog(session, kind, insts))) return;
+    const copies = Object.keys(store.current().instances).filter((id) => !before.instances[id]);
+    session.selection.set(copies.map((id) => ({ kind: "inst" as const, id })));
+  };
+  registry.bind("sel.arrayLinear", { run: () => void runArray("linear"), enabled: hasSelection });
+  registry.bind("sel.arrayPolar", { run: () => void runArray("polar"), enabled: hasSelection });
   // Assemblies [ORG-01].
   const selectedRefs = (): ItemRef[] =>
     session.selection

@@ -38,6 +38,8 @@ export const MENUS: MenuDef[] = [
       "edit.paste",
       "edit.pasteAtCursor",
       "edit.duplicate",
+      "sel.arrayLinear",
+      "sel.arrayPolar",
       "edit.delete",
       "-",
       "edit.sketchMode",

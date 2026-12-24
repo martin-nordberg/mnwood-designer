@@ -413,3 +413,16 @@ textarea.prop-text {
   display: grid;
   gap: 0.3rem;
 }
+
+/* Array dialogs [DUP-05, DUP-06] */
+.array-form {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 20rem;
+}
+.array-form .pref-row {
+  display: grid;
+  grid-template-columns: 12rem 1fr;
+  align-items: center;
+  gap: 0.5rem;
+}
