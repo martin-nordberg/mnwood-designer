@@ -236,6 +236,63 @@ export function overallLength(model: Model, instId: InstId): number {
   return bodySize(def)[0] + e["L-"] + e["L+"];
 }
 
+/** A solid's bounds in the part's frame (a trim keeps its whole spec: conservative). */
+function specBounds(s: SolidSpec): { min: Vec3; max: Vec3 } {
+  switch (s.kind) {
+    case "box":
+      return { min: s.min, max: s.max };
+    case "cylinder": {
+      const ax = ({ L: 0, W: 1, T: 2 } as const)[s.axis];
+      const min = s.origin.map((v) => v - s.radius) as Vec3;
+      const max = s.origin.map((v) => v + s.radius) as Vec3;
+      min[ax] = s.origin[ax];
+      max[ax] = s.origin[ax] + s.length;
+      return { min, max };
+    }
+    case "union": {
+      const min: Vec3 = [Infinity, Infinity, Infinity];
+      const max: Vec3 = [-Infinity, -Infinity, -Infinity];
+      for (const p of s.parts) {
+        const b = specBounds(p);
+        for (let i = 0; i < 3; i++) {
+          min[i] = Math.min(min[i] ?? 0, b.min[i] ?? 0);
+          max[i] = Math.max(max[i] ?? 0, b.max[i] ?? 0);
+        }
+      }
+      return { min, max };
+    }
+    case "trim":
+      return specBounds(s.spec);
+  }
+}
+
+/**
+ * Overall L × W × T: the body, the length's extensions, and whatever joints add beyond the
+ * body across its width and thickness (a panel's tongues in grooves on all four edges) [§5.4].
+ */
+export function overallSize(model: Model, instId: InstId): Vec3 {
+  const inst = model.instances[instId];
+  const def = inst && model.definitions[inst.defId];
+  if (!def) return [0, 0, 0];
+  const body = bodySize(def);
+  const lo: Vec3 = [0, 0, 0];
+  const hi: Vec3 = [...body];
+  for (const { contribution } of jointContributions(model, instId))
+    for (const a of contribution.add) {
+      const b = specBounds(a);
+      for (const i of [1, 2]) {
+        lo[i] = Math.min(lo[i] ?? 0, b.min[i] ?? 0);
+        hi[i] = Math.max(hi[i] ?? 0, b.max[i] ?? 0);
+      }
+    }
+  const round = (v: number) => Math.round(v * 1e6) / 1e6;
+  return [
+    overallLength(model, instId),
+    round((hi[1] ?? 0) - (lo[1] ?? 0)),
+    round((hi[2] ?? 0) - (lo[2] ?? 0)),
+  ];
+}
+
 export { boxUnder };
 
 export type DerivedLine = DerivedItem & {

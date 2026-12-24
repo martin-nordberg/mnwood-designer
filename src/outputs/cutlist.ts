@@ -8,7 +8,7 @@
 import { materialInfo } from "../data/index.ts";
 import { evalInputs, evaluationKey } from "../geometry/evaluate.ts";
 import { DERIVED_NAMES } from "../joints/build.ts";
-import { derivedItems, jointContributions, overallLength } from "../joints/contributions.ts";
+import { derivedItems, jointContributions, overallSize } from "../joints/contributions.ts";
 import { bodySize } from "../model/transforms.ts";
 import type { Grain, InstId, Model } from "../model/types.ts";
 
@@ -73,14 +73,17 @@ export function cutList(model: Model): CutRow[] {
     const first = model.instances[insts[0] as InstId];
     const def = first && model.definitions[first.defId];
     if (!first || !def) continue;
-    const [, w, t] = bodySize(def);
+    const overall = overallSize(model, first.id);
+    // A cylinder's width and thickness are its diameter.
+    const [length, w, t] =
+      def.kind === "cylinder" ? [overall[0], bodySize(def)[1], bodySize(def)[2]] : overall;
     const labels = [...new Set(insts.map((i) => model.instances[i]?.label).filter(Boolean))];
     parts.push({
       kind: "part",
       label: labels.join(", "),
       name: groupName(insts.map((i) => model.instances[i]?.name ?? "")),
       qty: insts.length,
-      length: overallLength(model, first.id),
+      length,
       width: w,
       thickness: t,
       round: def.kind === "cylinder",

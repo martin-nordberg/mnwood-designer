@@ -207,3 +207,15 @@ describe("cut list rules", () => {
     expect([0, 25, 26, 27, 51, 52].map(rowLabel)).toEqual(["A", "Z", "AA", "AB", "AZ", "BA"]);
   });
 });
+
+describe("overall sizes include what joints add [§5.4, OUT-11]", () => {
+  test("a panel in grooves on all four edges is listed with its tongues, both ways", async () => {
+    const { buildDovetailBox } = await import("../fixtures/dovetailBox.ts");
+    const m = buildDovetailBox().current();
+    const bottom = cutList(m).find((r) => r.name === "Bottom");
+    // 11 × 7 between the sides, plus a 1/8 tongue on each edge.
+    expect(
+      bottom && [fmt(m)(bottom.length), fmt(m)(bottom.width), fmt(m)(bottom.thickness)],
+    ).toEqual(["11 1/4", "7 1/4", "1/4"]);
+  });
+});
