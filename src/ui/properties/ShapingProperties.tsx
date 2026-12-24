@@ -307,7 +307,7 @@ export function ShapingFields(props: { inst: InstId; op: ShapingOpId }) {
                   </Show>
                   <Row label="Holes in a row">
                     <input
-                      class="prop-input"
+                      class="prop-number"
                       type="number"
                       min="1"
                       max="200"

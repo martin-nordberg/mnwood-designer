@@ -1,6 +1,6 @@
 /** Model properties, shown when nothing is selected [PROP-04, MODEL-10, MEAS-04]. */
 
-import { useContext } from "solid-js";
+import { For, useContext } from "solid-js";
 import { SessionContext } from "../../app/session.ts";
 import { setMeta, setSettings } from "../../commands/modelCommands.ts";
 import { EASE_SIZES } from "../../data/index.ts";
@@ -167,6 +167,78 @@ export function ModelProperties() {
             label="Allow overlaps"
             checked={s().sketchMode}
             onChange={(sketchMode) => set({ sketchMode })}
+          />
+        </Row>
+      </Section>
+      <Section title="Shop">
+        <Row
+          label="Moisture"
+          hint="The moisture content range the piece will see, % MC: sizes wood movement estimates [GRAIN-03]"
+        >
+          <div class="humidity">
+            <For each={[0, 1] as const}>
+              {(i) => (
+                <input
+                  class="prop-number"
+                  type="number"
+                  min="0"
+                  max="30"
+                  step="0.5"
+                  aria-label={i === 0 ? "Driest moisture content" : "Wettest moisture content"}
+                  value={s().humidityRange[i]}
+                  onChange={(e) => {
+                    const v = Number(e.currentTarget.value);
+                    if (!(v >= 0 && v <= 30)) return;
+                    const r: [number, number] = [...s().humidityRange];
+                    r[i] = v;
+                    set({ humidityRange: [Math.min(...r), Math.max(...r)] });
+                  }}
+                />
+              )}
+            </For>
+            <span>% MC</span>
+          </div>
+        </Row>
+        <Row label="Fit clearance" hint="Room left in each joint for glue [JOIN-07]">
+          <MeasureInput
+            label="Fit clearance"
+            field="thickness"
+            slider={false}
+            value={s().fitClearance}
+            // Thousandths: too fine for fractions.
+            settings={{
+              ...s(),
+              display: "decimal",
+              precisionGeneral: s().units === "in" ? 3 : 2,
+              arrowStep: s().units === "in" ? 0.001 : 0.02,
+              sliderStep: s().units === "in" ? 0.001 : 0.02,
+            }}
+            onCommit={(fitClearance) => set({ fitClearance })}
+          />
+        </Row>
+        <Row label="Waste factor" hint="Added to board feet in the rough lumber list [OUT-13]">
+          <div class="humidity">
+            <input
+              class="prop-number"
+              type="number"
+              min="0"
+              max="200"
+              step="5"
+              aria-label="Waste factor"
+              value={Math.round(s().wasteFactor * 100)}
+              onChange={(e) => {
+                const v = Number(e.currentTarget.value);
+                if (v >= 0 && v <= 200) set({ wasteFactor: v / 100 });
+              }}
+            />
+            <span>%</span>
+          </div>
+        </Row>
+        <Row label="Files">
+          <Check
+            label="Compress when saving"
+            checked={s().compressOnSave}
+            onChange={(compressOnSave) => set({ compressOnSave })}
           />
         </Row>
       </Section>

@@ -221,7 +221,7 @@ export function CuttingView(props: { session: Session }) {
   );
   const count = (label: string, value: number, set: (n: number) => void) => (
     <input
-      class="prop-input cd-count"
+      class="prop-number cd-count"
       type="number"
       min="0"
       step="1"

@@ -6,6 +6,7 @@ import { type Autosaver, offerRecovery, startAutosave } from "../app/autosave.ts
 import { createCollisionWatcher, setCollisionWatcher } from "../app/collisions.ts";
 import { ActionsContext } from "../app/context.ts";
 import { windowTitle } from "../app/files.ts";
+import { registerGrainProblems } from "../app/grainProblems.ts";
 import { registerHardwareProblems } from "../app/hardwareProblems.ts";
 import { registerJointProblems } from "../app/jointProblems.ts";
 import type { Problem } from "../app/problems.ts";
@@ -94,6 +95,7 @@ export function Workbench() {
   }
   onCleanup(registerJointProblems(session));
   onCleanup(registerHardwareProblems(session));
+  onCleanup(registerGrainProblems(session));
   // Overlaps after every change, and on demand [COLL-01, COLL-10].
   const collisions = createCollisionWatcher(session);
   setCollisionWatcher(collisions);

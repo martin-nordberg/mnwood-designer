@@ -371,6 +371,18 @@ export function createActions(session: Session): ActionRegistry {
         }),
       ),
   });
+  registry.bind("file.settings", {
+    // The model properties (shown when nothing is selected), as a dialog.
+    run: () =>
+      void import("../ui/properties/ModelProperties.tsx").then(({ ModelProperties }) =>
+        session.dialogs.ask({
+          title: "Model settings",
+          body: () => ModelProperties(),
+          buttons: [{ label: "Done", value: "done", primary: true }],
+          dismissValue: "done",
+        }),
+      ),
+  });
   registry.bind("file.new", { run: () => session.files.newWindow() });
   registry.bind("file.newFromTemplate", {
     run: () =>

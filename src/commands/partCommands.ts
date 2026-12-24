@@ -302,7 +302,10 @@ export const updateInstances = defineCommand<{ insts: InstId[]; changes: Instanc
 });
 
 export type DefinitionChanges = Partial<
-  Pick<PartDefinition, "material" | "grain" | "finish" | "notes" | "roughStock" | "ease">
+  Pick<
+    PartDefinition,
+    "material" | "grain" | "finish" | "notes" | "roughStock" | "ease" | "gluedUp"
+  >
 >;
 
 /** Edit shared attributes of one or more definitions (material, grain, finish, notes). */
@@ -315,8 +318,13 @@ export const updateDefinitions = defineCommand<{ defs: DefId[]; changes: Definit
         ? "Change grain"
         : a.changes.notes !== undefined
           ? "Edit notes"
-          : "Edit part",
+          : "gluedUp" in a.changes
+            ? "Change glue-up"
+            : "Edit part",
   apply(draft, args) {
+    const g = args.changes.gluedUp;
+    if (g && !(Number.isInteger(g.boards) && g.boards >= 2 && g.boards <= 50))
+      return { error: "A glued-up panel is 2 to 50 boards." };
     for (const id of new Set(args.defs)) {
       const def = draft.definitions[id];
       if (!def) return missing("part");

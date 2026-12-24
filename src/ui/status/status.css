@@ -206,3 +206,8 @@ kbd {
   min-height: 28px;
   padding: 0;
 }
+.dialog-note {
+  margin: 0;
+  color: var(--c-gray-400);
+  font-size: 0.85rem;
+}

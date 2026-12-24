@@ -28,7 +28,7 @@ export function LaminationFields(props: { inst: InstId; def: DefId; shape: BentL
       </Row>
       <Row label="Plies">
         <input
-          class="prop-input"
+          class="prop-number"
           type="number"
           min="1"
           max="100"

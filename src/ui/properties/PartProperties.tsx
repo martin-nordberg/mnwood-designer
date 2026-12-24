@@ -21,6 +21,7 @@ import { stretchFace } from "../../commands/propagate.ts";
 import { EASE_SIZES, nominalThickness, species } from "../../data/index.ts";
 import { extensions } from "../../joints/contributions.ts";
 import { formatForSettings } from "../../model/format.ts";
+import { moves, seasonalMovement } from "../../model/movement.ts";
 import { bodySize, resolvedPlacement } from "../../model/transforms.ts";
 import type { Axis, CreatableKind, Grain, InstId, Vec3 } from "../../model/types.ts";
 import { nominalLabel } from "../../outputs/roughlist.ts";
@@ -443,6 +444,57 @@ export function PartProperties(props: { inst: InstId }) {
                   }
                 />
               </Row>
+              <Show when={moves(d()) ? d() : undefined}>
+                {(w) => {
+                  // Seasonal movement across the grain, in the part's width [GRAIN-03].
+                  const across = () => (w().grain === "W" ? 0 : 1);
+                  const size = () => bodySize(w())[across()] ?? 0;
+                  const fine = (v: number) =>
+                    formatForSettings(v, store.model().settings, { joinery: true, withUnit: true });
+                  return (
+                    <Row
+                      label="Movement"
+                      hint={`Seasonal, across the grain, over ${store.model().settings.humidityRange.join("–")}% moisture content (File ▸ Model settings)`}
+                    >
+                      <span class="prop-readonly">
+                        {`about ${fine(seasonalMovement(store.model().settings, w().material, size()) ?? 0)} across its ${across() === 1 ? "width" : "length"}`}
+                      </span>
+                    </Row>
+                  );
+                }}
+              </Show>
+              <Show
+                when={
+                  d().material.kind === "species" &&
+                  (d().kind === "board" ||
+                    d().kind === "panel" ||
+                    d().kind === "solid" ||
+                    d().kind === "profile")
+                }
+              >
+                <Row
+                  label="Glued up"
+                  hint="Cut from this many boards, listed in the cut list [GRAIN-05]"
+                >
+                  <input
+                    class="prop-number"
+                    type="number"
+                    min="1"
+                    max="50"
+                    step="1"
+                    aria-label="Boards glued up"
+                    value={d().gluedUp?.boards ?? 1}
+                    onChange={(e) => {
+                      const boards = Math.round(Number(e.currentTarget.value));
+                      if (!(boards >= 1)) return;
+                      edit.run(updateDefinitions, {
+                        defs: [d().id],
+                        changes: { gluedUp: boards > 1 ? { boards } : undefined },
+                      });
+                    }}
+                  />
+                </Row>
+              </Show>
               <FinishField defs={[d().id]} />
               <Row label="Opacity">
                 <div class="opacity">

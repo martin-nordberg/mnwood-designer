@@ -426,3 +426,11 @@ textarea.prop-text {
   align-items: center;
   gap: 0.5rem;
 }
+.humidity {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.humidity > input {
+  width: 4.5rem;
+}

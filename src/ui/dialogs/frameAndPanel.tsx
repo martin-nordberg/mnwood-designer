@@ -12,6 +12,7 @@ import {
 } from "../../commands/frameAndPanel.ts";
 import { formatForSettings } from "../../model/format.ts";
 import { newId } from "../../model/ids.ts";
+import { seasonalMovement, suggestedPanelGap } from "../../model/movement.ts";
 import { parameterValues } from "../../model/parameters.ts";
 import { parseLength } from "../../model/parse.ts";
 import { modelBox } from "../../model/transforms.ts";
@@ -54,7 +55,15 @@ export async function runFrameAndPanelDialog(session: Session): Promise<AsmId | 
   const { store, dialogs, ui } = session;
   const m = store.current();
   const fmt = (v: number) => formatForSettings(v, m.settings);
+  const fine = (v: number) => formatForSettings(v, m.settings, { joinery: true, withUnit: true });
   const d = frameAndPanelDefaults(m.settings.units);
+  // The panel's width across its grain, and the gap its movement calls for [GRAIN-03].
+  const mat = m.settings.defaultMaterial;
+  const panelWidth = (a: Pick<FrameAndPanelArgs, "width" | "stile" | "groove">) =>
+    a.width - 2 * a.stile + 2 * a.groove.depth;
+  const gapFor = (a: Pick<FrameAndPanelArgs, "width" | "stile" | "groove">) =>
+    suggestedPanelGap(m.settings, mat, panelWidth(a));
+  d.gap = gapFor(d);
   // Beside whatever is there already, on the ground.
   const ids = Object.keys(m.instances);
   const box = ids.length ? modelBox(m) : undefined;
@@ -79,6 +88,11 @@ export async function runFrameAndPanelDialog(session: Session): Promise<AsmId | 
   const [plane, setPlane] = createSignal(d.plane, { ownedWrite: true });
   const [errors, setErrors] = createSignal<Record<string, string>>({}, { ownedWrite: true });
   const [problem, setProblem] = createSignal("", { ownedWrite: true });
+  // The gap follows the panel's width until it's typed.
+  // A plain flag: update() reads it straight after it's set, before signals flush.
+  let gapAuto = true;
+  const [gapText, setGapText] = createSignal(initial.gap ?? "", { ownedWrite: true });
+  const [note, setNote] = createSignal("", { ownedWrite: true });
   const asm = newId() as AsmId;
   let valid = false;
 
@@ -87,6 +101,7 @@ export async function runFrameAndPanelDialog(session: Session): Promise<AsmId | 
     const errs: Record<string, string> = {};
     for (const f of FIELDS) {
       if (f.shape && f.shape !== shape()) continue;
+      if (f.key === "gap" && gapAuto) continue;
       const raw = text[f.key] ?? "";
       if (f.key === "sides") {
         const n = Number(raw.trim());
@@ -97,6 +112,22 @@ export async function runFrameAndPanelDialog(session: Session): Promise<AsmId | 
       const r = parseLength(raw, m.settings.units, parameterValues(store.current()));
       if (r.ok) values[f.key] = r.value;
       else errs[f.key] = r.message;
+    }
+    const sized = {
+      width: values.width ?? d.width,
+      stile: values.stile ?? d.stile,
+      groove: { width: 0, depth: values.grooveDepth ?? 0 },
+    };
+    const movement = seasonalMovement(m.settings, mat, panelWidth(sized));
+    setNote(
+      movement === undefined
+        ? ""
+        : `The panel moves about ${fine(movement)} across its width with the seasons.`,
+    );
+    if (gapAuto) {
+      values.gap = gapFor(sized);
+      text.gap = fmt(values.gap);
+      setGapText(text.gap);
     }
     setErrors(errs);
     valid = false;
@@ -189,9 +220,13 @@ export async function runFrameAndPanelDialog(session: Session): Promise<AsmId | 
                     aria-label={f.label}
                     aria-invalid={errors()[f.key] ? "true" : undefined}
                     title={errors()[f.key]}
-                    value={text[f.key] ?? ""}
+                    value={f.key === "gap" ? gapText() : (text[f.key] ?? "")}
                     onInput={(e) => {
                       text[f.key] = e.currentTarget.value;
+                      if (f.key === "gap") {
+                        gapAuto = false;
+                        setGapText(e.currentTarget.value);
+                      }
                       update();
                     }}
                   />
@@ -199,6 +234,9 @@ export async function runFrameAndPanelDialog(session: Session): Promise<AsmId | 
               </Show>
             )}
           </For>
+          <Show when={note()}>
+            <p class="dialog-note">{note()}</p>
+          </Show>
           <Show when={Object.values(errors())[0] ?? problem()}>
             {(e) => (
               <p class="prop-problem" role="alert">
