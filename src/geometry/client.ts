@@ -46,7 +46,11 @@ export interface GeometryClient {
 }
 
 export interface ClientOptions {
-  /** How to defer an evaluation; requestAnimationFrame in the browser. */
+  /**
+   * How to defer an evaluation. By default it goes at the end of the current task, so the worker
+   * evaluates while the interface updates after a command; a drag's moves are coalesced by
+   * evaluating again only once the evaluation in flight is back [NFR-02, NFR-03].
+   */
   schedule?: (fn: () => void) => void;
   onError?: (e: unknown) => void;
 }
@@ -56,11 +60,7 @@ export function createGeometryClient(
   api: GeometryApi,
   options: ClientOptions = {},
 ): GeometryClient {
-  const schedule =
-    options.schedule ??
-    (typeof requestAnimationFrame === "function"
-      ? (fn) => requestAnimationFrame(fn)
-      : queueMicrotask);
+  const schedule = options.schedule ?? queueMicrotask;
   const parts = new Map<string, EvaluatedPart>();
   let map = new Map<InstId, InstanceGeometry>();
   const [instances, setInstances] = createSignal<ReadonlyMap<InstId, InstanceGeometry>>(map, {
@@ -74,8 +74,19 @@ export function createGeometryClient(
   let again = false;
   let waiters: (() => void)[] = [];
   let disposed = false;
-  /** Patches go out in order; evaluation waits for the ones sent before it. */
+  /** Settles once everything sent so far has: a failed patch stops later calls being trusted. */
   let chain: Promise<unknown> = api.init(store.current());
+  /**
+   * Calls go to the worker at once, in order: it finishes each before it starts the next, so
+   * patches and the evaluation after them travel together, not one round trip each through a
+   * main thread busy updating the interface [NFR-02]. The answer comes once the chain settles.
+   */
+  const send = <T>(call: () => Promise<T>): Promise<T> => {
+    const sent = call();
+    // A failure shows through the chain; on its own it would be reported twice.
+    sent.catch(() => undefined);
+    return chain.then(() => sent);
+  };
 
   const settle = () => {
     if (scheduled || running) return;
@@ -94,8 +105,7 @@ export function createGeometryClient(
     running = true;
     setEvaluating(true);
     try {
-      await chain;
-      const r = await api.evaluate();
+      const r = await send(() => api.evaluate());
       apply(r);
     } catch (e) {
       options.onError?.(e);
@@ -133,12 +143,12 @@ export function createGeometryClient(
     if (spare.length > reserve) {
       const drop = spare.slice(0, spare.length - reserve);
       for (const k of drop) parts.delete(k);
-      chain = chain.then(() => api.forget(drop));
+      chain = send(() => api.forget(drop));
     }
   };
 
   const unsubscribe = store.onPatches((patches) => {
-    chain = chain.then(() => api.applyPatches(patches));
+    chain = send(() => api.applyPatches(patches));
     request();
   });
   request();
@@ -153,12 +163,12 @@ export function createGeometryClient(
     evaluating,
     lastStats,
     checkOverlaps: (ids) => {
-      const r = chain.then(() => api.checkOverlaps(ids));
+      const r = send(() => api.checkOverlaps(ids));
       chain = r.catch(() => undefined);
       return r;
     },
     viewLines: (req) => {
-      const r = chain.then(() => api.viewLines(req));
+      const r = send(() => api.viewLines(req));
       chain = r.catch(() => undefined);
       return r;
     },

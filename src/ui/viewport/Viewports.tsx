@@ -28,7 +28,7 @@ import { modelBox, worldBox } from "../../model/transforms.ts";
 import type { ViewId } from "../../model/types.ts";
 import { Highlights } from "../../render/highlight.ts";
 import { type PartHit, Picker } from "../../render/picking.ts";
-import { type Projection, snapshot } from "../../render/projection.ts";
+import { type Projection, sameProjection, snapshot } from "../../render/projection.ts";
 import { Renderer, type Viewport } from "../../render/renderer.ts";
 import { SceneSync } from "../../render/sceneSync.ts";
 import { isStandard, type ViewKind } from "../../render/views.ts";
@@ -120,7 +120,18 @@ export function Viewports() {
   onSettled(() => {
     if (!container || !canvas) return;
     const r = new Renderer(canvas, container, { layout: prefs.current().layout.viewports });
-    r.bounds = () => visibleBox();
+    // The model's box, for the camera's near and far planes every frame: computed once per
+    // model state, isolation and explode, not per frame (500 parts) [NFR-01].
+    let boundsFor: unknown[] = [];
+    let boundsBox = new Box3();
+    r.bounds = () => {
+      const key = [store.current(), ui.isolated(), ui.explode()];
+      if (key.some((k, i) => k !== boundsFor[i])) {
+        boundsFor = key;
+        boundsBox = visibleBox();
+      }
+      return boundsBox.clone();
+    };
     r.setGrid(store.current().settings.units === "in" ? 96 : 2400, 96);
     const syncViews = (vps: readonly Viewport[]) =>
       setViews(vps.map((v) => ({ id: v.id, kind: v.kind, rect: { ...v.rect } })));
@@ -132,7 +143,16 @@ export function Viewports() {
     const offFrame = r.onBeforeRender(() => {
       if (!projectionsStale) return;
       projectionsStale = false;
-      setProjections(r.getViewports().map((vp) => snapshot(r, vp)));
+      // A viewport whose camera didn't move keeps its projection object, so its overlays (its
+      // dimensions above all) aren't laid out again while another view orbits [NFR-01].
+      const before = projections();
+      setProjections(
+        r.getViewports().map((vp) => {
+          const next = snapshot(r, vp);
+          const old = before[vp.id];
+          return old && sameProjection(old, next) ? old : next;
+        }),
+      );
     });
     syncViews(r.getViewports());
     r.zoomToFit();

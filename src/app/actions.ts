@@ -267,6 +267,24 @@ const DEFS: Def[] = [
   { id: "help.about", label: "About Emmenwood Designer" },
 ];
 
+/**
+ * Every keyboard shortcut, for the reference under Help [LIB-03]: by menu (the id's prefix), one
+ * row per command, with its keys ("Ctrl+Y or Ctrl+Shift+Z"). Made from the commands themselves,
+ * so the reference can't drift from what the keys do.
+ */
+export function shortcutList(): { group: string; keys: string; label: string }[] {
+  const rows: { group: string; keys: string; label: string }[] = [];
+  for (const d of DEFS) {
+    if (!d.shortcut) continue;
+    const group = d.id.split(".")[0] ?? "";
+    const label = d.hint && d.id.startsWith("view.") ? d.hint : d.label;
+    const same = rows.find((r) => r.group === group && r.label === label);
+    if (same) same.keys += ` or ${d.shortcut}`;
+    else rows.push({ group, keys: d.shortcut, label });
+  }
+  return rows;
+}
+
 /** "Ctrl+Shift+Z" → a matcher. Ctrl also matches ⌘. Single letters ignore case. */
 export function shortcutMatches(
   shortcut: string,

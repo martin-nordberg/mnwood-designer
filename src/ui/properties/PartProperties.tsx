@@ -4,7 +4,7 @@
  * joints and shaping ops in accordion sections.
  */
 
-import { For, Show, useContext } from "solid-js";
+import { createSignal, For, onCleanup, Show, useContext } from "solid-js";
 import { Euler, Quaternion } from "three";
 import { SessionContext } from "../../app/session.ts";
 import { stockSizes } from "../../app/ui.ts";
@@ -23,7 +23,7 @@ import { extensions } from "../../joints/contributions.ts";
 import { formatForSettings } from "../../model/format.ts";
 import { moves, seasonalMovement } from "../../model/movement.ts";
 import { bodySize, resolvedPlacement } from "../../model/transforms.ts";
-import type { Axis, CreatableKind, Grain, InstId, Vec3 } from "../../model/types.ts";
+import type { Axis, CreatableKind, Grain, InstId, Model, Vec3 } from "../../model/types.ts";
 import { nominalLabel } from "../../outputs/roughlist.ts";
 import { MeasureInput } from "../measure/MeasureInput.tsx";
 import { createPartLabels } from "../partLabels.ts";
@@ -46,6 +46,9 @@ import { faceLabel, JOINT_NAMES, KIND_NAMES } from "./labels.ts";
 import { materialKey, parseMaterialKey } from "./materials.ts";
 import { ShapingFields } from "./ShapingProperties.tsx";
 import { TurningFields } from "./TurningFields.tsx";
+
+/** How long the model must be still before the collision limits are worked out again. */
+const LIMITS_SETTLE_MS = 250;
 
 const DEG = 180 / Math.PI;
 
@@ -118,15 +121,40 @@ export function PartProperties(props: { inst: InstId }) {
   };
 
   // Collision limits cap the sliders and arrows (typing goes past them) [MEAS-05, COLL-03];
-  // none in sketch mode [COLL-07].
+  // none in sketch mode [COLL-07]. Each sweeps the part against every other part, so they're
+  // worked out once the model has settled, not on every edit and drag frame [NFR-02].
+  const [settled, setSettled] = createSignal(store.current(), { ownedWrite: true });
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
+  const offPatches = store.onPatches(() => {
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => setSettled(store.current()), LIMITS_SETTLE_MS);
+  });
+  onCleanup(() => {
+    offPatches();
+    clearTimeout(settleTimer);
+  });
+  // The fields read their limits on every change of value; each is worked out once per settled
+  // model and part, and only when asked for.
+  const limitCache = new Map<string, { model: Model; inst: InstId; value: unknown }>();
+  const cached = <T,>(key: string, model: Model, work: () => T): T => {
+    const hit = limitCache.get(key);
+    if (hit && hit.model === model && hit.inst === props.inst) return hit.value as T;
+    const value = work();
+    limitCache.set(key, { model, inst: props.inst, value });
+    return value;
+  };
   const sizeMax = (axis: Axis) => {
     if (s().sketchMode) return undefined;
-    const max = sizeLimit(store.current(), props.inst, axis);
+    const model = settled();
+    if (!model.instances[props.inst]) return undefined;
+    const max = cached(`size:${axis}`, model, () => sizeLimit(model, props.inst, axis));
     return max === undefined ? undefined : { max };
   };
   const positionLimit = (k: 0 | 1 | 2) => {
     if (s().sketchMode) return undefined;
-    const l = positionLimits(store.current(), props.inst, k);
+    const model = settled();
+    if (!model.instances[props.inst]) return undefined;
+    const l = cached(`position:${k}`, model, () => positionLimits(model, props.inst, k));
     const o = m().ucsOrigin[k];
     return {
       min: l.min === undefined ? undefined : l.min - o,

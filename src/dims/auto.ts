@@ -11,8 +11,8 @@
  * drives: a part's size (stretched from its + face) or a gap (the far part moves) [DIM-09].
  */
 
-import { Box3, Vector3 } from "three";
-import { bodySize, worldBox, worldMatrix } from "../model/transforms.ts";
+import { Box3, type Matrix4, Vector3 } from "three";
+import { bodySize, localBox, worldMatrix } from "../model/transforms.ts";
 import type { FaceName, InstId, Model, StandardViewName } from "../model/types.ts";
 import { eps } from "../model/units.ts";
 
@@ -63,12 +63,7 @@ function shownParts(model: Model, isolated?: ReadonlySet<InstId>): InstId[] {
 }
 
 /** The local axis of an instance lying along a world axis, with the sign of its + face. */
-function localAlong(
-  model: Model,
-  inst: InstId,
-  world: Axis3,
-): { axis: Axis3; sign: 1 | -1 } | undefined {
-  const m = worldMatrix(model, inst);
+function localAlong(m: Matrix4, world: Axis3): { axis: Axis3; sign: 1 | -1 } | undefined {
   for (const i of [0, 1, 2] as const) {
     const c = new Vector3().setFromMatrixColumn(m, i).normalize();
     const v = c.getComponent(world);
@@ -86,11 +81,18 @@ export function autoDimensions(
   const tol = eps(model.settings.units);
   const ids = shownParts(model, isolated);
   if (!ids.length) return [];
-  const boxes = new Map(ids.map((id) => [id, worldBox(model, id)]));
+  // Each part's world matrix once: its box and its axes both come from it.
+  const mats = new Map(ids.map((id) => [id, worldMatrix(model, id)]));
+  const boxes = new Map(
+    ids.map((id) => {
+      const def = model.definitions[model.instances[id]?.defId ?? ""];
+      const box = def ? localBox(def).applyMatrix4(mats.get(id) as Matrix4) : new Box3();
+      return [id, box];
+    }),
+  );
   const all = new Box3();
   for (const b of boxes.values()) all.union(b);
   const out: AutoDim[] = [];
-  const mid = (b: Box3, k: Axis3) => (b.min.getComponent(k) + b.max.getComponent(k)) / 2;
 
   // 1. Overall.
   for (const [axis, acrossAxis] of [
@@ -123,7 +125,7 @@ export function autoDimensions(
       [h, v],
       [v, h],
     ] as const) {
-      const local = localAlong(model, id, axis);
+      const local = localAlong(mats.get(id) as Matrix4, axis);
       if (!local) continue;
       any = true;
       const size = bodySize(def)[local.axis] ?? 0;
@@ -150,69 +152,132 @@ export function autoDimensions(
     if (any) seenDefs.add(def.id);
   }
 
-  // 3. Gaps between neighbours that overlap across the view.
+  // 3. Gaps between neighbours that overlap across the view. Every pair is compared, so the
+  // boxes are read into plain arrays first (500 parts: 250 000 pairs per axis) [NFR-02].
+  const n = ids.length;
+  const lo = [0, 1, 2].map((k) =>
+    Float64Array.from(ids, (id) => boxes.get(id)?.min.getComponent(k) ?? 0),
+  );
+  const hi = [0, 1, 2].map((k) =>
+    Float64Array.from(ids, (id) => boxes.get(id)?.max.getComponent(k) ?? 0),
+  );
   const seenGaps = new Set<string>();
   for (const [axis, acrossAxis] of [
     [h, v],
     [v, h],
   ] as const) {
-    for (const a of ids) {
-      const A = boxes.get(a) as Box3;
-      const a1 = A.max.getComponent(axis);
-      let best: { id: InstId; at: number; lo: number; hi: number } | undefined;
-      for (const b of ids) {
+    const lA = lo[axis] as Float64Array;
+    const hA = hi[axis] as Float64Array;
+    const lX = lo[acrossAxis] as Float64Array;
+    const hX = hi[acrossAxis] as Float64Array;
+    // The parts in order of where they start along the axis, and the longest one: the nearest
+    // neighbour and the parts between are then found from a window of that order.
+    const order = Int32Array.from(ids.keys()).sort((p, q) => (lA[p] as number) - (lA[q] as number));
+    const starts = Float64Array.from(order, (i) => lA[i] as number);
+    let longest = 0;
+    for (let i = 0; i < n; i++) longest = Math.max(longest, (hA[i] as number) - (lA[i] as number));
+    /** The first place in `starts` beyond `x` (or at it, when `inclusive`). */
+    const firstAfter = (x: number, inclusive: boolean) => {
+      let lo = 0;
+      let hi = n;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        const s = starts[mid] as number;
+        if (inclusive ? s < x : s <= x) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    };
+    for (let a = 0; a < n; a++) {
+      const a1 = hA[a] as number;
+      const aX0 = lX[a] as number;
+      const aX1 = hX[a] as number;
+      // The nearest part beyond this one that faces it across the view; of parts within the
+      // tolerance of the nearest, the first in the model.
+      let best = -1;
+      let bestAt = 0;
+      let bestLo = 0;
+      let bestHi = 0;
+      let nearest = 0;
+      for (let k = firstAfter(a1 + tol, false); k < n; k++) {
+        const b0 = starts[k] as number;
+        if (best >= 0 && b0 > nearest + tol) break;
+        const b = order[k] as number;
         if (b === a) continue;
-        const B = boxes.get(b) as Box3;
-        const b0 = B.min.getComponent(axis);
-        if (b0 <= a1 + tol) continue;
-        const lo = Math.max(A.min.getComponent(acrossAxis), B.min.getComponent(acrossAxis));
-        const hi = Math.min(A.max.getComponent(acrossAxis), B.max.getComponent(acrossAxis));
-        if (hi - lo <= tol) continue;
-        if (!best || b0 < best.at - tol) best = { id: b, at: b0, lo, hi };
+        const l = Math.max(aX0, lX[b] as number);
+        const r = Math.min(aX1, hX[b] as number);
+        if (r - l <= tol) continue;
+        if (best < 0) nearest = b0;
+        if (best < 0 || b < best) {
+          best = b;
+          bestAt = b0;
+          bestLo = l;
+          bestHi = r;
+        }
       }
-      if (!best) continue;
+      if (best < 0) continue;
       // Parts in between cover some of the span; the dimension goes in the widest open stretch.
-      let open: [number, number][] = [[best.lo, best.hi]];
-      for (const c of ids) {
-        if (c === a || c === best.id) continue;
-        const C = boxes.get(c) as Box3;
-        if (C.max.getComponent(axis) <= a1 + tol || C.min.getComponent(axis) >= best.at - tol)
-          continue;
-        // A part reaching past both ends (a back behind the shelves) isn't between them.
-        if (C.min.getComponent(axis) < a1 - tol && C.max.getComponent(axis) > best.at + tol)
-          continue;
-        const c0 = C.min.getComponent(acrossAxis);
-        const c1 = C.max.getComponent(acrossAxis);
-        open = open.flatMap(([o0, o1]): [number, number][] =>
-          c1 <= o0 || c0 >= o1
-            ? [[o0, o1]]
-            : (
-                [
-                  [o0, c0],
-                  [c1, o1],
-                ] as [number, number][]
-              ).filter(([x, y]) => y - x > tol),
-        );
-      }
-      const widest = open.sort((p, q) => q[1] - q[0] - (p[1] - p[0]))[0];
-      if (!widest) continue;
-      const line = `${AXIS_NAME[axis]}:${a1.toFixed(4)}:${best.at.toFixed(4)}`;
+      // One dimension per line: a line already drawn needs no second look.
+      const line = `${AXIS_NAME[axis]}:${a1.toFixed(4)}:${bestAt.toFixed(4)}`;
       if (seenGaps.has(line)) continue;
+      // The open stretches as flat [from, to] pairs, copied only when a part splits one.
+      let open: number[] = [bestLo, bestHi];
+      // Only parts starting before the neighbour and ending beyond this one can be between.
+      const end = firstAfter(bestAt - tol, true);
+      for (let k = firstAfter(a1 - longest, true); k < end; k++) {
+        const c = order[k] as number;
+        if (c === a || c === best) continue;
+        const c0A = lA[c] as number;
+        const c1A = hA[c] as number;
+        if (c1A <= a1 + tol || c0A >= bestAt - tol) continue;
+        // A part reaching past both ends (a back behind the shelves) isn't between them.
+        if (c0A < a1 - tol && c1A > bestAt + tol) continue;
+        const c0 = lX[c] as number;
+        const c1 = hX[c] as number;
+        let hits = false;
+        for (let i = 0; i < open.length; i += 2)
+          if (!(c1 <= (open[i] as number) || c0 >= (open[i + 1] as number))) {
+            hits = true;
+            break;
+          }
+        if (!hits) continue;
+        const next: number[] = [];
+        for (let i = 0; i < open.length; i += 2) {
+          const o0 = open[i] as number;
+          const o1 = open[i + 1] as number;
+          if (c1 <= o0 || c0 >= o1) next.push(o0, o1);
+          else {
+            if (c0 - o0 > tol) next.push(o0, c0);
+            if (o1 - c1 > tol) next.push(c1, o1);
+          }
+        }
+        open = next;
+      }
+      // The widest stretch; the first of equals.
+      let widest: [number, number] | undefined;
+      for (let i = 0; i < open.length; i += 2) {
+        const o0 = open[i] as number;
+        const o1 = open[i + 1] as number;
+        if (!widest || o1 - o0 > widest[1] - widest[0]) widest = [o0, o1];
+      }
+      if (!widest) continue;
       seenGaps.add(line);
+      const aId = ids[a] as InstId;
+      const bId = ids[best] as InstId;
       out.push({
-        key: `gap:${a}|${best.id}:${AXIS_NAME[axis]}:${view}`,
+        key: `gap:${aId}|${bId}:${AXIS_NAME[axis]}:${view}`,
         kind: "gap",
         axis,
         from: a1,
-        to: best.at,
+        to: bestAt,
         acrossAxis,
         // Staggered so gaps that cross don't put their values on top of each other.
         across: widest[0] + (widest[1] - widest[0]) * (axis === h ? 0.35 : 0.6),
-        depth: mid(boxes.get(best.id) as Box3, d),
+        depth: ((lo[d]?.[best] ?? 0) + (hi[d]?.[best] ?? 0)) / 2,
         side: 0,
-        value: best.at - a1,
-        inst: a,
-        drive: { kind: "gap", move: best.id, axis },
+        value: bestAt - a1,
+        inst: aId,
+        drive: { kind: "gap", move: bId, axis },
       });
     }
   }

@@ -72,3 +72,17 @@ export function readableAngle(degrees: number): number {
   if (Math.abs(a - 90) < 1e-6) a = -90;
   return a;
 }
+
+/** Whether two snapshots project the same way (an overlay drawn for one fits the other). */
+export function sameProjection(a: Projection, b: Projection): boolean {
+  return (
+    a.id === b.id &&
+    a.kind === b.kind &&
+    a.unitsPerPx === b.unitsPerPx &&
+    a.rect.x === b.rect.x &&
+    a.rect.y === b.rect.y &&
+    a.rect.width === b.rect.width &&
+    a.rect.height === b.rect.height &&
+    a.viewProjection.every((v, i) => v === b.viewProjection[i])
+  );
+}

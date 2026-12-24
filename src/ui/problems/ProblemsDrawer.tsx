@@ -31,7 +31,11 @@ export function ProblemsDrawer() {
   const { problems, selection, ui } = useContext(SessionContext);
   const groups = createMemo(() => {
     const map = new Map<ProblemKind, Problem[]>();
-    for (const p of problems.all()) map.set(p.kind, [...(map.get(p.kind) ?? []), p]);
+    for (const p of problems.all()) {
+      const list = map.get(p.kind);
+      if (list) list.push(p);
+      else map.set(p.kind, [p]);
+    }
     return [...map.entries()];
   });
   const open = (p: Problem) => {
@@ -41,26 +45,28 @@ export function ProblemsDrawer() {
   return (
     <Show when={groups().length} fallback={<p class="problems-empty">No problems found.</p>}>
       <div class="problems">
-        <For each={groups()}>
-          {([kind, list]) => (
+        {/* Keyed by group and by problem: every evaluation makes the problems anew, and the
+            rows that are still there stay as they are (hundreds of them) [NFR-02]. */}
+        <For each={groups()} keyed={([kind]) => kind}>
+          {(group) => (
             <section>
               <h4>
-                {PROBLEM_GROUPS[kind]} <span class="problems-count">{list.length}</span>
+                {PROBLEM_GROUPS[group()[0]]} <span class="problems-count">{group()[1].length}</span>
               </h4>
               <ul>
-                <For each={list}>
+                <For each={group()[1]} keyed={(p) => p.id}>
                   {(p) => (
                     <li>
                       <button
                         type="button"
-                        class={["problem", p.severity]}
-                        onClick={() => open(p)}
+                        class={["problem", p().severity]}
+                        onClick={() => open(p())}
                         title="Select and zoom to the parts"
                       >
                         <span class="problem-icon" aria-hidden="true">
-                          {p.severity === "error" ? "✖" : "▲"}
+                          {p().severity === "error" ? "✖" : "▲"}
                         </span>
-                        {p.message}
+                        {p().message}
                       </button>
                     </li>
                   )}

@@ -34,6 +34,10 @@ test("Help shows the shortcut reference in a modal dialog that Escape closes [LI
   const dialog = page.getByRole("dialog", { name: "Shortcuts and pen reference" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("Upper switch or middle button: drag")).toBeVisible();
+  // The keys come from the commands themselves: tools and grouping included.
+  await expect(dialog.getByRole("heading", { name: "Tools" })).toBeVisible();
+  await expect(dialog.getByRole("row", { name: "Ctrl+Shift+G Ungroup" })).toBeVisible();
+  await expect(dialog.getByRole("row", { name: "Ctrl+Y or Ctrl+Shift+Z Redo" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 });

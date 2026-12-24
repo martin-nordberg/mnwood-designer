@@ -348,6 +348,39 @@ Where each requirement area lands. **M** items marked *later phase* are still de
 | NFR | budgets measured | 01–05, 10, 11, 20–23, 30–32, 50, 53 | 51, 52 | | 54, full pass |
 | DEV | 01–04, 06–08 | | | | 05 |
 
+### 8.1 v1 release audit
+
+At v1.0.0, each of the 210 **M** requirements was checked against the code. 170 are cited as
+`[REQ-ID]` where they're implemented or tested. The other 40 are met by the project's structure
+or by code that doesn't cite them. Their evidence:
+
+| Requirements | Evidence |
+|---|---|
+| DP-01, DP-02, DP-04 | The quad layout opens on Top, Iso, Front and Right, orthographic by default, with view buttons and single keys; every tool works in a standard view (`e2e/viewports.spec.ts`, the tool specs) |
+| ARCH-02, DEV-03 | `wrangler.jsonc` deploys static assets to `designer.emmenwood.com`, the only environment |
+| ARCH-03 | `tsconfig.json` strict, with `noUncheckedIndexedAccess` |
+| ARCH-04, ARCH-05, DEV-01 | SolidJS 2, Bun, Vite with `@solidjs/vite-plugin` (`package.json`) |
+| ARCH-06, DEV-02 | `mise.toml` pins the tools and defines the tasks |
+| ARCH-08, NFR-30, NFR-32 | No server and no network code; the CSP allows `connect-src 'self'` only |
+| ARCH-09 | `src/render/`: Three.js driven imperatively, no binding library |
+| ARCH-12 | `src/model` and `src/commands` (data, undo), `src/geometry` and `src/worker` (solids), `src/render` and `src/ui` (view) |
+| FILE-02, FILE-04 | `.mnwd`; the File menu's commands and shortcuts (`e2e/files.spec.ts`) |
+| UI-09 | `src/app/theme.css` |
+| INPUT-02, INPUT-03, INPUT-10 | `src/input/navigation.ts`; `e2e/viewport-spike.spec.ts` (pan, zoom, pen hover and tap); checked on the Intuos under Windows in Phase 0 |
+| INPUT-08, INPUT-09 | The action registry's shortcuts, single-key views; Help lists them from the registry (`tests/app/actions.test.ts`) |
+| VIEW-11, SEL-13 | Edge line segments on every mesh; hover and selection colours (`src/render/viewportHost.ts`) |
+| PART-02, PART-09 | The cylinder kind; the part properties panel |
+| PARAM-02, JOIN-05 | Joints and shaping are features re-evaluated when parts resize; the narrow phase leaves joinery out of overlaps (`src/collision/narrow.ts`, COLL-04) |
+| MAT-04, MAT-10 | Ceramic tile, glass, steel, brass and aluminum (`src/data/nonwood.json`); opacity model-wide and per part |
+| HIST-02 | A drag's previews commit as one undo step (`tests/commands/store.test.ts`) |
+| NFR-10 | Playwright runs the Chrome channel; Windows checked in Phase 0 |
+| NFR-31 | `public/_headers`: strict CSP, no third-party scripts |
+| NFR-50, NFR-53 | `mise run check` (Biome, `tsc`, `bun test`), run in CI |
+| DEV-04, DEV-06, DEV-07 | The GitHub origin; `LICENSE` (Apache-2.0); dependencies are MIT or Apache-2.0; no copied configuration |
+
+The performance budgets (NFR-01..04) are measured in `e2e/performance.spec.ts`. Design §18
+gives the numbers at v1.0.0.
+
 ---
 
 ## 9. Risks and mitigations

@@ -1,51 +1,57 @@
 /** Help content [LIB-03, INPUT-17]: the shortcut and pen reference, and About. */
 
 import { For } from "solid-js";
+import { shortcutList } from "../../app/actions.ts";
 import { APP_NAME, APP_VERSION } from "../../app/version.ts";
 
-const SECTIONS: { title: string; rows: [string, string][] }[] = [
-  {
-    title: "Views",
-    rows: [
-      ["F B L R T U", "Front, Back, Left, Right, Top, Bottom (U = underside)"],
-      ["I", "Iso"],
-      ["Z / Shift+Z", "Zoom to fit / zoom to selection"],
-      ["D / X", "Dimensions on or off / X-ray"],
-    ],
-  },
-  {
-    title: "Editing",
-    rows: [
-      ["Esc", "Leave the tool, or clear the selection"],
-      ["Delete", "Delete the selection"],
-      ["Ctrl+Z / Ctrl+Y", "Undo / redo (also Ctrl+Shift+Z)"],
-      ["Ctrl+C / X / V", "Copy / cut / paste, also between windows"],
-      ["Ctrl+D", "Duplicate"],
-      ["Ctrl+A", "Select all"],
-      ["Digits while dragging", "Type an exact value"],
-    ],
-  },
-  {
-    title: "Files",
-    rows: [
-      ["Ctrl+N", "New window"],
-      ["Ctrl+O / Ctrl+S / Ctrl+Shift+S", "Open / save / save as"],
-    ],
-  },
-  {
-    title: "Pen and mouse",
-    rows: [
-      ["Tip or left button", "Select, draw, drag"],
-      ["Upper switch or middle button: drag", "Pan"],
-      ["Ctrl + upper switch: drag", "Zoom (up = out, down = in)"],
-      ["Alt + upper switch: drag", "Orbit"],
-      ["Wheel", "Zoom toward the cursor"],
-      ["Lower switch, right button, or press and hold", "Context menu"],
-      ["Lower switch: drag, flick toward a tool, release", "Pie menu of tools"],
-      ["Light pen pressure while dragging a handle", "Fine steps (turn on in Preferences)"],
-    ],
-  },
+/** Menus as the reference names them. */
+const GROUP_TITLES: Record<string, string> = {
+  view: "Views",
+  edit: "Editing",
+  sel: "Selection",
+  tool: "Tools",
+  file: "Files",
+};
+
+/** What no command's shortcut says: keys inside tools and drags, and the pen. */
+const EXTRA_ROWS: Record<string, [string, string][]> = {
+  edit: [
+    ["Esc", "Leave the tool, or clear the selection"],
+    ["Digits while dragging", "Type an exact value"],
+    ["Enter / Esc in a field", "Commit / cancel the value"],
+    ["Up / Down in a field", "One step; Shift for ten"],
+  ],
+};
+
+const PEN_ROWS: [string, string][] = [
+  ["Tip or left button", "Select, draw, drag"],
+  ["Upper switch or middle button: drag", "Pan"],
+  ["Ctrl + upper switch: drag", "Zoom (up = out, down = in)"],
+  ["Alt + upper switch: drag", "Orbit"],
+  ["Wheel", "Zoom toward the cursor"],
+  ["Lower switch, right button, or press and hold", "Context menu"],
+  ["Lower switch: drag, flick toward a tool, release", "Pie menu of tools"],
+  ["Shift while dragging", "No snapping"],
+  ["Light pen pressure while dragging a handle", "Fine steps (turn on in Preferences)"],
 ];
+
+/** The shortcut and pen reference [LIB-03]: the keys from the commands, then the pen. */
+export function referenceSections(): { title: string; rows: [string, string][] }[] {
+  const keyed = new Map<string, [string, string][]>();
+  for (const r of shortcutList()) {
+    const rows = keyed.get(r.group) ?? [];
+    rows.push([r.keys, r.label]);
+    keyed.set(r.group, rows);
+  }
+  const sections = Object.entries(GROUP_TITLES).map(([group, title]) => ({
+    title,
+    rows: [...(keyed.get(group) ?? []), ...(EXTRA_ROWS[group] ?? [])],
+  }));
+  // A menu not named above still shows, under its own name.
+  for (const [group, rows] of keyed)
+    if (!(group in GROUP_TITLES)) sections.push({ title: group, rows });
+  return [...sections.filter((s) => s.rows.length), { title: "Pen and mouse", rows: PEN_ROWS }];
+}
 
 /**
  * The recommended ExpressKey maps [INPUT-17], one for each hand position. Set them in Wacom
@@ -109,7 +115,7 @@ export function ExpressKeyCard() {
 export function ShortcutReference() {
   return (
     <div class="help-grid">
-      <For each={SECTIONS}>
+      <For each={referenceSections()}>
         {(s) => (
           <section>
             <h3>{s.title}</h3>

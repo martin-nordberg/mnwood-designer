@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createRoot, flush } from "solid-js";
-import { createActions, shortcutMatches } from "../../src/app/actions.ts";
+import { createActions, shortcutList, shortcutMatches } from "../../src/app/actions.ts";
 import { createPrefsStore, mergePrefs } from "../../src/app/prefs.ts";
 import { createSession } from "../../src/app/session.ts";
 import { setMeta } from "../../src/commands/modelCommands.ts";
@@ -71,4 +71,29 @@ describe("actions", () => {
       expect(actions.get("create.cylinder").checked?.()).toBe(true);
       dispose();
     }));
+});
+
+describe("the shortcut reference [LIB-03]", () => {
+  test("lists every command's keys, one row per command, and no key does two things", () => {
+    const rows = shortcutList();
+    const keys = rows.flatMap((r) => r.keys.split(" or "));
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const k of [
+      "Ctrl+N",
+      "Ctrl+Z",
+      "Ctrl+Shift+V",
+      "Ctrl+G",
+      "Ctrl+Shift+G",
+      "D",
+      "E",
+      "G",
+      "H",
+    ])
+      expect(keys).toContain(k);
+    expect(rows.find((r) => r.label === "Redo")?.keys).toBe("Ctrl+Y or Ctrl+Shift+Z");
+    expect(rows.find((r) => r.keys === "U")?.label).toBe("Bottom (U = underside)");
+    expect(new Set(rows.map((r) => r.group))).toEqual(
+      new Set(["file", "edit", "view", "tool", "sel"]),
+    );
+  });
 });

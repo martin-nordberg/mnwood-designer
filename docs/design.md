@@ -842,6 +842,32 @@ Species and materials are maintained in the code [MAT-06].
 
 Every phase measures against these budgets using a synthetic 500-part benchmark file (`tests/fixtures/bench-500.mnwd`).
 
+**Measured at v1.0.0** (`E2E_GPU=1 mise run e2e`, `e2e/performance.spec.ts`; Intel HD Graphics 630, Linux, Chrome, 1280 × 720, quad layout):
+
+| Budget | Target | Measured | |
+|---|---|---|---|
+| Orbit the 3-D view, 500 parts | 60 fps | 59–60 fps idle; 55 fps with the edited part's overlaps shown | met at rest |
+| Edit one part's length | < 100 ms | 110–160 ms to the redrawn frame (command 8–10 ms, worker 6–9 ms) | **not met** |
+| Open a 500-part file | < 2 s | 0.65 s | met |
+
+The release pass brought the edit from 446 ms and the orbit from 6 fps. The changes:
+
+- Dimensions and limits:
+  - Overlays reuse their projection and lay out again only when their camera moves.
+  - Automatic dimensions find neighbours from sorted boxes, not by testing every pair.
+  - Collision boxes are cached per model state.
+  - The properties' limits are worked out once the model has been still for 250 ms.
+- Rendering and lists:
+  - Only viewports whose camera moved are drawn again.
+  - The problems list keeps its rows, and the parts tree indexes joints once per change, not in every row.
+- Commands and the worker:
+  - Patches and the evaluation go to the worker together.
+  - The stretch command plans from a snapshot, not a copy of the whole model.
+
+The edit's remaining time is the interface catching up: three dimensioned views, the tree,
+the properties panel and Solid's own scheduling, at 5–20 ms each. Reaching 100 ms needs
+dimensions worked out off the main thread, or for only the views that changed.
+
 ---
 
 ## 19. Testing strategy

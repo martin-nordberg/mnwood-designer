@@ -85,6 +85,9 @@ export class Renderer {
   protected height = 1;
   private grid: GridHelper;
   private pending = false;
+  /** The viewports the next frame draws; all of them when the scene or the layout changed. */
+  private dirty = new Set<Viewport>();
+  private allDirty = true;
   private readonly resizeObserver: ResizeObserver;
   private frames = 0;
   private renderMs = 0;
@@ -102,7 +105,9 @@ export class Renderer {
     private readonly container: HTMLElement,
     options: { layout?: Layout; kinds?: ViewKind[] } = {},
   ) {
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: false });
+    // The canvas keeps its pixels between frames, so a frame draws only the viewports that
+    // changed: orbiting the 3-D view leaves the other three as they are [NFR-01].
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // [NFR-11]
     this.renderer.setScissorTest(true);
     this.renderer.info.autoReset = false;
@@ -163,9 +168,10 @@ export class Renderer {
     for (const fn of this.viewListeners) fn(this.viewports);
     this.cameraChanged();
   }
-  protected cameraChanged(): void {
+  /** Cameras moved: those of `vps`, or any of them. */
+  protected cameraChanged(vps?: readonly Viewport[]): void {
     for (const fn of this.cameraListeners) fn();
-    this.requestRender();
+    this.requestRender(vps);
   }
 
   // ---- Layout and views -------------------------------------------------------------------
@@ -257,9 +263,14 @@ export class Renderer {
   }
 
   protected setFrame(vp: Viewport, frame: Frame): void {
-    if (isStandard(vp.kind)) this.shared = frame;
-    else vp.own = frame;
-    this.cameraChanged();
+    if (isStandard(vp.kind)) {
+      // The standard views share one frame.
+      this.shared = frame;
+      this.cameraChanged(this.viewports.filter((v) => isStandard(v.kind)));
+    } else {
+      vp.own = frame;
+      this.cameraChanged([vp]);
+    }
   }
 
   pan(vp: Viewport, dx: number, dy: number): void {
@@ -288,7 +299,7 @@ export class Renderer {
     const r = orbit(vp.own, vp.q, pivot, yaw, pitch);
     vp.own = r.frame;
     vp.q.copy(r.q);
-    this.cameraChanged();
+    this.cameraChanged([vp]);
   }
 
   /** Fit `box` in every viewport: one shared frame for the standard views [VIEW-01]. */
@@ -387,17 +398,23 @@ export class Renderer {
 
   // ---- Rendering --------------------------------------------------------------------------
 
-  /** Schedule one frame (render on demand). */
-  requestRender(): void {
+  /** Schedule one frame (render on demand) drawing `vps`, or every viewport. */
+  requestRender(vps?: readonly Viewport[]): void {
+    if (vps) for (const vp of vps) this.dirty.add(vp);
+    else this.allDirty = true;
+    this.scheduleFrame();
+  }
+
+  private scheduleFrame(): void {
     if (this.pending) return;
     this.pending = true;
     requestAnimationFrame(() => this.renderNow());
   }
 
-  /** Keep rendering every frame for `ms` (while navigating). */
+  /** Keep rendering every frame for `ms` (while navigating): each draws what changed. */
   renderContinuously(ms: number): void {
     this.continuousUntil = Math.max(this.continuousUntil, performance.now() + ms);
-    this.requestRender();
+    this.scheduleFrame();
   }
 
   protected boundingRadius(): number {
@@ -471,8 +488,15 @@ export class Renderer {
     this.pending = false;
     const t0 = performance.now();
     for (const fn of this.beforeRender) fn();
+    const draw = this.allDirty ? this.viewports : this.viewports.filter((v) => this.dirty.has(v));
+    this.allDirty = false;
+    this.dirty.clear();
+    if (!draw.length) {
+      if (performance.now() < this.continuousUntil) this.scheduleFrame();
+      return;
+    }
     this.renderer.info.reset();
-    for (const vp of this.viewports) {
+    for (const vp of draw) {
       this.updateCamera(vp);
       const { x, y, width, height } = vp.rect;
       const yGl = this.height - y - height; // WebGL origin is bottom-left
@@ -496,6 +520,6 @@ export class Renderer {
       this.renderMs = 0;
       this.statsStart = now;
     }
-    if (now < this.continuousUntil) this.requestRender();
+    if (now < this.continuousUntil) this.scheduleFrame();
   }
 }

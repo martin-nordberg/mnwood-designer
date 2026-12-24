@@ -29,11 +29,25 @@ export interface Obb {
   h: [number, number, number];
 }
 
-export function obbOf(
-  model: Model,
-  id: InstId,
-  m: Matrix4 = worldMatrix(model, id),
-): Obb | undefined {
+/**
+ * Each part's box in its world place, per model state: the limits and drags ask for every
+ * part's box on every call (500 parts) [NFR-02]. Boxes are never changed once made.
+ */
+const obbCache = new WeakMap<Model, Map<InstId, Obb | undefined>>();
+
+export function obbOf(model: Model, id: InstId, m?: Matrix4): Obb | undefined {
+  if (m) return makeObb(model, id, m);
+  let byId = obbCache.get(model);
+  if (!byId) {
+    byId = new Map();
+    obbCache.set(model, byId);
+  }
+  if (!byId.has(id))
+    byId.set(id, model.instances[id] ? makeObb(model, id, worldMatrix(model, id)) : undefined);
+  return byId.get(id);
+}
+
+function makeObb(model: Model, id: InstId, m: Matrix4): Obb | undefined {
   const inst = model.instances[id];
   const def = inst && model.definitions[inst.defId];
   if (!def) return undefined;
@@ -49,15 +63,28 @@ export function obbOf(
   };
 }
 
-function isAxisAligned(o: Obb, tol = 1e-9): boolean {
+/** Whether a box is square to the world axes, and its world AABB: worked out once per box. */
+const boxInfo = new WeakMap<Obb, { aligned: boolean; min: number[]; max: number[] }>();
+function infoOf(o: Obb): { aligned: boolean; min: number[]; max: number[] } {
+  let i = boxInfo.get(o);
+  if (!i) {
+    i = { aligned: axisAligned(o), ...worldAabb(o) };
+    boxInfo.set(o, i);
+  }
+  return i;
+}
+
+function axisAligned(o: Obb, tol = 1e-9): boolean {
   return o.u.every((u) => {
     const a = [Math.abs(u.x), Math.abs(u.y), Math.abs(u.z)].sort((x, y) => y - x);
     return Math.abs((a[0] ?? 0) - 1) < tol;
   });
 }
+const isAxisAligned = (o: Obb) => infoOf(o).aligned;
+const aabb = (o: Obb) => infoOf(o);
 
-/** World AABB of an axis-aligned OBB. */
-function aabb(o: Obb): { min: number[]; max: number[] } {
+/** World AABB of an OBB (exact for an axis-aligned one, around it otherwise). */
+function worldAabb(o: Obb): { min: number[]; max: number[] } {
   const ext = [0, 0, 0];
   for (let i = 0; i < 3; i++) {
     const u = o.u[i] as Vector3;
@@ -72,6 +99,11 @@ function aabb(o: Obb): { min: number[]; max: number[] } {
 
 /** Separating-axis test: true when the boxes overlap by more than `tol` (touching is fine). */
 export function obbOverlap(a: Obb, b: Obb, tol: number): boolean {
+  // Boxes whose world AABBs are strictly apart can't overlap: no need for the 15 axes.
+  const ia = infoOf(a);
+  const ib = infoOf(b);
+  for (let k = 0; k < 3; k++)
+    if ((ia.max[k] ?? 0) < (ib.min[k] ?? 0) || (ib.max[k] ?? 0) < (ia.min[k] ?? 0)) return false;
   const axes: Vector3[] = [...a.u, ...b.u];
   for (const p of a.u)
     for (const q of b.u) {

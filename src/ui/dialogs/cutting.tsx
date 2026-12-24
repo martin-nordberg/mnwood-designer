@@ -16,6 +16,7 @@ import {
   cuttingDiagrams,
   cuttingSvg,
   layoutSvg,
+  withNeededStock,
 } from "../../outputs/cutting.ts";
 import { nominalLabel } from "../../outputs/roughlist.ts";
 import { MeasureInput } from "../measure/MeasureInput.tsx";
@@ -156,29 +157,7 @@ export function CuttingView(props: { session: Session }) {
     );
   };
   /** Add the shortfall's suggestions to the inventory. */
-  const addNeeded = () => {
-    const next = structuredClone(stock());
-    for (const s of result().short) {
-      const mat = { id: s.material };
-      if (s.kind === "sheet")
-        next.sheets.push({
-          material: mat.id,
-          thickness: s.thickness,
-          length: s.buy.length,
-          width: s.buy.width,
-          count: s.buy.count,
-        });
-      else
-        next.boards.push({
-          species: mat.id,
-          thickness: s.thickness,
-          length: s.buy.length,
-          ...(s.buy.widthGiven ? { width: s.buy.width } : {}),
-          count: s.buy.count,
-        });
-    }
-    commit(next, "Add needed stock");
-  };
+  const addNeeded = () => commit(withNeededStock(stock(), result()), "Add needed stock");
 
   const exportSvg = async () => {
     try {

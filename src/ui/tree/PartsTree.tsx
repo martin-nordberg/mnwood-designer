@@ -12,7 +12,7 @@ import { SessionContext } from "../../app/session.ts";
 import { moveItems, updateAssembly } from "../../commands/assemblyCommands.ts";
 import { updateInstances } from "../../commands/partCommands.ts";
 import { containerOf, instancesUnder, refKey, sameRef, treeOrder } from "../../model/assemblies.ts";
-import type { AsmId, Assembly, InstId, ItemRef, PartInstance } from "../../model/types.ts";
+import type { AsmId, Assembly, InstId, ItemRef, Joint, PartInstance } from "../../model/types.ts";
 import { Icon } from "../icons.tsx";
 import { createPartLabels } from "../partLabels.ts";
 import { useEdit } from "../properties/fields.tsx";
@@ -127,11 +127,22 @@ export function PartsTree() {
     else ui.setIsolated(selection.instances().includes(id) ? selection.instances() : [id]);
   };
 
+  // Each part's joints, once per model state: not a scan of every joint in every row [NFR-02].
+  const jointsByInst = createMemo(() => {
+    const map = new Map<InstId, Joint[]>();
+    for (const j of Object.values(m().joints))
+      for (const id of new Set([j.host.inst, j.guest.inst])) {
+        const list = map.get(id);
+        if (list) list.push(j);
+        else map.set(id, [j]);
+      }
+    return map;
+  });
+
   const Row = (props: { part: PartInstance }) => {
     const p = () => props.part;
     const def = () => m().definitions[p().defId];
-    const joints = () =>
-      Object.values(m().joints).filter((j) => j.host.inst === p().id || j.guest.inst === p().id);
+    const joints = () => jointsByInst().get(p().id) ?? [];
     const childCount = () => joints().length + (def()?.shaping.length ?? 0);
     const link = () => linkInfo().get(p().id);
     const selected = () => selection.has({ kind: "inst", id: p().id });

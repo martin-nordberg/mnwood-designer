@@ -449,3 +449,27 @@ export function cuttingSvg(
     .join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${y}" viewBox="0 0 ${width} ${y}"><text x="8" y="20" style="font:600 14px system-ui,sans-serif">${esc(title)}</text>${body}</svg>`;
 }
+
+/** The inventory with the extra stock the result calls for added ("Add what's needed"). */
+export function withNeededStock(stock: StockInventory, result: CuttingResult): StockInventory {
+  const next = structuredClone(stock);
+  for (const s of result.short) {
+    if (s.kind === "sheet")
+      next.sheets.push({
+        material: s.material,
+        thickness: s.thickness,
+        length: s.buy.length,
+        width: s.buy.width,
+        count: s.buy.count,
+      });
+    else
+      next.boards.push({
+        species: s.material,
+        thickness: s.thickness,
+        length: s.buy.length,
+        ...(s.buy.widthGiven ? { width: s.buy.width } : {}),
+        count: s.buy.count,
+      });
+  }
+  return next;
+}

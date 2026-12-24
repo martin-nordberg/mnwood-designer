@@ -102,8 +102,11 @@ function arrow(tip: { x: number; y: number }, from: { x: number; y: number }): s
 
 export function Dimensions(props: { proj: Projection }) {
   const { store, ui } = useContext(SessionContext);
-  const view = () =>
-    isStandardView(props.proj.kind) ? (props.proj.kind as StandardViewName) : undefined;
+  // A memo: the projection is a new object every camera frame, and the dimensions below must
+  // only be recomputed when the view itself changes, not as it pans, zooms or orbits [NFR-01].
+  const view = createMemo(() =>
+    isStandardView(props.proj.kind) ? (props.proj.kind as StandardViewName) : undefined,
+  );
   // Unchanged dimensions keep their objects, so their elements survive edits (and drags).
   let previous = new Map<string, { json: string; dim: AutoDim }>();
   const dims = createMemo(() => {

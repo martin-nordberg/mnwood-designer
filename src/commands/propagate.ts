@@ -11,6 +11,7 @@
  * 4. Other moving-side parts move by d·n. Fixed-side parts and P's other faces stay put.
  */
 
+import { current, isDraft } from "immer";
 import { Vector3 } from "three";
 import { bodySize, faceWorld, oneAcross, worldMatrix } from "../model/transforms.ts";
 import type { Axis, FaceName, InstId, Model } from "../model/types.ts";
@@ -207,7 +208,9 @@ export const stretchFace = defineCommand<{
     const i = { L: 0, W: 1, T: 2 }[axis];
     const delta = args.value - (bodySize(def)[i] ?? 0);
     // Plan from the model as it stands before anything moves.
-    const plan = planStretch(JSON.parse(JSON.stringify(model)) as Model, args.inst, args.face);
+    // A snapshot that shares every part not yet changed (no copy of the whole model) [NFR-02].
+    const before = isDraft(draft) ? (current(draft) as unknown as Model) : model;
+    const plan = planStretch(before, args.inst, args.face);
     if (plan.blocked && Math.abs(delta) > 1e-12) return { error: plan.blocked };
     const plus = args.face[1] === "+";
     const centered = plan.symmetric === true;
