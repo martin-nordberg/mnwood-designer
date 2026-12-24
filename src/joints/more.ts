@@ -486,3 +486,121 @@ JOINT_BUILDERS.tuskTenon = (ctx, p) => {
   });
   return out;
 };
+
+// ---- Cope and stick [JOIN-T22] ------------------------------------------------------------------
+
+/**
+ * A 2-D outline in (across, n) as convex prisms along `long`: a fan of triangles from its first
+ * point (which must see the whole outline), each a box cut down by its three sides.
+ */
+function fanPrisms(pts: [number, number][], across: Dir, long: R): ReturnType<typeof box>[] {
+  const area = pts.reduce((s, p, i) => {
+    const q = pts[(i + 1) % pts.length] as [number, number];
+    return s + p[0] * q[1] - q[0] * p[1];
+  }, 0);
+  // Counter-clockwise, keeping the apex first.
+  const ccw = area >= 0 ? pts : [pts[0] as [number, number], ...pts.slice(1).reverse()];
+  const out: ReturnType<typeof box>[] = [];
+  const a = ccw[0] as [number, number];
+  for (let i = 1; i + 1 < ccw.length; i++) {
+    const tri = [a, ccw[i] as [number, number], ccw[i + 1] as [number, number]];
+    const [p1, p2] = [tri[1] as [number, number], tri[2] as [number, number]];
+    if (Math.abs((p1[0] - a[0]) * (p2[1] - a[1]) - (p1[1] - a[1]) * (p2[0] - a[0])) < 1e-12)
+      continue;
+    const xs = tri.map((p) => p[0]);
+    const ns = tri.map((p) => p[1]);
+    const b = box(
+      { [across]: [Math.min(...xs), Math.max(...xs)], [other(across)]: long } as Record<Dir, R>,
+      [Math.min(...ns), Math.max(...ns)],
+    );
+    b.planes = tri.map((p, j) => {
+      const q = tri[(j + 1) % 3] as [number, number];
+      // Inside is to the left of p → q: normal (−dy, dx).
+      const nx = -(q[1] - p[1]);
+      const nn = q[0] - p[0];
+      const len = Math.hypot(nx, nn) || 1;
+      const normal = (across === "u" ? [nx / len, 0, nn / len] : [0, nx / len, nn / len]).map(
+        r9,
+      ) as unknown as Vec3;
+      return { normal, offset: r9((nx * p[0] + nn * p[1]) / len) };
+    });
+    out.push(b);
+  }
+  return out;
+}
+
+const other = (d: Dir): Dir => (d === "u" ? "v" : "u");
+
+/**
+ * The sticking's outline in (in from the front face, n): an ovolo (a quarter round) or a
+ * chamfer, `r` each way, from the corner where the edge meets the front.
+ */
+export function stickingOutline(r: number, chamfered: boolean, chordError: number, s: number) {
+  const pts: [number, number][] = [
+    [-s, -s],
+    [r, -s],
+  ];
+  if (chamfered) pts.push([-s, r + s]);
+  else {
+    pts.push([r, 0]);
+    const steps = Math.max(
+      4,
+      Math.min(32, Math.ceil(Math.PI / 2 / Math.acos(Math.max(0, 1 - chordError / r)))),
+    );
+    for (let i = 1; i < steps; i++) {
+      const t = (3 * Math.PI) / 2 - (i / steps) * (Math.PI / 2); // 270° → 180°, about (r, r)
+      pts.push([r + r * Math.cos(t), r + r * Math.sin(t)]);
+    }
+    pts.push([0, r], [-s, r]);
+  }
+  return pts;
+}
+
+/**
+ * Cope and stick: the stile (host) is sticked along its edge, a profile on the front corner
+ * and a groove for the panel, both right along its length. The rail (guest) ends at the
+ * stile's edge, coped to fill the profile, with a stub tenon in the groove.
+ */
+JOINT_BUILDERS.copeStick = ({ contact: c, fitClearance: k, units }, p) => {
+  const { long, short } = contactDirs(c);
+  const r = Math.max(0, num(p.profile));
+  const w = Math.max(0, num(p.grooveWidth));
+  const d = Math.min(Math.max(0, num(p.grooveDepth)), c.host.depth);
+  const [h0, h1] = range(c, "host", short);
+  // The front: the host's T+ (or T−, sticked from the back), along `short`.
+  const frontHi = (c.hostAxes[short] === 2 ? 1 : -1) * (p.back === true ? -1 : 1) > 0;
+  const front = frontHi ? h1 : h0;
+  const inward = frontHi ? -1 : 1;
+  const m = (h0 + h1) / 2;
+  const out = emptyBuild();
+  const hostLong = grow(range(c, "host", long), SKIN);
+  const guestLong = range(c, "guest", long);
+  // Profile: (in, n) → (across, n).
+  const place = (pts: [number, number][]) =>
+    pts.map(([x, n]) => [front + inward * x, n] as [number, number]);
+  const chamfered = p.chamfered === true;
+  const ce = units === "in" ? 0.002 : 0.05;
+  if (r > 0) {
+    out.host.cut.push(
+      ...fanPrisms(place(stickingOutline(r, chamfered, ce, SKIN)), short, hostLong),
+    );
+    // The cope: the guest fills what the sticking took, up to its own front face.
+    const fill = stickingOutline(r, chamfered, ce, SKIN).map(
+      ([x, n]) => [Math.max(0, x), n] as [number, number],
+    );
+    out.guest.add.push(...fanPrisms(place(fill), short, guestLong));
+  }
+  if (w > 0 && d > 0) {
+    out.host.cut.push(
+      box(ranges({ thin: short, wide: long }, [m - w / 2 - k / 2, m + w / 2 + k / 2], hostLong), [
+        -SKIN,
+        d + k,
+      ]),
+    );
+    out.guest.add.push(
+      box(ranges({ thin: short, wide: long }, [m - w / 2, m + w / 2], guestLong), [-SKIN, d]),
+    );
+  }
+  out.reach = { guest: Math.max(d, r) };
+  return out;
+};

@@ -3,7 +3,7 @@
  * thumb, the parameters and the geometry.
  */
 
-import { JOINT_TYPE_LIST, type JointTypeId, type Model } from "../model/types.ts";
+import { JOINT_TYPE_LIST, type JointTypeId, type Model, type ParamValue } from "../model/types.ts";
 import { eps } from "../model/units.ts";
 import type { Contact } from "./contact.ts";
 import { lapCorner } from "./more.ts";
@@ -16,7 +16,8 @@ export interface JointTypeInfo {
   category: "wood" | "hardware";
   /** One line for the tool's prompt: what the host and guest are. */
   roles: { host: string; guest: string };
-  validPlacement(c: Contact, model: Model): PlacementCheck;
+  /** `params`: the family's, as set (a groove centered on its host isn't at the guest's edge). */
+  validPlacement(c: Contact, model: Model, params?: Record<string, ParamValue>): PlacementCheck;
 }
 
 /** The long and short directions of the contact (a dado or groove runs along the long one). */
@@ -47,7 +48,7 @@ const no = (reason: string): PlacementCheck => ({ ok: false, reason });
 const onEnd = (c: Contact) => c.guestFace[0] === "L";
 
 function channel(kind: "dado" | "groove") {
-  return (c: Contact, m: Model): PlacementCheck => {
+  return (c: Contact, m: Model, params?: Record<string, ParamValue>): PlacementCheck => {
     const tol = eps(m.settings.units);
     const { long, short } = contactDirs(c);
     const alongGrain = c.hostAxes[long] === 0;
@@ -55,7 +56,9 @@ function channel(kind: "dado" | "groove") {
       return no("A dado runs across the host's length; this runs along it (use a groove).");
     if (kind === "groove" && !alongGrain)
       return no("A groove runs along the host's length; this runs across it (use a dado).");
-    if (atHostEdge(c, short, tol))
+    const centered = params?.centerOnHost;
+    const onHostCenter = !!centered && "value" in centered && centered.value === true;
+    if (!onHostCenter && atHostEdge(c, short, tol))
       return no(`The ${kind} would be at the host's edge (use a rabbet).`);
     return ok;
   };
@@ -151,6 +154,20 @@ const MORE_TYPES = {
     validPlacement: endInFace("A bridle"),
   },
   boxJoint: { ...dovetailType("boxJoint", "Box joint"), label: "Box joint" },
+  copeStick: {
+    id: "copeStick",
+    label: "Cope and stick",
+    category: "wood",
+    roles: { host: "the stile, sticked along its edge", guest: "the rail, coped on its end" },
+    validPlacement(c, m) {
+      if (!onEnd(c)) return no("Cope and stick goes on a rail's end: its end must meet the stile.");
+      if (c.hostAxes[contactDirs(c).long] !== 0)
+        return no("The stile's edge takes the rail: the sticking runs along the stile.");
+      if (!guestInsideHost(c, eps(m.settings.units)))
+        return no("The rail's end must lie within the stile's edge.");
+      return ok;
+    },
+  },
   tongueGroove: {
     id: "tongueGroove",
     label: "Tongue and groove",

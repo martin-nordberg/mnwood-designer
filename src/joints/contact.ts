@@ -38,6 +38,11 @@ export interface Contact {
   toHost: Matrix4;
   toGuest: Matrix4;
   toWorld: Matrix4;
+  /**
+   * The guest's body already runs into the host (a panel in a mitered frame's groove): it
+   * gets nothing added, only the host is cut.
+   */
+  inset?: true;
 }
 
 export type ContactResult = { ok: true; contact: Contact } | { ok: false; reason: string };

@@ -6,6 +6,7 @@
 
 import type { Draft } from "immer";
 import { Matrix4, Quaternion, Vector3 } from "three";
+import { isConvexOutline } from "../geometry/shaping.ts";
 import {
   AXIS_INDEX,
   affineToMatrix,
@@ -326,7 +327,8 @@ type ShapingChanges = Partial<
 > &
   Partial<Omit<Extract<ShapingOp, { type: "taper" }>, "id" | "type">> &
   Partial<Omit<Extract<ShapingOp, { type: "arc" }>, "id" | "type">> &
-  Partial<Omit<Extract<ShapingOp, { type: "raisedPanel" }>, "id" | "type" | "params">> & {
+  Partial<Omit<Extract<ShapingOp, { type: "raisedPanel" }>, "id" | "type" | "params">> &
+  Partial<Omit<Extract<ShapingOp, { type: "outline" }>, "id" | "type">> & {
     params?: Record<string, ParamValue>;
   };
 
@@ -381,11 +383,18 @@ export const addShaping = defineCommand<{ def: DefId; op: NewShapingOp; id?: Sha
       // One raised field per part: a new one replaces the old.
       const i = def.shaping.findIndex((s) => s.type === "raisedPanel");
       if (i >= 0) def.shaping.splice(i, 1);
+    } else if (op.type === "outline") {
+      if (def.kind !== "board" && def.kind !== "panel" && def.kind !== "solid")
+        return { error: "Outlines are cut from boards, panels and solids." };
+      if (!isConvexOutline(op.points))
+        return { error: "An outline is a convex polygon of three or more corners." };
+      const i = def.shaping.findIndex((s) => s.type === "outline");
+      if (i >= 0) def.shaping.splice(i, 1);
     } else {
       const same = def.shaping.find(
         (s) => s.type === op.type && JSON.stringify(s.params) === JSON.stringify(op.params),
       );
-      if (same && (same.type === "roundover" || same.type === "chamfer")) {
+      if (same && "edges" in same) {
         for (const e of op.edges) if (!same.edges.includes(e)) same.edges.push(e);
         return undefined;
       }

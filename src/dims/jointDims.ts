@@ -10,6 +10,7 @@
  */
 
 import type { JointContribution, SolidSpec } from "../geometry/evaluate.ts";
+import { specBounds } from "../geometry/specBounds.ts";
 import { jointContributions } from "../joints/contributions.ts";
 import { bodySize } from "../model/transforms.ts";
 import type { InstId, Model, StandardViewName, Vec3 } from "../model/types.ts";
@@ -21,30 +22,7 @@ interface Box {
   max: Vec3;
 }
 
-function bounds(s: SolidSpec): Box {
-  switch (s.kind) {
-    case "box":
-      return { min: [...s.min], max: [...s.max] };
-    case "cylinder": {
-      const ax = ({ L: 0, W: 1, T: 2 } as const)[s.axis];
-      const min = s.origin.map((v) => v - s.radius) as Vec3;
-      const max = s.origin.map((v) => v + s.radius) as Vec3;
-      min[ax] = s.origin[ax];
-      max[ax] = s.origin[ax] + s.length;
-      return { min, max };
-    }
-    case "union": {
-      const out: Box = {
-        min: [Infinity, Infinity, Infinity],
-        max: [-Infinity, -Infinity, -Infinity],
-      };
-      for (const p of s.parts) grow(out, bounds(p));
-      return out;
-    }
-    case "trim":
-      return bounds(s.spec);
-  }
-}
+const bounds = (s: SolidSpec): Box => specBounds(s, true);
 
 function grow(into: Box, b: Box): void {
   for (let i = 0; i < 3; i++) {

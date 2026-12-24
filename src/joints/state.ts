@@ -15,14 +15,14 @@ export function jointState(model: Model, joint: Joint): JointState {
     guest: joint.guest.face,
   });
   if (!found.ok) return found;
-  const check = JOINT_TYPES[joint.type].validPlacement(found.contact, model);
+  const family = model.jointFamilies[joint.familyId];
+  const check = JOINT_TYPES[joint.type].validPlacement(found.contact, model, family?.params);
   if (!check.ok) return check;
   const ctx: JointCtx = {
     contact: found.contact,
     units: model.settings.units,
     fitClearance: model.settings.fitClearance,
   };
-  const family = model.jointFamilies[joint.familyId];
   return {
     ok: true,
     contact: found.contact,

@@ -144,6 +144,11 @@ const DEFS: Def[] = [
   })),
   ...TOOLS.map(([tool, label, shortcut]) => ({ id: `tool.${tool}`, label, shortcut })),
   {
+    id: "create.frameAndPanel",
+    label: "Frame and panel…",
+    hint: "Stiles, rails and a panel in a groove, joined, as an assembly [JOIN-T22]",
+  },
+  {
     id: "sel.arrayLinear",
     label: "Linear array…",
     hint: "Linked copies of the selection in a row [DUP-05]",
@@ -571,6 +576,14 @@ export function createActions(session: Session): ActionRegistry {
     session.selection.set(copies.map((id) => ({ kind: "inst" as const, id })));
   };
   registry.bind("sel.arrayLinear", { run: () => void runArray("linear"), enabled: hasSelection });
+  // The frame-and-panel generator [JOIN-T22]: the new assembly ends up selected.
+  registry.bind("create.frameAndPanel", {
+    run: async () => {
+      const { runFrameAndPanelDialog } = await import("../ui/dialogs/frameAndPanel.tsx");
+      const asm = await runFrameAndPanelDialog(session);
+      if (asm) session.selection.set([{ kind: "asm", id: asm }]);
+    },
+  });
   registry.bind("sel.arrayPolar", { run: () => void runArray("polar"), enabled: hasSelection });
   // Assemblies [ORG-01].
   const selectedRefs = (): ItemRef[] =>

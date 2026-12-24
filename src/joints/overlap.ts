@@ -9,6 +9,11 @@
  *   or run past the corner. The frame's origin is the inside corner, u runs along the shared
  *   axis, v along the miter line to the outside corner, and n into the host's side of it.
  *
+ * - **Inset** (a groove for a panel at any angle in its plane) [JOIN-T22]: the guest's body
+ *   already runs into the host through one of its faces, the guest's thickness square to the
+ *   host. The frame is the face's, as for parts that touch, and only the host is cut. A
+ *   groove falls back to it when the parts don't touch.
+ *
  * `jointContact` picks the kind a joint type needs.
  */
 
@@ -42,8 +47,12 @@ export function jointContact(
       return findOverlap(model, host, guest, faces);
     case "miter":
       return findMiter(model, host, guest, faces);
-    default:
-      return findContact(model, host, guest, faces);
+    default: {
+      const r = findContact(model, host, guest, faces);
+      if (r.ok || type !== "groove") return r;
+      const inset = findInset(model, host, guest, faces);
+      return inset.ok ? inset : r;
+    }
   }
 }
 
@@ -285,6 +294,89 @@ export function findMiter(model: Model, host: InstId, guest: InstId, faces?: Fac
       toHost,
       toGuest: h2g.clone().multiply(toHost),
       toWorld: p.hw.clone().multiply(toHost),
+    },
+  };
+}
+
+/**
+ * A guest whose body runs into the host through a face (a panel in the groove of a frame
+ * member at any angle in the panel's plane).
+ */
+export function findInset(model: Model, host: InstId, guest: InstId, faces?: Faces): ContactResult {
+  const p = pair(model, host, guest);
+  if (typeof p === "string") return { ok: false, reason: p };
+  const tol = eps(model.settings.units);
+  // The guest's thickness runs along a host axis s.
+  const t = guestAxisAlong(p.g2h, 0) ?? guestAxisAlong(p.g2h, 1) ?? guestAxisAlong(p.g2h, 2);
+  let s: Ax | undefined;
+  for (const k of [0, 1, 2] as const) {
+    const a = guestAxisAlong(p.g2h, k);
+    if (a?.index === 2) s = k;
+  }
+  if (s === undefined || !t)
+    return { ok: false, reason: "The panel must lie square to the frame member's face." };
+  const g = boxUnder(p.g2h, p.g.min, p.g.max);
+  if (g.min[s] < p.h.min[s] - tol || g.max[s] > p.h.max[s] + tol)
+    return { ok: false, reason: "The panel must lie within the member's thickness." };
+  const center = new Vector3(...p.g.min)
+    .add(new Vector3(...p.g.max))
+    .multiplyScalar(0.5)
+    .applyMatrix4(p.g2h);
+  // The face the guest comes in through: its center beyond it, over the member.
+  let pick: { k: Ax; side: 1 | -1 } | undefined;
+  for (const k of [0, 1, 2] as const) {
+    if (k === s) continue;
+    const ku = (3 - k - s) as Ax;
+    const over = center.getComponent(ku) > p.h.min[ku] && center.getComponent(ku) < p.h.max[ku];
+    if (!over) continue;
+    for (const side of [1, -1] as const) {
+      const plane = side > 0 ? p.h.max[k] : p.h.min[k];
+      const beyond = side * (center.getComponent(k) - plane) > tol;
+      const reaches = side > 0 ? g.min[k] <= plane + tol : g.max[k] >= plane - tol;
+      if (beyond && reaches) pick = { k, side };
+    }
+  }
+  const hostFace = pick && face(pick.k, pick.side);
+  if (!pick || (faces && faces.host !== hostFace))
+    return { ok: false, reason: "The panel doesn't run into the member's face." };
+  const { k, side } = pick;
+  const ku = (3 - k - s) as Ax;
+  const origin = new Vector3();
+  origin.setComponent(k, side > 0 ? p.h.max[k] : p.h.min[k]);
+  origin.setComponent(ku, p.h.min[ku]);
+  origin.setComponent(s, p.h.min[s]);
+  const eu = new Vector3().setComponent(ku, 1);
+  const ev = new Vector3().setComponent(s, 1);
+  const en = new Vector3().setComponent(k, -side);
+  const toHost = new Matrix4().makeBasis(eu, ev, en).setPosition(origin);
+  const h2g = p.g2h.clone().invert();
+  // The guest's face toward the host, and its axis nearest u.
+  const nG = en.clone().transformDirection(h2g);
+  const uG = eu.clone().transformDirection(h2g);
+  const gn = Math.abs(nG.x) >= Math.abs(nG.y) ? 0 : 1;
+  const guestFace = face(gn, nG.getComponent(gn) > 0 ? 1 : -1);
+  const gu = Math.abs(uG.x) >= Math.abs(uG.y) ? 0 : 1;
+  const ext = (b: { min: Vec3; max: Vec3 }) => ({
+    u0: b.min[ku] - origin.getComponent(ku),
+    u1: b.max[ku] - origin.getComponent(ku),
+    v0: b.min[s] - origin.getComponent(s),
+    v1: b.max[s] - origin.getComponent(s),
+  });
+  const u1 = Math.min(p.h.max[ku], g.max[ku]) - Math.max(p.h.min[ku], g.min[ku]);
+  return {
+    ok: true,
+    contact: {
+      hostFace: hostFace as FaceName,
+      guestFace,
+      size: { u: u1, v: g.max[s] - g.min[s] },
+      host: { ...ext(p.h), depth: p.h.max[k] - p.h.min[k], def: p.hd },
+      guest: { ...ext(g), depth: p.g.max[gn] - p.g.min[gn], def: p.gd },
+      hostAxes: { u: ku, v: s, n: k },
+      guestAxes: { u: gu as Ax, v: 2, n: gn as Ax },
+      toHost,
+      toGuest: h2g.clone().multiply(toHost),
+      toWorld: p.hw.clone().multiply(toHost),
+      inset: true,
     },
   };
 }

@@ -8,6 +8,7 @@
 import { Box3, type Matrix4, Vector3 } from "three";
 import { materialInfo } from "../data/index.ts";
 import type { ContributionSource, JointContribution, SolidSpec } from "../geometry/evaluate.ts";
+import { specBounds } from "../geometry/specBounds.ts";
 import { bodySize } from "../model/transforms.ts";
 import type { InstId, Joint, Model, Vec3 } from "../model/types.ts";
 import {
@@ -261,36 +262,6 @@ export function overallLength(model: Model, instId: InstId): number {
   if (!def) return 0;
   const e = extensions(model, instId);
   return bodySize(def)[0] + e["L-"] + e["L+"];
-}
-
-/** A solid's bounds in the part's frame (a trim keeps its whole spec: conservative). */
-function specBounds(s: SolidSpec): { min: Vec3; max: Vec3 } {
-  switch (s.kind) {
-    case "box":
-      return { min: s.min, max: s.max };
-    case "cylinder": {
-      const ax = ({ L: 0, W: 1, T: 2 } as const)[s.axis];
-      const min = s.origin.map((v) => v - s.radius) as Vec3;
-      const max = s.origin.map((v) => v + s.radius) as Vec3;
-      min[ax] = s.origin[ax];
-      max[ax] = s.origin[ax] + s.length;
-      return { min, max };
-    }
-    case "union": {
-      const min: Vec3 = [Infinity, Infinity, Infinity];
-      const max: Vec3 = [-Infinity, -Infinity, -Infinity];
-      for (const p of s.parts) {
-        const b = specBounds(p);
-        for (let i = 0; i < 3; i++) {
-          min[i] = Math.min(min[i] ?? 0, b.min[i] ?? 0);
-          max[i] = Math.max(max[i] ?? 0, b.max[i] ?? 0);
-        }
-      }
-      return { min, max };
-    }
-    case "trim":
-      return specBounds(s.spec);
-  }
 }
 
 /**

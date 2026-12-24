@@ -403,3 +403,54 @@ export function raisedPanelCutters(
   }
   return out;
 }
+
+// ---- Outline [JOIN-T22] -------------------------------------------------------------------------
+
+/** Twice the signed area of a polygon (positive: counter-clockwise). */
+const area2 = (pts: readonly Vec2[]) =>
+  pts.reduce((s, p, i) => {
+    const q = pts[(i + 1) % pts.length] as Vec2;
+    return s + p[0] * q[1] - q[0] * p[1];
+  }, 0);
+
+/** Three or more corners, every turn the same way, enclosing some area. */
+export function isConvexOutline(pts: readonly Vec2[]): boolean {
+  if (pts.length < 3) return false;
+  const a = area2(pts);
+  if (!(Math.abs(a) > 1e-12)) return false;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i] as Vec2;
+    const q = pts[(i + 1) % pts.length] as Vec2;
+    const r = pts[(i + 2) % pts.length] as Vec2;
+    const turn = (q[0] - p[0]) * (r[1] - q[1]) - (q[1] - p[1]) * (r[0] - q[0]);
+    if (turn * a < -1e-12) return false;
+  }
+  return true;
+}
+
+/**
+ * What an outline takes away from an L × W × T blank: outside each side, a slab out past the
+ * blank, as outlines in the L–W plane to extrude along T from −SKIN to T + SKIN.
+ */
+export function outlineCutters(points: readonly Vec2[], size: Vec3): Vec2[][] {
+  const pts = area2(points) >= 0 ? [...points] : [...points].reverse();
+  const big = 2 * (size[0] + size[1]) + 1;
+  const out: Vec2[][] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i] as Vec2;
+    const q = pts[(i + 1) % pts.length] as Vec2;
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (len < 1e-12) continue;
+    const d: Vec2 = [(q[0] - p[0]) / len, (q[1] - p[1]) / len];
+    const n: Vec2 = [d[1], -d[0]]; // outward, for a counter-clockwise outline
+    const a: Vec2 = [p[0] - d[0] * big, p[1] - d[1] * big];
+    const b: Vec2 = [q[0] + d[0] * big, q[1] + d[1] * big];
+    out.push([
+      a,
+      [a[0] + n[0] * big, a[1] + n[1] * big],
+      [b[0] + n[0] * big, b[1] + n[1] * big],
+      b,
+    ] as Vec2[]);
+  }
+  return out;
+}

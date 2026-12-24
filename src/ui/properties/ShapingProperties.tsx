@@ -22,6 +22,7 @@ const SHAPING_NAMES = {
   taper: "Taper",
   arc: "Arc",
   raisedPanel: "Raised panel",
+  outline: "Outline",
 } as const;
 const SEG_NAMES = { line: "Straight", arc: "3-point arc", fair: "Fair curve" } as const;
 export const shapingName = (type: keyof typeof SHAPING_NAMES) => SHAPING_NAMES[type];

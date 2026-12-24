@@ -102,6 +102,8 @@ export const JOINT_PARAMS: Record<JointTypeId, ParamSpec[]> = {
   groove: [
     { key: "width", label: "Width", kind: "length", tool: "straightBits" },
     { key: "depth", label: "Depth", kind: "length" },
+    { key: "gap", label: "Gap at the bottom (panel movement)", kind: "length" },
+    { key: "centerOnHost", label: "Centered on the host", kind: "bool" },
   ],
   rabbet: [
     { key: "width", label: "Width", kind: "length" },
@@ -117,6 +119,13 @@ export const JOINT_PARAMS: Record<JointTypeId, ParamSpec[]> = {
   boxJoint: [
     { key: "count", label: "Fingers", kind: "count" },
     { key: "width", label: "Finger width", kind: "length" },
+  ],
+  copeStick: [
+    { key: "profile", label: "Sticking profile", kind: "length" },
+    { key: "chamfered", label: "Chamfer, not ovolo", kind: "bool" },
+    { key: "grooveWidth", label: "Groove width", kind: "length", tool: "straightBits" },
+    { key: "grooveDepth", label: "Groove depth (stub tenon)", kind: "length" },
+    { key: "back", label: "Sticked on the back", kind: "bool" },
   ],
   tongueGroove: [
     { key: "thickness", label: "Tongue thickness", kind: "length", tool: "straightBits" },
@@ -270,7 +279,12 @@ export function defaults(type: JointTypeId, ctx: JointCtx): ParamValues {
     }
     case "groove": {
       const width = nearestTool("straightBits", c.size[contactDirs(c).short], units).size;
-      return { width, depth: roundDown(Math.min(host / 3, inch ? 0.375 : 10), units) };
+      return {
+        width,
+        depth: roundDown(Math.min(host / 3, inch ? 0.375 : 10), units),
+        gap: 0,
+        centerOnHost: false,
+      };
     }
     case "rabbet": {
       const width = c.size[contactDirs(c).short];
@@ -285,6 +299,17 @@ export function defaults(type: JointTypeId, ctx: JointCtx): ParamValues {
       return { thickness: snapTool("mortiseChisels", guestSection(c).t / 3, units), offset: 0 };
     case "boxJoint":
       return boxJointDefaults(c, units);
+    case "copeStick": {
+      const s = guestSection(c);
+      const grooveWidth = snapTool("straightBits", s.t / 3, units);
+      return {
+        profile: roundDown((s.t - grooveWidth) / 2, units),
+        chamfered: false,
+        grooveWidth,
+        grooveDepth: roundDown(Math.min(host / 2, inch ? 0.375 : 10), units),
+        back: false,
+      };
+    }
     case "tongueGroove": {
       const s = guestSection(c);
       return {

@@ -17,6 +17,7 @@ import type {
   PartDefinition,
   ShapingOp,
   Units,
+  Vec2,
   Vec3,
 } from "../model/types.ts";
 import { hashKey } from "./canonical.ts";
@@ -31,6 +32,7 @@ import {
   edgeMatrix,
   edgeOpSize,
   type Footprint,
+  outlineCutters,
   raisedPanelCutters,
   SHAPING_SKIN,
   stopIntervals,
@@ -60,6 +62,8 @@ export type SolidSpec =
   | { kind: "box"; min: Vec3; max: Vec3 }
   | { kind: "cylinder"; radius: number; length: number; origin: Vec3; axis: "L" | "W" | "T" }
   | { kind: "union"; parts: SolidSpec[] }
+  /** An outline in the XY plane extruded `length` along +Z, then placed by `matrix`. */
+  | { kind: "prism"; outline: Vec2[]; matrix: number[]; length: number }
   /** Keep the side of `spec` that `normal` points to, `offset` along it from the origin. */
   | { kind: "trim"; spec: SolidSpec; normal: Vec3; offset: number };
 
@@ -218,6 +222,8 @@ export function buildSpec(
     }
     case "union":
       return a.own(k.union(spec.parts.map((p) => buildSpec(k, a, p, chordError))));
+    case "prism":
+      return a.own(k.transform(a.own(k.extrude([spec.outline], spec.length)), spec.matrix));
     case "trim":
       return a.own(k.trimByPlane(buildSpec(k, a, spec.spec, chordError), spec.normal, spec.offset));
   }
@@ -288,6 +294,20 @@ export function evaluatePart(k: Kernel, inputs: EvalInputs): EvaluatedPart {
           const tag = nextTag();
           const c = a.own(k.extrude([outline], size[2] + 2 * SHAPING_SKIN));
           shapers.push(a.own(k.tag(a.own(k.translate(c, [0, 0, -SHAPING_SKIN])), tag)));
+          tagTable.push({ kind: "shaping", index });
+        } catch (e) {
+          errors.push({ feature: `shaping ${index}`, message: String(e) });
+        }
+        return;
+      }
+      if (op.type === "outline") {
+        try {
+          const tag = nextTag();
+          for (const o of outlineCutters(op.points, size)) {
+            const slab = a.own(k.extrude([o], size[2] + 2 * SHAPING_SKIN));
+            const placed = a.own(k.translate(slab, [0, 0, -SHAPING_SKIN]));
+            shapers.push(a.own(k.tag(placed, tag)));
+          }
           tagTable.push({ kind: "shaping", index });
         } catch (e) {
           errors.push({ feature: `shaping ${index}`, message: String(e) });

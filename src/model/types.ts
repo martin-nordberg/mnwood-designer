@@ -182,6 +182,15 @@ export type ShapingOp =
       face: "T+" | "T-";
       style: "bevel" | "cove";
       params: { bevel: ParamValue; edge: ParamValue; shoulder: ParamValue };
+    }
+  | {
+      id: ShapingOpId;
+      /**
+       * The part cut to a convex polygon in its L–W plane, through its thickness (a hexagonal
+       * panel). The blank stays the rectangle around it in the cut list.
+       */
+      type: "outline";
+      points: Vec2[];
     };
 
 interface DefinitionBase {
@@ -259,6 +268,7 @@ export const JOINT_TYPE_LIST = [
   "lockingRabbet",
   "drawbore",
   "tuskTenon",
+  "copeStick",
 ] as const;
 export type JointTypeId = (typeof JOINT_TYPE_LIST)[number];
 

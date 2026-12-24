@@ -21,6 +21,7 @@ export const JOINT_NAMES: Record<JointTypeId, string> = {
   bridle: "Bridle joint",
   boxJoint: "Box joint",
   tongueGroove: "Tongue and groove",
+  copeStick: "Cope and stick",
   slidingDovetail: "Sliding dovetail",
   biscuit: "Biscuit joint",
   lockingRabbet: "Locking rabbet",

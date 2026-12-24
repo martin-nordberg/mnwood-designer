@@ -95,6 +95,7 @@ export const MENUS: MenuDef[] = [
       "create.panel",
       "create.cylinder",
       "create.solid",
+      "create.frameAndPanel",
       "#Joinery and shaping",
       "tool.joint",
       "tool.shape",

@@ -95,6 +95,11 @@ const shapingOp = v.variant("type", [
   }),
   v.object({
     id,
+    type: v.literal("outline"),
+    points: v.pipe(v.array(v.tuple([num, num])), v.minLength(3), v.maxLength(64)),
+  }),
+  v.object({
+    id,
     type: v.literal("taper"),
     faces: v.pipe(v.array(v.picklist(["W-", "W+", "T-", "T+"])), v.minLength(1), v.maxLength(4)),
     startFrom: v.picklist(["L-", "L+"]),

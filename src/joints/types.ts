@@ -257,6 +257,8 @@ export function channel(
   across: [number, number],
   depth: number,
   stopped?: { stop: number },
+  /** The tongue stops this far short of the channel's bottom (a panel's room to move). */
+  gap = 0,
 ): FrameBuild {
   const short = other(long);
   const hostLong = range(c, "host", long);
@@ -278,11 +280,11 @@ export function channel(
   );
   const tongueAcross = clip(across, range(c, "guest", short));
   const tongueLong = clip(range(c, "guest", long), cutLong);
-  if (tongueAcross[1] > tongueAcross[0] && tongueLong[1] > tongueLong[0])
+  if (!c.inset && tongueAcross[1] > tongueAcross[0] && tongueLong[1] > tongueLong[0])
     out.guest.add.push(
       box({ [long]: tongueLong, [short]: tongueAcross } as Record<Dir, [number, number]>, [
         -SKIN,
-        d,
+        Math.max(0, d - gap),
       ]),
     );
   return out;
@@ -307,7 +309,12 @@ JOINT_BUILDERS.dado = ({ contact: c, fitClearance: k }, p) => {
 
 JOINT_BUILDERS.groove = ({ contact: c, fitClearance: k }, p) => {
   const { long, short } = contactDirs(c);
-  return channel(c, k, long, centered(c, short, num(p.width)), num(p.depth));
+  const w = num(p.width);
+  // In a frame, the groove is centered on the frame member; the panel sits where it fits.
+  const m = mid(range(c, "host", short));
+  const across: [number, number] =
+    p.centerOnHost === true ? [m - w / 2, m + w / 2] : centered(c, short, w);
+  return channel(c, k, long, across, num(p.depth), undefined, Math.max(0, num(p.gap)));
 };
 
 JOINT_BUILDERS.rabbet = ({ contact: c, fitClearance: k, units }, p) => {

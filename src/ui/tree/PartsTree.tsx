@@ -303,9 +303,11 @@ export function PartsTree() {
                         ? op.faces.join(" ")
                         : op.type === "arc" || op.type === "raisedPanel"
                           ? op.face
-                          : op.edges.length === 1
-                            ? op.edges[0]
-                            : `${op.edges.length} edges`}
+                          : op.type === "outline"
+                            ? `${op.points.length} sides`
+                            : op.edges.length === 1
+                              ? op.edges[0]
+                              : `${op.edges.length} edges`}
                     </span>
                   </button>
                 </li>
