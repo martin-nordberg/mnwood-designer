@@ -7,6 +7,7 @@ import { EASE_SIZES } from "../../data/index.ts";
 import { formatForSettings } from "../../model/format.ts";
 import type { ModelSettings } from "../../model/types.ts";
 import { MeasureInput } from "../measure/MeasureInput.tsx";
+import { weightText } from "../weight.ts";
 import { Check, Choice, MaterialChoice, Row, Section, TextField, useEdit } from "./fields.tsx";
 import { materialKey, parseMaterialKey } from "./materials.ts";
 import { ParametersSection } from "./ParametersSection.tsx";
@@ -18,7 +19,8 @@ const DECIMALS = [0, 1, 2, 3].map((d) => ({
 }));
 
 export function ModelProperties() {
-  const { store } = useContext(SessionContext);
+  const session = useContext(SessionContext);
+  const { store } = session;
   const edit = useEdit();
   const m = () => store.model();
   const s = () => m().settings;
@@ -44,6 +46,12 @@ export function ModelProperties() {
         </Row>
         <Row label="Units" hint="Units are chosen when a model is created [MODEL-04]">
           <span class="prop-readonly">{s().units === "in" ? "Inches" : "Millimeters"}</span>
+        </Row>
+        <Row
+          label="Weight"
+          hint="Estimated: each part's volume × its material's density, wood at 12% moisture [MAT-11]"
+        >
+          <span class="prop-readonly">{weightText(session)}</span>
         </Row>
         <Row label="Origin" hint="Coordinates are shown from this point; use Set origin to move it">
           <span class="prop-readonly">

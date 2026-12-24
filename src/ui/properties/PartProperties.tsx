@@ -27,6 +27,7 @@ import type { Axis, CreatableKind, Grain, InstId, Vec3 } from "../../model/types
 import { nominalLabel } from "../../outputs/roughlist.ts";
 import { MeasureInput } from "../measure/MeasureInput.tsx";
 import { createPartLabels } from "../partLabels.ts";
+import { partWeightText } from "../weight.ts";
 import { FinishField } from "./FinishField.tsx";
 import {
   Accordion,
@@ -463,6 +464,12 @@ export function PartProperties(props: { inst: InstId }) {
                   );
                 }}
               </Show>
+              <Row
+                label="Weight"
+                hint="Estimated from its volume and its material's density [MAT-11]"
+              >
+                <span class="prop-readonly">{partWeightText(session, props.inst)}</span>
+              </Row>
               <Show
                 when={
                   d().material.kind === "species" &&

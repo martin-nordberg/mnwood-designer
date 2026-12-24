@@ -35,6 +35,11 @@ export interface HardwareItem {
   /** Steel, brass…; "wood" takes the model's default wood (a tabletop button). */
   material: "steel" | "brass" | "aluminum" | "wood";
   sizes: HardwareSize[];
+  /**
+   * How much of the modeled solid is metal, for its weight [MAT-11]: a slide is drawn as a solid
+   * box but is folded sheet steel. Default 1.
+   */
+  fill?: number;
   /** Side clearance the item needs, per side, in millimetres (drawer slides) [HW-04]. */
   sideClearance?: number;
   /** How it's built, in its frame (L × W × T from the origin, in model units). */
@@ -155,6 +160,7 @@ export const HARDWARE: readonly HardwareItem[] = [
     name: "Side-mount slide",
     category: "slide",
     material: "steel",
+    fill: 0.25,
     sideClearance: 12.7,
     sizes: [12, 14, 16, 18, 20, 22].map((n) => ({
       id: String(n),
@@ -168,6 +174,7 @@ export const HARDWARE: readonly HardwareItem[] = [
     name: "Undermount slide",
     category: "slide",
     material: "steel",
+    fill: 0.25,
     sideClearance: 5,
     sizes: [12, 15, 18, 21].map((n) => ({
       id: String(n),

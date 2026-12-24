@@ -10,6 +10,7 @@ import type { Session } from "../../app/session.ts";
 import { formatForSettings } from "../../model/format.ts";
 import { type CutRow, cutList, cutListCsv } from "../../outputs/cutlist.ts";
 import { FILE_TYPES, saveText } from "../saveText.ts";
+import { weightText } from "../weight.ts";
 
 function size(r: CutRow, fmt: (v: number) => string): string {
   return r.round
@@ -96,7 +97,8 @@ export function CutListView(props: { session: Session }) {
     <div class="cutlist">
       <div class="cutlist-bar">
         <span class="cutlist-summary">
-          {rows().filter((r) => r.kind === "part").length} rows · {parts()} parts
+          {rows().filter((r) => r.kind === "part").length} rows · {parts()} parts · weighs{" "}
+          {weightText(props.session)}
         </span>
         <button type="button" onClick={() => void exportCsv()}>
           Export CSV…
@@ -118,8 +120,8 @@ export function CutListView(props: { session: Session }) {
           <div class="cutlist-print">
             <h1>{title()}: cut list</h1>
             <p>
-              {new Date().toLocaleDateString()} · {parts()} parts · lengths are overall, tenons
-              included
+              {new Date().toLocaleDateString()} · {parts()} parts · weighs{" "}
+              {weightText(props.session)} · lengths are overall, tenons included
             </p>
             <CutTable rows={rows()} fmt={fmt} />
           </div>

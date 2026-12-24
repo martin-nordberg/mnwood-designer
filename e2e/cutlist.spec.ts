@@ -31,7 +31,9 @@ test("the cut list: grouped rows, CSV export, print view [OUT-11, DUP-12]", asyn
   await expect(rows.nth(1)).toContainText("Leg");
   await expect(rows.nth(1).locator(".num")).toHaveText("4");
   await expect(rows.nth(1).locator(".size")).toHaveText("27 1/4 × 1 3/4 × 1 3/4");
-  await expect(dialog.locator(".cutlist-summary")).toHaveText("4 rows · 8 parts");
+  await expect(dialog.locator(".cutlist-summary")).toHaveText(
+    /^4 rows · 8 parts · weighs about [0-9.]+ (lb|oz)$/,
+  );
 
   await dialog.getByRole("button", { name: "Export CSV…" }).click();
   await expect
