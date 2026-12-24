@@ -39,6 +39,7 @@ export const KIND_NAMES: Record<PartKind, string> = {
   cylinder: "Cylinder",
   turned: "Turned part",
   profile: "Shaped part",
+  bentLam: "Bent lamination",
   solid: "Tile or glass",
   hardware: "Hardware",
 };

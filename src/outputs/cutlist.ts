@@ -7,6 +7,7 @@
 
 import { materialInfo } from "../data/index.ts";
 import { evalInputs, evaluationKey } from "../geometry/evaluate.ts";
+import { lamLength } from "../geometry/parts/bentLam.ts";
 import { DERIVED_NAMES, isRound } from "../joints/build.ts";
 import { derivedItems, jointContributions, overallSize } from "../joints/contributions.ts";
 import { bodySize } from "../model/transforms.ts";
@@ -80,6 +81,25 @@ export function cutList(model: Model): CutRow[] {
         ? [overall[0], bodySize(def)[1], bodySize(def)[2]]
         : overall;
     const labels = [...new Set(insts.map((i) => model.instances[i]?.label).filter(Boolean))];
+    // A bent lamination is cut as its plies: the path's length, T wide, stack ÷ plies thick.
+    if (def.kind === "bentLam") {
+      const s = def.shape;
+      parts.push({
+        kind: "part",
+        label: labels.join(", "),
+        name: groupName(insts.map((i) => model.instances[i]?.name ?? "")),
+        qty: insts.length * s.plies,
+        length: lamLength(s),
+        width: s.thickness,
+        thickness: s.stack / s.plies,
+        round: false,
+        material: materialInfo(def.material).name,
+        grain: GRAIN_TEXT[def.grain],
+        notes: [`Plies of a ${s.plies}-ply bent lamination`, def.notes].filter(Boolean).join("; "),
+        insts,
+      });
+      continue;
+    }
     parts.push({
       kind: "part",
       label: labels.join(", "),

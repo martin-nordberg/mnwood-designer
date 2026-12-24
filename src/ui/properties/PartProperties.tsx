@@ -39,6 +39,7 @@ import {
 } from "./fields.tsx";
 import { HardwareFields } from "./HardwareFields.tsx";
 import { JointParams } from "./JointProperties.tsx";
+import { LaminationFields } from "./LaminationFields.tsx";
 import { faceLabel, JOINT_NAMES, KIND_NAMES } from "./labels.ts";
 import { materialKey, parseMaterialKey } from "./materials.ts";
 import { ShapingFields } from "./ShapingProperties.tsx";
@@ -314,10 +315,14 @@ export function PartProperties(props: { inst: InstId }) {
                 {lengthInput()}
                 <Show
                   when={d().kind === "cylinder" || d().kind === "turned"}
-                  fallback={[
-                    sizeInput("W", "Width", "length"),
-                    sizeInput("T", "Thickness", "thickness"),
-                  ]}
+                  fallback={
+                    d().kind === "bentLam"
+                      ? [sizeInput("W", "Plan depth", "length"), sizeInput("T", "Height", "length")]
+                      : [
+                          sizeInput("W", "Width", "length"),
+                          sizeInput("T", "Thickness", "thickness"),
+                        ]
+                  }
                 >
                   <Row label={d().kind === "turned" ? "Blank size" : "Diameter"}>
                     <MeasureInput
@@ -349,6 +354,14 @@ export function PartProperties(props: { inst: InstId }) {
               })()}
             >
               {(t) => <TurningFields inst={props.inst} def={t().id} shape={t().shape} />}
+            </Show>
+            <Show
+              when={(() => {
+                const x = d();
+                return x.kind === "bentLam" ? x : undefined;
+              })()}
+            >
+              {(b) => <LaminationFields inst={props.inst} def={b().id} shape={b().shape} />}
             </Show>
             <Show when={d().kind === "profile"}>
               <Section title="Outline">

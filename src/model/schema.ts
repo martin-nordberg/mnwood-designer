@@ -174,6 +174,18 @@ const definition = v.variant("kind", [
       outline: curve2d,
     }),
   }),
+  v.object({
+    ...definitionBase,
+    kind: v.literal("bentLam"),
+    shape: v.object({
+      length: positive,
+      width: positive,
+      thickness: positive,
+      path: curve2d,
+      stack: positive,
+      plies: v.pipe(num, v.integer(), v.minValue(1), v.maxValue(100)),
+    }),
+  }),
   v.object({ ...definitionBase, kind: v.literal("solid"), shape: boardShape }),
   v.object({
     ...definitionBase,

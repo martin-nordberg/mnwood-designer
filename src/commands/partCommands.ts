@@ -7,6 +7,7 @@
 import { current, type Draft, isDraft } from "immer";
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { type HoleOp, holeProblem } from "../geometry/holes.ts";
+import { lamProblem } from "../geometry/parts/bentLam.ts";
 import { outlineProblem } from "../geometry/parts/profile.ts";
 import { profileProblem } from "../geometry/parts/turned.ts";
 import { isConvexOutline } from "../geometry/shaping.ts";
@@ -25,6 +26,7 @@ import {
 } from "../model/transforms.ts";
 import type {
   Axis,
+  BentLamShape,
   Curve2D,
   DefId,
   EdgeOpType,
@@ -507,6 +509,7 @@ const KIND_NAMES: Record<PartDefinition["kind"], string> = {
   cylinder: "Dowel",
   turned: "Turning",
   profile: "Shaped part",
+  bentLam: "Lamination",
   solid: "Tile",
   hardware: "Hardware",
 };
@@ -617,6 +620,25 @@ export const setOutline = defineCommand<{ def: DefId; outline: Curve2D }>({
     const problem = outlineProblem(args.outline);
     if (problem) return { error: problem };
     def.shape.outline = structuredClone(args.outline);
+    return undefined;
+  },
+});
+
+/** Change a bent lamination's path, stack thickness or plies (every linked copy) [PART-06]. */
+export const setLamination = defineCommand<{
+  def: DefId;
+  changes: Partial<Pick<BentLamShape, "path" | "stack" | "plies">>;
+}>({
+  id: "part.setLamination",
+  label: (a) => (a.changes.path ? "Edit lamination path" : "Edit lamination"),
+  apply(draft, args) {
+    const def = draft.definitions[args.def];
+    if (def?.kind !== "bentLam") return missing("bent lamination");
+    const now = isDraft(def.shape) ? current(def.shape) : def.shape;
+    const next = { ...now, ...args.changes } as BentLamShape;
+    const problem = lamProblem(next);
+    if (problem) return { error: problem };
+    Object.assign(def.shape, structuredClone(args.changes));
     return undefined;
   },
 });

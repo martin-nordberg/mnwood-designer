@@ -80,9 +80,10 @@ export interface ModelSettings {
 
 // ---- Parts ----------------------------------------------------------------------------------
 
-export type PartKind = "board" | "panel" | "cylinder" | "turned" | "profile" | "solid" | "hardware";
+export type PartKind =
+  "board" | "panel" | "cylinder" | "turned" | "profile" | "bentLam" | "solid" | "hardware";
 /** The kinds the Create tools draw; hardware comes from its catalog, turned parts from Insert. */
-export type CreatableKind = Exclude<PartKind, "hardware" | "turned" | "profile">;
+export type CreatableKind = Exclude<PartKind, "hardware" | "turned" | "profile" | "bentLam">;
 export type Grain = "L" | "W" | "none";
 
 export interface BoardShape {
@@ -121,6 +122,17 @@ export interface ProfileShape extends BoardShape {
   outline: Curve2D;
 }
 
+/**
+ * A bent lamination [PART-06]: plies glued up over a form, a band `stack` thick along `path`,
+ * T tall. L × W is its plan; the path's points are fractions of the plan inside the band's
+ * half-thickness, so it follows the part when it's resized.
+ */
+export interface BentLamShape extends BoardShape {
+  path: Curve2D;
+  stack: number;
+  plies: number;
+}
+
 /** Tile, glass, metal plate [PART-08]. */
 export type SolidShape = BoardShape;
 
@@ -139,6 +151,7 @@ export type PartShape =
   | { kind: "cylinder"; shape: CylinderShape }
   | { kind: "turned"; shape: TurnedShape }
   | { kind: "profile"; shape: ProfileShape }
+  | { kind: "bentLam"; shape: BentLamShape }
   | { kind: "solid"; shape: SolidShape }
   | { kind: "hardware"; shape: HardwareShape };
 

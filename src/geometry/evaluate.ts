@@ -426,7 +426,9 @@ export function evaluatePart(k: Kernel, inputs: EvalInputs): EvaluatedPart {
       mesh,
       inputs.part.kind === "cylinder"
         ? "round"
-        : inputs.part.kind === "turned" || inputs.part.kind === "profile"
+        : inputs.part.kind === "turned" ||
+            inputs.part.kind === "profile" ||
+            inputs.part.kind === "bentLam"
           ? "curved"
           : "box",
       size,

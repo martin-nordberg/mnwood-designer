@@ -29,7 +29,7 @@ export function profilePolygon(shape: ProfileShape, chordError: number): Vec2[] 
   return signedArea2(pts) < 0 ? pts.reverse() : pts;
 }
 
-function crosses(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
+export function crosses(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
   const o = (p: Vec2, q: Vec2, r: Vec2) =>
     (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
   const d1 = o(c, d, a);
@@ -54,21 +54,20 @@ export function outlineProblem(outline: Curve2D): string | undefined {
     return "The outline goes outside the part's blank.";
   const ring = pts.slice(0, -1);
   if (Math.abs(signedArea2(ring)) < 1e-6) return "The outline encloses nothing.";
+  return selfCrossing(ring) ? "The outline crosses itself." : undefined;
+}
+
+/** Whether a closed ring of points crosses itself. */
+export function selfCrossing(ring: readonly Vec2[]): boolean {
   const n = ring.length;
   for (let i = 0; i < n; i++)
     for (let j = i + 2; j < n; j++) {
       if (i === 0 && j === n - 1) continue;
-      if (
-        crosses(
-          ring[i] as Vec2,
-          ring[(i + 1) % n] as Vec2,
-          ring[j] as Vec2,
-          ring[(j + 1) % n] as Vec2,
-        )
-      )
-        return "The outline crosses itself.";
+      const a = ring[i] as Vec2;
+      const b = ring[(i + 1) % n] as Vec2;
+      if (crosses(a, b, ring[j] as Vec2, ring[(j + 1) % n] as Vec2)) return true;
     }
-  return undefined;
+  return false;
 }
 
 /** A bracket foot: square at the back and top, an ogee-like sweep down to the toe. */

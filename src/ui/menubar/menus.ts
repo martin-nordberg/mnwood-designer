@@ -99,6 +99,7 @@ export const MENUS: MenuDef[] = [
       "create.solid",
       "create.turned",
       "create.profile",
+      "create.bentLam",
       "create.frameAndPanel",
       "create.hardware",
       "#Joinery and shaping",

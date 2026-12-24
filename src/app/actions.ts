@@ -10,6 +10,7 @@ import { restoreDims } from "../commands/dimCommands.ts";
 import { makeUnique } from "../commands/linkCommands.ts";
 import { setSettings, setUcsOrigin } from "../commands/modelCommands.ts";
 import { createPart, updateInstances } from "../commands/partCommands.ts";
+import { defaultBentLam } from "../geometry/parts/bentLam.ts";
 import { defaultProfile } from "../geometry/parts/profile.ts";
 import { defaultTurned } from "../geometry/parts/turned.ts";
 import { parentAsm } from "../model/assemblies.ts";
@@ -155,6 +156,11 @@ const DEFS: Def[] = [
     id: "create.profile",
     label: "Shaped part",
     hint: "A part cut to a curved outline: shaped sides, bracket feet [PART-05]",
+  },
+  {
+    id: "create.bentLam",
+    label: "Bent lamination",
+    hint: "Plies glued up over a form to a curve: bowed aprons, chair parts [PART-06]",
   },
   {
     id: "create.turned",
@@ -654,7 +660,7 @@ export function createActions(session: Session): ActionRegistry {
   registry.bind("sel.arrayLinear", { run: () => void runArray("linear"), enabled: hasSelection });
   // Curved and turned parts [PART-04..06]: placed beside the model, standing, then shaped in
   // the properties.
-  const insertShaped = (kind: "turned" | "profile") => {
+  const insertShaped = (kind: "turned" | "profile" | "bentLam") => {
     const cur = store.current();
     const units = cur.settings.units;
     const box = Object.keys(cur.instances).length ? modelBox(cur) : undefined;
@@ -675,16 +681,27 @@ export function createActions(session: Session): ActionRegistry {
               rotation: [0, -S, 0, S] as Quat,
             };
           })()
-        : (() => {
-            const shape = defaultProfile(units);
-            // Standing: L along X, W up, T toward −Y.
-            return {
-              kind,
-              shape,
-              position: [x0, y0 + shape.thickness, cur.ucsOrigin[2]] as Vec3,
-              rotation: [S, 0, 0, S] as Quat,
-            };
-          })();
+        : kind === "bentLam"
+          ? (() => {
+              const shape = defaultBentLam(units);
+              // An apron: plan in X–Y, T up.
+              return {
+                kind,
+                shape,
+                position: [x0, y0, cur.ucsOrigin[2]] as Vec3,
+                rotation: [0, 0, 0, 1] as Quat,
+              };
+            })()
+          : (() => {
+              const shape = defaultProfile(units);
+              // Standing: L along X, W up, T toward −Y.
+              return {
+                kind,
+                shape,
+                position: [x0, y0 + shape.thickness, cur.ucsOrigin[2]] as Vec3,
+                rotation: [S, 0, 0, S] as Quat,
+              };
+            })();
     const r = store.dispatch(createPart, {
       kind: shaped.kind,
       shape: shaped.shape,
@@ -696,6 +713,7 @@ export function createActions(session: Session): ActionRegistry {
   };
   registry.bind("create.turned", { run: () => insertShaped("turned") });
   registry.bind("create.profile", { run: () => insertShaped("profile") });
+  registry.bind("create.bentLam", { run: () => insertShaped("bentLam") });
   // The frame-and-panel generator [JOIN-T22]: the new assembly ends up selected.
   registry.bind("create.frameAndPanel", {
     run: async () => {
