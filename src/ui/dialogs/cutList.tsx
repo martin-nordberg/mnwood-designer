@@ -9,6 +9,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import type { Session } from "../../app/session.ts";
 import { formatForSettings } from "../../model/format.ts";
 import { type CutRow, cutList, cutListCsv } from "../../outputs/cutlist.ts";
+import { FILE_TYPES, saveText } from "../saveText.ts";
 
 function size(r: CutRow, fmt: (v: number) => string): string {
   return r.round
@@ -51,29 +52,8 @@ function CutTable(props: { rows: CutRow[]; fmt: (v: number) => string }) {
   );
 }
 
-export async function saveCsv(name: string, text: string): Promise<"saved" | "cancelled"> {
-  const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
-  if ("showSaveFilePicker" in window) {
-    try {
-      const handle = await window.showSaveFilePicker({
-        suggestedName: `${name}.csv`,
-        types: [{ description: "CSV spreadsheet", accept: { "text/csv": [".csv"] } }],
-      });
-      const w = await handle.createWritable();
-      await w.write(blob);
-      await w.close();
-      return "saved";
-    } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") return "cancelled";
-      throw e;
-    }
-  }
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `${name}.csv`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  return "saved";
+export function saveCsv(name: string, text: string): Promise<"saved" | "cancelled"> {
+  return saveText(name, FILE_TYPES.csv, text);
 }
 
 export function CutListView(props: { session: Session }) {

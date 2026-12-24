@@ -10,6 +10,7 @@ import { makeUnique } from "../commands/linkCommands.ts";
 import { setSettings, setUcsOrigin } from "../commands/modelCommands.ts";
 import { updateInstances } from "../commands/partCommands.ts";
 import type { PartKind } from "../model/types.ts";
+import { sheetsOf } from "../outputs/sheets/layout.ts";
 import { createClipboard, type PartsClipboard } from "./clipboard.ts";
 import type { Session } from "./session.ts";
 import { defaultCreateSpec, type ToolId, type ViewName } from "./ui.ts";
@@ -86,7 +87,9 @@ const DEFS: Def[] = [
   { id: "file.open", label: "Open…", shortcut: "Ctrl+O" },
   { id: "file.save", label: "Save", shortcut: "Ctrl+S" },
   { id: "file.saveAs", label: "Save As…", shortcut: "Ctrl+Shift+S" },
-  { id: "file.print", label: "Print…" },
+  { id: "file.print", label: "Print drawings…" },
+  { id: "file.exportOutlineSvg", label: "Export part outline as SVG…" },
+  { id: "file.exportOutlineDxf", label: "Export part outline as DXF…" },
   { id: "file.settings", label: "Model settings…" },
   { id: "edit.undo", label: "Undo", shortcut: "Ctrl+Z" },
   { id: "edit.redo", label: "Redo", shortcut: "Ctrl+Y" },
@@ -266,6 +269,29 @@ export function createActions(session: Session): ActionRegistry {
   registry.bind("file.open", { run: () => void session.files.open() });
   registry.bind("file.save", { run: () => void session.files.save() });
   registry.bind("file.saveAs", { run: () => void session.files.saveAs() });
+  registry.bind("file.print", {
+    run: () =>
+      void Promise.all([import("../ui/sheets/print.tsx"), import("../ui/sheets/lineWork.ts")]).then(
+        ([{ printSheets }, { createLineWork }]) => {
+          const m = store.current();
+          return printSheets(m, sheetsOf(m), createLineWork(session)).catch((e: Error) =>
+            ui.notify(e.message, "error"),
+          );
+        },
+      ),
+    enabled: () => sheetsOf(store.model()).length > 0,
+  });
+  for (const format of ["svg", "dxf"] as const)
+    registry.bind(format === "svg" ? "file.exportOutlineSvg" : "file.exportOutlineDxf", {
+      run: () => {
+        const [inst] = session.selection.instances();
+        if (inst)
+          void import("../ui/sheets/exporting.ts").then(({ exportOutline }) =>
+            exportOutline(session, inst, format),
+          );
+      },
+      enabled: () => session.selection.instances().length === 1,
+    });
   registry.bind("view.restoreDims", {
     run: () => {
       const m = store.current();

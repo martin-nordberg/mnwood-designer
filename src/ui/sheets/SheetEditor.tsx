@@ -31,6 +31,7 @@ import {
 } from "../../outputs/sheets/layout.ts";
 import { defaultPaper, PAPERS } from "../../outputs/sheets/paper.ts";
 import { useEdit } from "../properties/fields.tsx";
+import { saveVector, sheetFile, viewFile } from "./exporting.ts";
 import { createLineWork } from "./lineWork.ts";
 import { printSheets, printTemplate } from "./print.tsx";
 import { SheetSvg, viewTransform } from "./SheetSvg.tsx";
@@ -413,6 +414,23 @@ export function SheetEditor() {
           >
             Print all sheets…
           </button>
+          <For each={["svg", "dxf"] as const}>
+            {(format) => (
+              <button
+                type="button"
+                disabled={!sheet()}
+                onClick={() => {
+                  const s = sheet();
+                  if (s)
+                    void saveVector(session, `${model().meta.title} ${s.name}`, format, () =>
+                      sheetFile(model(), s, lines, format),
+                    );
+                }}
+              >
+                Export sheet as {format.toUpperCase()}…
+              </button>
+            )}
+          </For>
         </div>
         <Show when={model().sheets === null}>
           <p class="paint-note">Default sheets: they follow the model until you change them.</p>
@@ -729,6 +747,24 @@ export function SheetEditor() {
                     >
                       Print at 1:1…
                     </button>
+                    <For each={["svg", "dxf"] as const}>
+                      {(format) => (
+                        <button
+                          type="button"
+                          title="The view full size, for templates and outlines"
+                          onClick={() =>
+                            void saveVector(
+                              session,
+                              `${model().meta.title} ${v().source} 1-1`,
+                              format,
+                              () => viewFile(model(), v(), lines, format),
+                            )
+                          }
+                        >
+                          Export at 1:1 as {format.toUpperCase()}…
+                        </button>
+                      )}
+                    </For>
                     <button
                       type="button"
                       class="danger"

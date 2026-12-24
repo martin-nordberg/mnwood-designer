@@ -20,6 +20,8 @@ export const MENUS: MenuDef[] = [
       "file.saveAs",
       "-",
       "file.print",
+      "file.exportOutlineSvg",
+      "file.exportOutlineDxf",
       "-",
       "file.settings",
     ],
