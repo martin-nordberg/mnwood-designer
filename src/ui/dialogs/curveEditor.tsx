@@ -75,6 +75,8 @@ export interface CurveEditSpec {
   height: number;
   /** y grows upward in the drawing (otherwise downward). */
   yUp: boolean;
+  /** The fill is what's kept (an outline), not the waste: the area round it is drawn empty. */
+  keepInside?: boolean;
   /** Stretch y so a long, thin area is drawn at least a third as tall as it is wide. */
   exaggerate?: boolean;
   curve: Curve2D;
@@ -218,7 +220,7 @@ export async function editCurve(
           }}
         >
           <rect
-            class="curve-part"
+            class={spec.keepInside ? "curve-waste" : "curve-part"}
             x={sx(0)}
             y={Math.min(sy(0), sy(W))}
             width={L * scale}
@@ -238,7 +240,7 @@ export async function editCurve(
           <For each={spec.fill(curve(), chord)}>
             {(poly) => (
               <polygon
-                class="curve-cut"
+                class={spec.keepInside ? "curve-keep" : "curve-cut"}
                 points={poly.map((p) => `${sx(p[0])},${sy(p[1])}`).join(" ")}
               />
             )}

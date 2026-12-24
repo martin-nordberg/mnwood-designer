@@ -10,11 +10,12 @@ import { restoreDims } from "../commands/dimCommands.ts";
 import { makeUnique } from "../commands/linkCommands.ts";
 import { setSettings, setUcsOrigin } from "../commands/modelCommands.ts";
 import { createPart, updateInstances } from "../commands/partCommands.ts";
+import { defaultProfile } from "../geometry/parts/profile.ts";
 import { defaultTurned } from "../geometry/parts/turned.ts";
 import { parentAsm } from "../model/assemblies.ts";
 import { newId } from "../model/ids.ts";
 import { modelBox } from "../model/transforms.ts";
-import type { CreatableKind, ItemRef } from "../model/types.ts";
+import type { CreatableKind, ItemRef, Quat, Vec3 } from "../model/types.ts";
 import { sheetsOf } from "../outputs/sheets/layout.ts";
 import { createClipboard, type PartsClipboard } from "./clipboard.ts";
 import type { Session } from "./session.ts";
@@ -150,6 +151,11 @@ const DEFS: Def[] = [
     hint: `Create a ${label.toLowerCase()}: pick the stock size, then drag in a view`,
   })),
   ...TOOLS.map(([tool, label, shortcut]) => ({ id: `tool.${tool}`, label, shortcut })),
+  {
+    id: "create.profile",
+    label: "Shaped part",
+    hint: "A part cut to a curved outline: shaped sides, bracket feet [PART-05]",
+  },
   {
     id: "create.turned",
     label: "Turned part",
@@ -648,30 +654,48 @@ export function createActions(session: Session): ActionRegistry {
   registry.bind("sel.arrayLinear", { run: () => void runArray("linear"), enabled: hasSelection });
   // Curved and turned parts [PART-04..06]: placed beside the model, standing, then shaped in
   // the properties.
-  const insertShaped = (kind: "turned") => {
+  const insertShaped = (kind: "turned" | "profile") => {
     const cur = store.current();
     const units = cur.settings.units;
     const box = Object.keys(cur.instances).length ? modelBox(cur) : undefined;
     const room = units === "in" ? 2 : 50;
-    const shape = defaultTurned(units);
     const S = Math.SQRT1_2;
-    // Standing: L up, W back, T toward −X.
-    const x = (box ? box.max.x + room : cur.ucsOrigin[0]) + shape.diameter;
+    const x0 = box ? box.max.x + room : cur.ucsOrigin[0];
+    const y0 = box ? box.min.y : cur.ucsOrigin[1];
     const ids = { def: newId(), inst: newId() };
+    const shaped =
+      kind === "turned"
+        ? (() => {
+            const shape = defaultTurned(units);
+            // Standing: L up, W back, T toward −X.
+            return {
+              kind,
+              shape,
+              position: [x0 + shape.diameter, y0, cur.ucsOrigin[2]] as Vec3,
+              rotation: [0, -S, 0, S] as Quat,
+            };
+          })()
+        : (() => {
+            const shape = defaultProfile(units);
+            // Standing: L along X, W up, T toward −Y.
+            return {
+              kind,
+              shape,
+              position: [x0, y0 + shape.thickness, cur.ucsOrigin[2]] as Vec3,
+              rotation: [S, 0, 0, S] as Quat,
+            };
+          })();
     const r = store.dispatch(createPart, {
-      kind,
-      shape,
-      placement: {
-        position: [x, box ? box.min.y : cur.ucsOrigin[1], cur.ucsOrigin[2]],
-        rotation: [0, -S, 0, S],
-        mirrored: false,
-      },
+      kind: shaped.kind,
+      shape: shaped.shape,
+      placement: { position: shaped.position, rotation: shaped.rotation, mirrored: false },
       ids,
-    });
+    } as Parameters<typeof createPart.apply>[1]);
     if (!r.ok) return void ui.notify(r.error, "error");
     session.selection.set([{ kind: "inst", id: ids.inst }]);
   };
   registry.bind("create.turned", { run: () => insertShaped("turned") });
+  registry.bind("create.profile", { run: () => insertShaped("profile") });
   // The frame-and-panel generator [JOIN-T22]: the new assembly ends up selected.
   registry.bind("create.frameAndPanel", {
     run: async () => {

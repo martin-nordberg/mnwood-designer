@@ -80,9 +80,9 @@ export interface ModelSettings {
 
 // ---- Parts ----------------------------------------------------------------------------------
 
-export type PartKind = "board" | "panel" | "cylinder" | "turned" | "solid" | "hardware";
+export type PartKind = "board" | "panel" | "cylinder" | "turned" | "profile" | "solid" | "hardware";
 /** The kinds the Create tools draw; hardware comes from its catalog, turned parts from Insert. */
-export type CreatableKind = Exclude<PartKind, "hardware" | "turned">;
+export type CreatableKind = Exclude<PartKind, "hardware" | "turned" | "profile">;
 export type Grain = "L" | "W" | "none";
 
 export interface BoardShape {
@@ -112,6 +112,15 @@ export interface TurnedShape extends CylinderShape {
   squares: { from: number; to: number }[];
 }
 
+/**
+ * A curved, extruded part [PART-05]: a closed outline in the L–W plane, cut through the
+ * thickness (shaped sides, bracket feet, arched rails). The outline's points are fractions of
+ * L and W, so it follows the part when it's resized; L × W × T is its blank.
+ */
+export interface ProfileShape extends BoardShape {
+  outline: Curve2D;
+}
+
 /** Tile, glass, metal plate [PART-08]. */
 export type SolidShape = BoardShape;
 
@@ -129,6 +138,7 @@ export type PartShape =
   | { kind: "panel"; shape: PanelShape }
   | { kind: "cylinder"; shape: CylinderShape }
   | { kind: "turned"; shape: TurnedShape }
+  | { kind: "profile"; shape: ProfileShape }
   | { kind: "solid"; shape: SolidShape }
   | { kind: "hardware"; shape: HardwareShape };
 

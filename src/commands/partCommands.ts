@@ -7,6 +7,7 @@
 import { current, type Draft, isDraft } from "immer";
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { type HoleOp, holeProblem } from "../geometry/holes.ts";
+import { outlineProblem } from "../geometry/parts/profile.ts";
 import { profileProblem } from "../geometry/parts/turned.ts";
 import { isConvexOutline } from "../geometry/shaping.ts";
 import { hardwareDims, hardwareItem, hardwareSize } from "../hardware/catalog.ts";
@@ -24,6 +25,7 @@ import {
 } from "../model/transforms.ts";
 import type {
   Axis,
+  Curve2D,
   DefId,
   EdgeOpType,
   InstId,
@@ -504,6 +506,7 @@ const KIND_NAMES: Record<PartDefinition["kind"], string> = {
   panel: "Panel",
   cylinder: "Dowel",
   turned: "Turning",
+  profile: "Shaped part",
   solid: "Tile",
   hardware: "Hardware",
 };
@@ -600,6 +603,20 @@ export const setTurning = defineCommand<{
         return { error: "A square section runs from one point to a farther one along the part." };
       def.shape.squares = structuredClone(squares).sort((a, b) => a.from - b.from);
     }
+    return undefined;
+  },
+});
+
+/** Change a shaped part's outline (every linked copy) [PART-05]. */
+export const setOutline = defineCommand<{ def: DefId; outline: Curve2D }>({
+  id: "part.setOutline",
+  label: () => "Edit outline",
+  apply(draft, args) {
+    const def = draft.definitions[args.def];
+    if (def?.kind !== "profile") return missing("shaped part");
+    const problem = outlineProblem(args.outline);
+    if (problem) return { error: problem };
+    def.shape.outline = structuredClone(args.outline);
     return undefined;
   },
 });

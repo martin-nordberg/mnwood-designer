@@ -366,6 +366,16 @@
   stroke: #6b4f2a;
   stroke-width: 1;
 }
+.curve-waste {
+  fill: #fff;
+  stroke: #6b4f2a;
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+.curve-keep {
+  fill: #e8d5b5;
+  stroke: none;
+}
 .curve-face {
   stroke: #b0412e;
   stroke-width: 2;

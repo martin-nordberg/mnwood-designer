@@ -424,7 +424,11 @@ export function evaluatePart(k: Kernel, inputs: EvalInputs): EvaluatedPart {
     const mesh = k.toMesh(solid);
     classifyBlankFaces(
       mesh,
-      inputs.part.kind === "cylinder" ? "round" : inputs.part.kind === "turned" ? "curved" : "box",
+      inputs.part.kind === "cylinder"
+        ? "round"
+        : inputs.part.kind === "turned" || inputs.part.kind === "profile"
+          ? "curved"
+          : "box",
       size,
     );
     const b = k.bounds(solid);

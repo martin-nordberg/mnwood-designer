@@ -5,6 +5,7 @@ import type { FaceName, PartDefinition } from "../../model/types.ts";
 import type { Arena } from "../kernel/arena.ts";
 import type { Kernel, Solid, Vec3 } from "../kernel/interface.ts";
 import { TAG_BLANK } from "../tags.ts";
+import { profilePolygon } from "./profile.ts";
 import { turnedPolygon } from "./turned.ts";
 
 /** Segments for a full circle of radius r: chord error ≤ `chordError`, clamped to 8–96 [SHAPE-10]. */
@@ -39,6 +40,9 @@ export function buildBlank(k: Kernel, a: Arena, def: PartDefinition, chordError:
       .filter(([from, to]) => to - from > 1e-9)
       .map(([from, to]) => boxAt(k, a, [from, 0, 0], [to, w, t]));
     if (squares.length) blank = a.own(k.union([blank, ...squares]));
+  } else if (def.kind === "profile") {
+    // The outline cut through the thickness [PART-05].
+    blank = a.own(k.extrude([profilePolygon(def.shape, chordError)], t));
   } else {
     blank = boxAt(k, a, [0, 0, 0], [l, w, t]);
     if (def.kind === "panel") {

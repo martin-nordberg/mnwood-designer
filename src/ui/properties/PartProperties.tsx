@@ -71,7 +71,8 @@ export const SUGGESTED_NAMES = [
 const COORDS = ["x", "y", "z"] as const;
 
 export function PartProperties(props: { inst: InstId }) {
-  const { store, selection } = useContext(SessionContext);
+  const session = useContext(SessionContext);
+  const { store, selection } = session;
   const edit = useEdit();
   const m = () => store.model();
   const s = () => m().settings;
@@ -348,6 +349,21 @@ export function PartProperties(props: { inst: InstId }) {
               })()}
             >
               {(t) => <TurningFields inst={props.inst} def={t().id} shape={t().shape} />}
+            </Show>
+            <Show when={d().kind === "profile"}>
+              <Section title="Outline">
+                <div class="prop-actions">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const { editOutline } = await import("../dialogs/partCurves.tsx");
+                      await editOutline(session, props.inst);
+                    }}
+                  >
+                    Edit outline…
+                  </button>
+                </div>
+              </Section>
             </Show>
             <Section title="Position">
               {positionInput(0)}

@@ -5,7 +5,7 @@
  */
 
 import type { Session } from "../../app/session.ts";
-import { setTurning } from "../../commands/partCommands.ts";
+import { setOutline, setTurning } from "../../commands/partCommands.ts";
 import { flattenCurve, mapCurve } from "../../geometry/curves/curves.ts";
 import { MIN_TURNED } from "../../geometry/parts/turned.ts";
 import { formatForSettings } from "../../model/format.ts";
@@ -53,6 +53,40 @@ export async function editTurning(session: Session, inst: InstId): Promise<boole
       const p = parseLength(text, m.settings.units, parameterValues(store.current()));
       if (!p.ok) return { ok: false, message: p.message };
       return { ok: true, value: axis === 1 ? p.value / 2 : p.value };
+    },
+    units: m.settings.units,
+  });
+  return r !== undefined;
+}
+
+/** A shaped part's outline over its L × W blank [PART-05]. */
+export async function editOutline(session: Session, inst: InstId): Promise<boolean> {
+  const { store } = session;
+  const m = store.current();
+  const def = m.definitions[m.instances[inst]?.defId ?? ""];
+  if (def?.kind !== "profile") return false;
+  const { length: L, width: W } = def.shape;
+  const toView = (p: Vec2): Vec2 => [p[0] * L, p[1] * W];
+  const fromView = (p: Vec2): Vec2 => [p[0] / L, p[1] / W];
+  const fmt = (v: number) => formatForSettings(v, m.settings);
+  const r = await editCurve(session, {
+    title: "Edit outline",
+    message:
+      "The part's shape over its blank (dashed), cut through the thickness. Drag the points (Alt: no snapping), or select one and type where it goes; the outline closes on its first point.",
+    width: L,
+    height: W,
+    yUp: true,
+    closed: true,
+    keepInside: true,
+    curve: mapCurve(def.shape.outline, toView),
+    fill: (c, chord) => [flattenCurve(c, chord)],
+    labels: ["Along the length (from L-)", "Across the width (from W-)"],
+    clamp: ([x, y]) => [Math.min(Math.max(x, 0), L), Math.min(Math.max(y, 0), W)],
+    preview: (c) => store.preview(setOutline, { def: def.id, outline: mapCurve(c, fromView) }),
+    format: (v) => fmt(v),
+    parse: (text) => {
+      const p = parseLength(text, m.settings.units, parameterValues(store.current()));
+      return p.ok ? { ok: true, value: p.value } : { ok: false, message: p.message };
     },
     units: m.settings.units,
   });
