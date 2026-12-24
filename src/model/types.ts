@@ -148,6 +148,8 @@ interface DefinitionBase {
   gluedUp?: { boards: number };
   /** Ease this part's edges by this much (0: not at all), instead of the model's [SHAPE-11]. */
   ease?: number;
+  /** Sizes bound to an expression of model parameters [PARAM-05]. */
+  exprs?: Partial<Record<"L" | "W" | "T", string>>;
   notes: string;
 }
 
@@ -173,6 +175,8 @@ export interface PartInstance {
   locked: boolean;
   inCutList: boolean;
   allowOverlapWith?: InstId[];
+  /** Position (relative to the UCS origin) bound to an expression of model parameters [PARAM-05]. */
+  exprs?: Partial<Record<"x" | "y" | "z", string>>;
 }
 
 export interface LinkGroup {
@@ -317,6 +321,12 @@ export interface ModelMeta {
   modified: string;
 }
 
+/** A named model parameter [PARAM-05]: its expression may use other parameters. */
+export interface ModelParameter {
+  name: string;
+  expr: string;
+}
+
 export interface Model {
   id: string;
   meta: ModelMeta;
@@ -335,6 +345,7 @@ export interface Model {
   sheets: Sheet[] | null;
   colors: Record<ColorId, PaintColor>;
   stock: StockInventory;
+  parameters?: ModelParameter[];
 }
 
 export interface MnwdFile {

@@ -119,7 +119,12 @@ export const setSize = defineCommand<SetSizeArgs>({
 // ---- Placement ------------------------------------------------------------------------------
 
 /** Put an instance's local origin at a world position [PROP-02]. */
-export const moveTo = defineCommand<{ inst: InstId; position: Vec3 }>({
+export const moveTo = defineCommand<{
+  inst: InstId;
+  position: Vec3;
+  /** Bind these coordinates to expressions of model parameters [PARAM-05]. */
+  exprs?: Partial<Record<"x" | "y" | "z", string>>;
+}>({
   id: "part.moveTo",
   label: (a, m) => `Move ${nameOf(m, a.inst)}`,
   apply(draft, args) {
@@ -132,7 +137,17 @@ export const moveTo = defineCommand<{ inst: InstId; position: Vec3 }>({
       args.position[1] - now[1],
       args.position[2] - now[2],
     ];
-    return moveInstance(draft, inst, delta);
+    const err = moveInstance(draft, inst, delta);
+    if (err) return err;
+    // An empty expression ends the binding (a number was typed).
+    for (const [k, e] of Object.entries(args.exprs ?? {})) {
+      const exprs: Record<string, string> = { ...inst.exprs };
+      if (e) exprs[k] = e;
+      else delete exprs[k];
+      if (Object.keys(exprs).length) inst.exprs = exprs;
+      else delete inst.exprs;
+    }
+    return undefined;
   },
 });
 
@@ -142,6 +157,15 @@ function moveInstance(
   delta: Vec3,
 ): undefined | CommandError {
   if (inst.locked) return { error: `${inst.name} is locked.` };
+  // Moving a coordinate by hand ends its binding to an expression [PARAM-05].
+  if (inst.exprs) {
+    const exprs = { ...inst.exprs };
+    delta.forEach((d, k) => {
+      if (Math.abs(d) > 1e-12) delete exprs[(["x", "y", "z"] as const)[k] ?? "x"];
+    });
+    inst.exprs = Object.keys(exprs).length ? exprs : undefined;
+    if (!inst.exprs) delete inst.exprs;
+  }
   if (inst.link) {
     const group = draft.linkGroups[inst.link.groupId];
     if (group) {

@@ -91,8 +91,16 @@ export function TextField(props: {
 }) {
   const [draft, setDraft] = createSignal(() => props.value);
   const listId = `suggest-${Math.random().toString(36).slice(2, 9)}`;
-  const commit = (v: string) => {
-    if (v !== props.value) props.onCommit(v);
+  const commit = (el: HTMLInputElement | HTMLTextAreaElement) => {
+    if (el.value === props.value) return;
+    props.onCommit(el.value);
+    // A refused edit leaves the stored value: show it again rather than the rejected text.
+    queueMicrotask(() => {
+      if (el.value !== props.value) {
+        el.value = props.value;
+        setDraft(props.value);
+      }
+    });
   };
   return (
     <Show
@@ -114,7 +122,7 @@ export function TextField(props: {
                 e.currentTarget.blur();
               }
             }}
-            onBlur={(e) => commit(e.currentTarget.value)}
+            onBlur={(e) => commit(e.currentTarget)}
           />
           <Show when={props.suggestions}>
             {(list) => (
@@ -132,7 +140,7 @@ export function TextField(props: {
         aria-label={props.label}
         value={draft()}
         onInput={(e) => setDraft(e.currentTarget.value)}
-        onBlur={(e) => commit(e.currentTarget.value)}
+        onBlur={(e) => commit(e.currentTarget)}
       />
     </Show>
   );

@@ -65,6 +65,8 @@ export const SUGGESTED_NAMES = [
   "Face frame",
 ];
 
+const COORDS = ["x", "y", "z"] as const;
+
 export function PartProperties(props: { inst: InstId }) {
   const { store, selection } = useContext(SessionContext);
   const edit = useEdit();
@@ -136,6 +138,7 @@ export function PartProperties(props: { inst: InstId }) {
           label="Length"
           field="length"
           value={size()[0] + ext()}
+          expr={ext() > 0 ? undefined : def()?.exprs?.L}
           settings={s()}
           limit={(() => {
             const l = sizeMax("L");
@@ -144,8 +147,14 @@ export function PartProperties(props: { inst: InstId }) {
           onPreview={(value) =>
             edit.preview(stretchFace, { inst: props.inst, face: "L+", value: value - ext() })
           }
-          onCommit={(value) =>
-            edit.run(stretchFace, { inst: props.inst, face: "L+", value: value - ext() })
+          onCommit={(value, expr) =>
+            edit.run(stretchFace, {
+              inst: props.inst,
+              face: "L+",
+              value: value - ext(),
+              // With tenons, an expression binds the body length ("Shoulder to shoulder").
+              expr: ext() > 0 ? undefined : expr,
+            })
           }
           onCancel={() => edit.cancel()}
         />
@@ -156,12 +165,15 @@ export function PartProperties(props: { inst: InstId }) {
             label="Shoulder to shoulder"
             field="length"
             value={size()[0]}
+            expr={def()?.exprs?.L}
             settings={s()}
             limit={sizeMax("L")}
             onPreview={(value) =>
               edit.preview(stretchFace, { inst: props.inst, face: "L+", value })
             }
-            onCommit={(value) => edit.run(stretchFace, { inst: props.inst, face: "L+", value })}
+            onCommit={(value, expr) =>
+              edit.run(stretchFace, { inst: props.inst, face: "L+", value, expr })
+            }
             onCancel={() => edit.cancel()}
           />
         </Row>
@@ -175,6 +187,7 @@ export function PartProperties(props: { inst: InstId }) {
         label={label}
         field={field}
         value={size()[axis === "L" ? 0 : axis === "W" ? 1 : 2]}
+        expr={def()?.exprs?.[axis]}
         settings={s()}
         limit={sizeMax(axis)}
         quickPicks={
@@ -185,7 +198,9 @@ export function PartProperties(props: { inst: InstId }) {
         onPreview={(value) =>
           edit.preview(stretchFace, { inst: props.inst, face: `${axis}+`, value })
         }
-        onCommit={(value) => edit.run(stretchFace, { inst: props.inst, face: `${axis}+`, value })}
+        onCommit={(value, expr) =>
+          edit.run(stretchFace, { inst: props.inst, face: `${axis}+`, value, expr })
+        }
         onCancel={() => edit.cancel()}
       />
     </Row>
@@ -197,14 +212,19 @@ export function PartProperties(props: { inst: InstId }) {
         field="position"
         slider={false}
         value={position(k)}
+        expr={inst()?.exprs?.[COORDS[k]]}
         settings={s()}
         limit={positionLimit(k)}
-        onCommit={(v) => {
+        onCommit={(v, expr) => {
           const p = placement();
           if (!p) return;
           const next: Vec3 = [...p.position];
           next[k] = v + m().ucsOrigin[k];
-          edit.run(moveTo, { inst: props.inst, position: next });
+          edit.run(moveTo, {
+            inst: props.inst,
+            position: next,
+            exprs: { [COORDS[k]]: expr ?? "" },
+          });
         }}
       />
     </Row>

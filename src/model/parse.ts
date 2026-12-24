@@ -5,7 +5,8 @@
  *
  *   expr     := term (('+' | '-') term)*
  *   term     := factor (('*' | '/') factor)*
- *   factor   := '-' factor | '(' expr ')' | quantity
+ *   factor   := '-' factor | '(' expr ')' | name | quantity
+ *   name     := [A-Za-z_][A-Za-z0-9_]*                a model parameter [PARAM-05]
  *   quantity := feet | number unit?
  *   feet     := number "'" ('-'? number '"'?)?      inch models only: 1' 2", 1'-2 1/2"
  *   number   := integer (' ' | '-') fraction          mixed: "3 1/2", "3-1/2" (no spaces around '-')
@@ -20,9 +21,22 @@
 import type { Units } from "./units.ts";
 
 export type ParseResult =
-  { ok: true; value: number } | { ok: false; message: string; position: number };
+  | {
+      ok: true;
+      value: number /** Parameter names used, in order of first use. */;
+      names?: string[];
+    }
+  | { ok: false; message: string; position: number };
 
-type TokenKind = "num" | "op" | "lparen" | "rparen" | "feet" | "inch" | "unit";
+/** Values of named model parameters, for parsing expressions that use them [PARAM-05]. */
+export type NameValues = Readonly<Record<string, number>>;
+
+/** A valid parameter name: a letter or underscore, then letters, digits or underscores. */
+export function isParameterName(name: string): boolean {
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && !["in", "mm"].includes(name.toLowerCase());
+}
+
+type TokenKind = "num" | "op" | "lparen" | "rparen" | "feet" | "inch" | "unit" | "name";
 
 interface Token {
   kind: TokenKind;
@@ -80,9 +94,15 @@ function tokenize(input: string): Token[] {
     } else if (ch === '"' || ch === "\u2033") {
       tokens.push({ kind: "inch", text: '"', pos: start, spaced });
       i++;
-    } else if (/[a-z]/i.test(ch)) {
-      while (i < input.length && /[a-z]/i.test(input.charAt(i))) i++;
-      tokens.push({ kind: "unit", text: input.slice(start, i).toLowerCase(), pos: start, spaced });
+    } else if (/[a-z_]/i.test(ch)) {
+      while (i < input.length && /[a-z0-9_]/i.test(input.charAt(i))) i++;
+      const text = input.slice(start, i);
+      // "in" and "mm" right after a number are units; any other word is a parameter name.
+      const prev = tokens[tokens.length - 1];
+      const unit = /^(in|mm)$/i.test(text) && prev?.kind === "num";
+      if (unit || (/^[a-z]+$/i.test(text) && !/[0-9_]/.test(text) && prev?.kind === "num"))
+        tokens.push({ kind: "unit", text: text.toLowerCase(), pos: start, spaced });
+      else tokens.push({ kind: "name", text, pos: start, spaced });
     } else {
       throw new ParseError(`Unexpected "${ch}"`, start);
     }
@@ -93,11 +113,13 @@ function tokenize(input: string): Token[] {
 
 class Parser {
   private i = 0;
+  readonly used: string[] = [];
 
   constructor(
     private readonly tokens: Token[],
     private readonly units: Units,
     private readonly length: number,
+    private readonly names: NameValues = {},
   ) {}
 
   parse(): number {
@@ -173,6 +195,13 @@ class Parser {
       const value = this.expr();
       const close = this.next();
       if (close.kind !== "rparen") throw new ParseError('Missing ")"', close.pos);
+      return value;
+    }
+    if (t.kind === "name") {
+      this.i++;
+      const value = Object.hasOwn(this.names, t.text) ? this.names[t.text] : undefined;
+      if (value === undefined) throw new ParseError(`Unknown name "${t.text}"`, t.pos);
+      if (!this.used.includes(t.text)) this.used.push(t.text);
       return value;
     }
     return this.quantity();
@@ -286,10 +315,12 @@ class Parser {
 }
 
 /** Parse a length or an arithmetic expression of lengths in the model's units. */
-export function parseLength(input: string, units: Units): ParseResult {
+export function parseLength(input: string, units: Units, names?: NameValues): ParseResult {
   try {
     const tokens = tokenize(input);
-    return { ok: true, value: new Parser(tokens, units, input.length).parse() };
+    const parser = new Parser(tokens, units, input.length, names);
+    const value = parser.parse();
+    return parser.used.length ? { ok: true, value, names: parser.used } : { ok: true, value };
   } catch (e) {
     if (e instanceof ParseError) return { ok: false, message: e.message, position: e.position };
     throw e;

@@ -9,6 +9,7 @@ import type { ModelSettings } from "../../model/types.ts";
 import { MeasureInput } from "../measure/MeasureInput.tsx";
 import { Check, Choice, MaterialChoice, Row, Section, TextField, useEdit } from "./fields.tsx";
 import { materialKey, parseMaterialKey } from "./materials.ts";
+import { ParametersSection } from "./ParametersSection.tsx";
 
 const FRACTIONS = [8, 16, 32, 64, 128].map((d) => ({ value: String(d), label: `1/${d}″` }));
 const DECIMALS = [0, 1, 2, 3].map((d) => ({
@@ -52,6 +53,7 @@ export function ModelProperties() {
           </span>
         </Row>
       </Section>
+      <ParametersSection />
       <Section title="Display">
         <Row label="Format">
           <Choice

@@ -189,7 +189,13 @@ function linkedConflicts(
  * Stretch a face to a new size, carrying the parts joined at it [PARAM-03]: one undo step.
  * Without joints at the face, the same as resizing with the opposite face fixed.
  */
-export const stretchFace = defineCommand<{ inst: InstId; face: FaceName; value: number }>({
+export const stretchFace = defineCommand<{
+  inst: InstId;
+  face: FaceName;
+  value: number;
+  /** Bind the size to this expression of model parameters; without one, any binding ends [PARAM-05]. */
+  expr?: string;
+}>({
   id: "part.stretch",
   label: (a, m) => `Stretch ${m.instances[a.inst]?.name ?? "part"}`,
   apply(draft, args, ctx) {
@@ -211,6 +217,11 @@ export const stretchFace = defineCommand<{ inst: InstId; face: FaceName; value: 
       ctx,
     );
     if (err) return err;
+    const exprs = { ...def.exprs };
+    if (args.expr) exprs[axis] = args.expr;
+    else delete exprs[axis];
+    if (Object.keys(exprs).length) def.exprs = exprs;
+    else delete def.exprs;
     if (Math.abs(delta) < 1e-12) return undefined;
     for (const s of plan.stretches) {
       const q = model.instances[s.inst];

@@ -113,6 +113,9 @@ const definitionBase = {
   ),
   gluedUp: v.optional(v.object({ boards: v.pipe(num, v.integer(), v.minValue(2)) })),
   ease: v.optional(nonNeg),
+  exprs: v.optional(
+    v.object({ L: v.optional(v.string()), W: v.optional(v.string()), T: v.optional(v.string()) }),
+  ),
   notes: v.string(),
 };
 
@@ -137,6 +140,9 @@ const instance = v.object({
   locked: v.boolean(),
   inCutList: v.boolean(),
   allowOverlapWith: v.optional(v.array(id)),
+  exprs: v.optional(
+    v.object({ x: v.optional(v.string()), y: v.optional(v.string()), z: v.optional(v.string()) }),
+  ),
 });
 
 const jointType = v.picklist(JOINT_TYPE_LIST);
@@ -298,6 +304,14 @@ const modelObject = v.object({
     ),
     kerf: nonNeg,
   }),
+  parameters: v.optional(
+    v.array(
+      v.object({
+        name: v.pipe(v.string(), v.regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "Bad parameter name")),
+        expr: v.string(),
+      }),
+    ),
+  ),
 });
 
 type ModelShape = v.InferOutput<typeof modelObject>;

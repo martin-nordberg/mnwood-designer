@@ -4,8 +4,10 @@
  * value; releasing commits it as one undo step. Typed values are committed on Enter or blur.
  */
 
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createSignal, For, onSettled, Show, useContext } from "solid-js";
+import { SessionContext } from "../../app/session.ts";
 import { formatForSettings } from "../../model/format.ts";
+import { parameterValues } from "../../model/parameters.ts";
 import { parseLength } from "../../model/parse.ts";
 import type { ModelSettings } from "../../model/types.ts";
 import {
@@ -36,8 +38,11 @@ export interface MeasureInputProps {
   disabled?: boolean;
   /** Show the slider (positions in a small pane may not want one). */
   slider?: boolean;
+  /** The field is bound to this expression of model parameters [PARAM-05]: shown instead of the value. */
+  expr?: string;
   onPreview?: (value: number) => void;
-  onCommit: (value: number) => void;
+  /** `expr` is the text typed, when it used a model parameter (the field may bind to it). */
+  onCommit: (value: number, expr?: string) => void;
   /** Preview ended without a commit. */
   onCancel?: () => void;
 }
@@ -47,7 +52,16 @@ export function MeasureInput(props: MeasureInputProps) {
   const format = (v: number) =>
     Number.isFinite(v) ? formatForSettings(v, props.settings, { joinery: props.joinery }) : "";
   const floor = () => props.min ?? (props.field === "position" ? Number.NEGATIVE_INFINITY : 0);
-  const [draft, setDraft] = createSignal(() => format(props.value));
+  // Model parameters come from the session; standalone uses (the measure spike) have none.
+  const session = (() => {
+    try {
+      return useContext(SessionContext);
+    } catch {
+      return undefined;
+    }
+  })();
+  const shown = () => props.expr ?? format(props.value);
+  const [draft, setDraft] = createSignal(() => shown());
   const [error, setError] = createSignal<string | undefined>(undefined);
   const range = () => sliderRange(props.field, props.value, props.settings.units, props.limit);
   let previewing = false;
@@ -68,7 +82,8 @@ export function MeasureInput(props: MeasureInputProps) {
 
   const commitText = () => {
     const text = (input?.value ?? draft()).trim();
-    const parsed = parseLength(text, props.settings.units);
+    const names = session ? parameterValues(session.store.model()) : undefined;
+    const parsed = parseLength(text, props.settings.units, names);
     if (!parsed.ok) {
       setError(parsed.message);
       return;
@@ -79,13 +94,15 @@ export function MeasureInput(props: MeasureInputProps) {
       return;
     }
     setError(undefined);
-    if (Math.abs(parsed.value - props.value) > 1e-12) props.onCommit(parsed.value);
-    else setDraft(format(props.value));
+    const expr = parsed.names ? text : undefined;
+    if (Math.abs(parsed.value - props.value) > 1e-12 || expr !== props.expr)
+      props.onCommit(parsed.value, expr);
+    else setDraft(shown());
   };
   const revert = () => {
     setError(undefined);
-    setDraft(format(props.value));
-    if (input) input.value = format(props.value);
+    setDraft(shown());
+    if (input) input.value = shown();
   };
 
   // ---- Arrows: click steps once, hold repeats with acceleration -----------------------------
@@ -152,14 +169,14 @@ export function MeasureInput(props: MeasureInputProps) {
       <div class="measure-row">
         <input
           ref={(el) => (input = el)}
-          class={["measure-text", { invalid: !!error() }]}
+          class={["measure-text", { invalid: !!error(), bound: !!props.expr }]}
           type="text"
-          inputmode="decimal"
+          inputmode={session?.store.model().parameters?.length ? "text" : "decimal"}
           spellcheck={false}
           placeholder={Number.isFinite(props.value) ? undefined : "mixed"}
           aria-label={props.label}
           aria-invalid={error() ? "true" : undefined}
-          title={error() ?? props.label}
+          title={error() ?? (props.expr ? `${props.label} = ${format(props.value)}` : props.label)}
           disabled={props.disabled}
           value={draft()}
           onInput={(e) => {
