@@ -1,0 +1,762 @@
+{
+  "format": "mnwd",
+  "formatVersion": 1,
+  "appVersion": "0.0.0",
+  "model": {
+    "id": "rqao5g9jpi1p",
+    "meta": {
+      "title": "Hexagonal trivet",
+      "description": "",
+      "notes": "",
+      "created": "2026-12-24T03:31:04.917Z",
+      "modified": "2026-12-24T03:31:04.917Z"
+    },
+    "settings": {
+      "units": "in",
+      "display": "fraction",
+      "precisionGeneral": 16,
+      "precisionJoinery": 64,
+      "sliderStep": 0.125,
+      "arrowStep": 0.0625,
+      "allowances": {
+        "length": 4,
+        "width": 0.5,
+        "thickness": 0.25
+      },
+      "nominalThicknesses": [
+        1,
+        1.25,
+        1.5,
+        2,
+        2.5,
+        3,
+        4
+      ],
+      "opacity": 1,
+      "dimTextSize": 12,
+      "sketchMode": false,
+      "defaultMaterial": {
+        "kind": "species",
+        "id": "cherry"
+      },
+      "fitClearance": 0.005,
+      "humidityRange": [
+        6,
+        12
+      ],
+      "wasteFactor": 0.2,
+      "compressOnSave": false
+    },
+    "ucsOrigin": [
+      0,
+      0,
+      0
+    ],
+    "definitions": {
+      "68j198lw60iu": {
+        "id": "68j198lw60iu",
+        "kind": "board",
+        "shape": {
+          "length": 4.618802153517006,
+          "width": 1.25,
+          "thickness": 0.75
+        },
+        "material": {
+          "kind": "species",
+          "id": "cherry"
+        },
+        "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
+        "shaping": [],
+        "notes": ""
+      },
+      "43g2vqtyoqis": {
+        "id": "43g2vqtyoqis",
+        "kind": "panel",
+        "shape": {
+          "length": 6.783865662978101,
+          "width": 5.875,
+          "thickness": 0.25,
+          "banding": {}
+        },
+        "material": {
+          "kind": "sheet",
+          "id": "baltic-birch"
+        },
+        "grain": "L",
+        "finish": {
+          "kind": "natural"
+        },
+        "shaping": [
+          {
+            "type": "outline",
+            "points": [
+              [
+                5.087899247233576,
+                4.440892098500626e-16
+              ],
+              [
+                6.783865662978101,
+                2.9374999999999996
+              ],
+              [
+                5.087899247233578,
+                5.875
+              ],
+              [
+                1.6959664157445262,
+                5.875
+              ],
+              [
+                0,
+                2.937500000000002
+              ],
+              [
+                1.6959664157445267,
+                0
+              ]
+            ],
+            "id": "g989ppugfzua"
+          }
+        ],
+        "notes": ""
+      },
+      "tile": {
+        "id": "tile",
+        "kind": "solid",
+        "shape": {
+          "length": 6.206515393788477,
+          "width": 5.375,
+          "thickness": 0.25
+        },
+        "material": {
+          "kind": "nonwood",
+          "id": "ceramic-tile"
+        },
+        "grain": "none",
+        "finish": {
+          "kind": "natural"
+        },
+        "shaping": [
+          {
+            "type": "outline",
+            "points": [
+              [
+                4.654886545341357,
+                0
+              ],
+              [
+                6.206515393788477,
+                2.687499999999999
+              ],
+              [
+                4.654886545341359,
+                5.375
+              ],
+              [
+                1.55162884844712,
+                5.375
+              ],
+              [
+                0,
+                2.6875000000000018
+              ],
+              [
+                1.5516288484471155,
+                2.220446049250313e-15
+              ]
+            ],
+            "id": "ulopbdmynn4o"
+          }
+        ],
+        "notes": ""
+      }
+    },
+    "instances": {
+      "v5c7ewey2094": {
+        "id": "v5c7ewey2094",
+        "defId": "68j198lw60iu",
+        "name": "Frame side",
+        "placement": {
+          "position": [
+            2.309401076759,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "mirrored": false
+        },
+        "visible": true,
+        "locked": false,
+        "inCutList": true,
+        "link": {
+          "groupId": "kap18pyvu7op",
+          "op": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1
+          ]
+        }
+      },
+      "5lydn1oap5dv": {
+        "id": "5lydn1oap5dv",
+        "defId": "68j198lw60iu",
+        "name": "Frame side 2",
+        "placement": {
+          "position": [
+            6.928203230276,
+            -1e-12,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0.5,
+            0.866025403784
+          ],
+          "mirrored": false
+        },
+        "visible": true,
+        "locked": false,
+        "inCutList": true,
+        "link": {
+          "groupId": "kap18pyvu7op",
+          "op": [
+            0.5,
+            0.866025403784,
+            0,
+            0,
+            -0.866025403784,
+            0.5,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            5.773502691896,
+            -2,
+            0,
+            1
+          ]
+        }
+      },
+      "kqby353x2mz7": {
+        "id": "kqby353x2mz7",
+        "defId": "68j198lw60iu",
+        "name": "Frame side 3",
+        "placement": {
+          "position": [
+            9.237604307034,
+            3.999999999999,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0.866025403784,
+            0.5
+          ],
+          "mirrored": false
+        },
+        "visible": true,
+        "locked": false,
+        "inCutList": true,
+        "link": {
+          "groupId": "kap18pyvu7op",
+          "op": [
+            -0.5,
+            0.866025403784,
+            0,
+            0,
+            -0.866025403784,
+            -0.5,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            10.392304845413,
+            2,
+            0,
+            1
+          ]
+        }
+      },
+      "kv3yg67ow758": {
+        "id": "kv3yg67ow758",
+        "defId": "68j198lw60iu",
+        "name": "Frame side 4",
+        "placement": {
+          "position": [
+            6.928203230275,
+            8,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            1,
+            0
+          ],
+          "mirrored": false
+        },
+        "visible": true,
+        "locked": false,
+        "inCutList": true,
+        "link": {
+          "groupId": "kap18pyvu7op",
+          "op": [
+            -1,
+            0,
+            0,
+            0,
+            0,
+            -1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            9.237604307034,
+            8,
+            0,
+            1
+          ]
+        }
+      },
+      "mjnwj81vmaha": {
+        "id": "mjnwj81vmaha",
+        "defId": "68j198lw60iu",
+        "name": "Frame side 5",
+        "placement": {
+          "position": [
+            2.309401076759,
+            8.000000000001,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            -0.866025403784,
+            0.5
+          ],
+          "mirrored": false
+        },
+        "visible": true,
+        "locked": false,
+        "inCutList": true,
+        "link": {
+          "groupId": "kap18pyvu7op",
+          "op": [
+            -0.5,
+            -0.866025403784,
+            0,
+            0,
+            0.866025403784,
+            -0.5,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            3.464101615138,
+            10,
+            0,
+            1
+          ]
+        }
+      },
+      "whnzhrb3ftc6": {
+        "id": "whnzhrb3ftc6",
+        "defId": "68j198lw60iu",
+        "name": "Frame side 6",
+        "placement": {
+          "position": [
+            0,
+            4.000000000001,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            -0.5,
+            0.866025403784
+          ],
+          "mirrored": false
+        },
+        "visible": true,
+        "locked": false,
+        "inCutList": true,
+        "link": {
+          "groupId": "kap18pyvu7op",
+          "op": [
+            0.5,
+            -0.866025403784,
+            0,
+            0,
+            0.866025403784,
+            0.5,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -1.154700538379,
+            6,
+            0,
+            1
+          ]
+        }
+      },
+      "cfaoc0h5j3xt": {
+        "id": "cfaoc0h5j3xt",
+        "defId": "43g2vqtyoqis",
+        "name": "Panel",
+        "placement": {
+          "position": [
+            1.226869322028,
+            1.0625,
+            0.25
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "mirrored": false
+        },
+        "visible": true,
+        "locked": false,
+        "inCutList": true
+      },
+      "tile": {
+        "id": "tile",
+        "defId": "tile",
+        "name": "Tile",
+        "placement": {
+          "position": [
+            1.5155444566227674,
+            1.3125,
+            0.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "mirrored": false
+        },
+        "visible": true,
+        "locked": false,
+        "inCutList": true
+      }
+    },
+    "linkGroups": {
+      "kap18pyvu7op": {
+        "id": "kap18pyvu7op",
+        "defId": "68j198lw60iu",
+        "base": {
+          "position": [
+            2.309401076759,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "mirrored": false
+        },
+        "kind": "mixed"
+      }
+    },
+    "jointFamilies": {
+      "uud5tvg7m2tf": {
+        "id": "uud5tvg7m2tf",
+        "type": "miter",
+        "params": {}
+      },
+      "kutku2ghios9": {
+        "id": "kutku2ghios9",
+        "type": "groove",
+        "params": {
+          "width": {
+            "value": 0.25
+          },
+          "depth": {
+            "value": 0.25
+          },
+          "gap": {
+            "value": 0.0625
+          },
+          "centerOnHost": {
+            "value": true
+          }
+        }
+      },
+      "dm7qlvcgjpkf": {
+        "id": "dm7qlvcgjpkf",
+        "type": "butt",
+        "params": {}
+      }
+    },
+    "joints": {
+      "67jtyymepoq8": {
+        "id": "67jtyymepoq8",
+        "type": "miter",
+        "familyId": "uud5tvg7m2tf",
+        "host": {
+          "inst": "v5c7ewey2094",
+          "face": "L+"
+        },
+        "guest": {
+          "inst": "5lydn1oap5dv",
+          "face": "L-"
+        }
+      },
+      "pvlw7pbcvf80": {
+        "id": "pvlw7pbcvf80",
+        "type": "miter",
+        "familyId": "uud5tvg7m2tf",
+        "host": {
+          "inst": "5lydn1oap5dv",
+          "face": "L+"
+        },
+        "guest": {
+          "inst": "kqby353x2mz7",
+          "face": "L-"
+        }
+      },
+      "zvvwudnkbm1d": {
+        "id": "zvvwudnkbm1d",
+        "type": "miter",
+        "familyId": "uud5tvg7m2tf",
+        "host": {
+          "inst": "kqby353x2mz7",
+          "face": "L+"
+        },
+        "guest": {
+          "inst": "kv3yg67ow758",
+          "face": "L-"
+        }
+      },
+      "5htne52n5zwo": {
+        "id": "5htne52n5zwo",
+        "type": "miter",
+        "familyId": "uud5tvg7m2tf",
+        "host": {
+          "inst": "kv3yg67ow758",
+          "face": "L+"
+        },
+        "guest": {
+          "inst": "mjnwj81vmaha",
+          "face": "L-"
+        }
+      },
+      "5fl7opos9soy": {
+        "id": "5fl7opos9soy",
+        "type": "miter",
+        "familyId": "uud5tvg7m2tf",
+        "host": {
+          "inst": "mjnwj81vmaha",
+          "face": "L+"
+        },
+        "guest": {
+          "inst": "whnzhrb3ftc6",
+          "face": "L-"
+        }
+      },
+      "gx8ryuqzhrzw": {
+        "id": "gx8ryuqzhrzw",
+        "type": "miter",
+        "familyId": "uud5tvg7m2tf",
+        "host": {
+          "inst": "whnzhrb3ftc6",
+          "face": "L+"
+        },
+        "guest": {
+          "inst": "v5c7ewey2094",
+          "face": "L-"
+        }
+      },
+      "nmzm32g4fnmh": {
+        "id": "nmzm32g4fnmh",
+        "type": "groove",
+        "familyId": "kutku2ghios9",
+        "host": {
+          "inst": "v5c7ewey2094",
+          "face": "W+"
+        },
+        "guest": {
+          "inst": "cfaoc0h5j3xt",
+          "face": "W-"
+        }
+      },
+      "b2qmcxbdr9km": {
+        "id": "b2qmcxbdr9km",
+        "type": "groove",
+        "familyId": "kutku2ghios9",
+        "host": {
+          "inst": "5lydn1oap5dv",
+          "face": "W+"
+        },
+        "guest": {
+          "inst": "cfaoc0h5j3xt",
+          "face": "L+"
+        }
+      },
+      "dncv6njrfuko": {
+        "id": "dncv6njrfuko",
+        "type": "groove",
+        "familyId": "kutku2ghios9",
+        "host": {
+          "inst": "kqby353x2mz7",
+          "face": "W+"
+        },
+        "guest": {
+          "inst": "cfaoc0h5j3xt",
+          "face": "L+"
+        }
+      },
+      "0bbhsh2i4wes": {
+        "id": "0bbhsh2i4wes",
+        "type": "groove",
+        "familyId": "kutku2ghios9",
+        "host": {
+          "inst": "kv3yg67ow758",
+          "face": "W+"
+        },
+        "guest": {
+          "inst": "cfaoc0h5j3xt",
+          "face": "W+"
+        }
+      },
+      "7eb4qxovwqsp": {
+        "id": "7eb4qxovwqsp",
+        "type": "groove",
+        "familyId": "kutku2ghios9",
+        "host": {
+          "inst": "mjnwj81vmaha",
+          "face": "W+"
+        },
+        "guest": {
+          "inst": "cfaoc0h5j3xt",
+          "face": "L-"
+        }
+      },
+      "v66xpuytme6d": {
+        "id": "v66xpuytme6d",
+        "type": "groove",
+        "familyId": "kutku2ghios9",
+        "host": {
+          "inst": "whnzhrb3ftc6",
+          "face": "W+"
+        },
+        "guest": {
+          "inst": "cfaoc0h5j3xt",
+          "face": "L-"
+        }
+      },
+      "jzk3ilu0kxuk": {
+        "id": "jzk3ilu0kxuk",
+        "type": "butt",
+        "familyId": "dm7qlvcgjpkf",
+        "host": {
+          "inst": "cfaoc0h5j3xt",
+          "face": "T+"
+        },
+        "guest": {
+          "inst": "tile",
+          "face": "T-"
+        }
+      }
+    },
+    "assemblies": {
+      "gzv5dwwblguy": {
+        "id": "gzv5dwwblguy",
+        "name": "Trivet",
+        "children": [
+          {
+            "kind": "inst",
+            "id": "v5c7ewey2094"
+          },
+          {
+            "kind": "inst",
+            "id": "5lydn1oap5dv"
+          },
+          {
+            "kind": "inst",
+            "id": "kqby353x2mz7"
+          },
+          {
+            "kind": "inst",
+            "id": "kv3yg67ow758"
+          },
+          {
+            "kind": "inst",
+            "id": "mjnwj81vmaha"
+          },
+          {
+            "kind": "inst",
+            "id": "whnzhrb3ftc6"
+          },
+          {
+            "kind": "inst",
+            "id": "cfaoc0h5j3xt"
+          }
+        ]
+      }
+    },
+    "rootItems": [
+      {
+        "kind": "asm",
+        "id": "gzv5dwwblguy"
+      },
+      {
+        "kind": "inst",
+        "id": "tile"
+      }
+    ],
+    "dimensions": {
+      "overrides": {},
+      "manual": {}
+    },
+    "savedViews": {},
+    "sheets": null,
+    "colors": {},
+    "stock": {
+      "boards": [],
+      "sheets": [],
+      "kerf": 0.125
+    }
+  }
+}
