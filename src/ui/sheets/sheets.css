@@ -137,3 +137,25 @@
   border-radius: 4px;
   font: inherit;
 }
+
+/* Printing [OUT-04]: only the print root prints; each page is one SVG. */
+@media screen {
+  #print-root {
+    display: none;
+  }
+}
+@media print {
+  html,
+  body {
+    background: #fff !important;
+  }
+  body > :not(#print-root) {
+    display: none !important;
+  }
+  .print-page {
+    break-after: page;
+  }
+  .print-page > svg {
+    display: block;
+  }
+}

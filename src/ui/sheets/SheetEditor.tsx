@@ -32,6 +32,7 @@ import {
 import { defaultPaper, PAPERS } from "../../outputs/sheets/paper.ts";
 import { useEdit } from "../properties/fields.tsx";
 import { createLineWork } from "./lineWork.ts";
+import { printSheets, printTemplate } from "./print.tsx";
 import { SheetSvg, viewTransform } from "./SheetSvg.tsx";
 
 const SOURCES: { value: SheetSource; label: string }[] = [
@@ -388,6 +389,30 @@ export function SheetEditor() {
           >
             Reset to defaults
           </button>
+          <button
+            type="button"
+            disabled={!sheet()}
+            onClick={() => {
+              const s = sheet();
+              if (s)
+                void printSheets(model(), [s], lines).catch((e: Error) =>
+                  session.ui.notify(e.message, "error"),
+                );
+            }}
+          >
+            Print sheet…
+          </button>
+          <button
+            type="button"
+            disabled={!sheets().length}
+            onClick={() =>
+              void printSheets(model(), sheets(), lines).catch((e: Error) =>
+                session.ui.notify(e.message, "error"),
+              )
+            }
+          >
+            Print all sheets…
+          </button>
         </div>
         <Show when={model().sheets === null}>
           <p class="paint-note">Default sheets: they follow the model until you change them.</p>
@@ -537,22 +562,26 @@ export function SheetEditor() {
               >
                 {(n) => (
                   <div class="sheet-view-props">
-                    <textarea
-                      aria-label="Note text"
-                      rows={3}
-                      ref={(el) => {
-                        el.value = untrack(() => n().text);
-                      }}
-                      onChange={(e) => {
-                        const s2 = sheet();
-                        if (s2)
-                          edit.run(updateAnnotation, {
-                            sheet: s2.id,
-                            id: n().id,
-                            changes: { text: e.currentTarget.value },
-                          });
-                      }}
-                    />
+                    <For each={[item()]}>
+                      {() => (
+                        <textarea
+                          aria-label="Note text"
+                          rows={3}
+                          ref={(el) => {
+                            el.value = untrack(() => n().text);
+                          }}
+                          onChange={(e) => {
+                            const s2 = sheet();
+                            if (s2)
+                              edit.run(updateAnnotation, {
+                                sheet: s2.id,
+                                id: n().id,
+                                changes: { text: e.currentTarget.value },
+                              });
+                          }}
+                        />
+                      )}
+                    </For>
                     <label class="prop-check">
                       <input
                         type="checkbox"
@@ -636,6 +665,31 @@ export function SheetEditor() {
                         </For>
                       </select>
                     </label>
+                    <div class="pref-row">
+                      <span>Exploded</span>
+                      <For each={[viewId()]}>
+                        {() => (
+                          <input
+                            type="range"
+                            aria-label="View explode"
+                            min="0"
+                            max="1.5"
+                            step="0.05"
+                            ref={(el) => {
+                              el.value = String(untrack(() => v().explode ?? 0));
+                            }}
+                            onInput={(e) => {
+                              const x = Number(e.currentTarget.value);
+                              setView({ explode: x > 0 ? x : undefined }, true);
+                            }}
+                            onChange={(e) => {
+                              const x = Number(e.currentTarget.value);
+                              setView({ explode: x > 0 ? x : undefined });
+                            }}
+                          />
+                        )}
+                      </For>
+                    </div>
                     <label class="prop-check">
                       <input
                         type="checkbox"
@@ -661,6 +715,19 @@ export function SheetEditor() {
                       }}
                     >
                       Restore auto dimensions
+                    </button>
+                    <button
+                      type="button"
+                      title="Print this view full size, over as many pages as it takes"
+                      onClick={() => {
+                        const s2 = sheet();
+                        if (s2)
+                          void printTemplate(model(), s2, v(), lines).catch((e: Error) =>
+                            session.ui.notify(e.message, "error"),
+                          );
+                      }}
+                    >
+                      Print at 1:1…
                     </button>
                     <button
                       type="button"

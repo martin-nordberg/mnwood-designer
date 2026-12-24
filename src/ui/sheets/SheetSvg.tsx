@@ -45,6 +45,26 @@ export function viewTransform(model: Model, v: SheetView) {
   };
 }
 
+/** A view's visible or hidden lines as an SVG path, in paper units. */
+export function linePath(
+  model: Model,
+  v: SheetView,
+  l: ViewLines | undefined,
+  visible: boolean,
+): string {
+  if (!l) return "";
+  const t = viewTransform(model, v);
+  let d = "";
+  for (const pl of l.lines) {
+    if (pl.visible !== visible) continue;
+    for (let i = 0; i + 1 < pl.points.length; i += 2) {
+      const [x, y] = t.toPaper(pl.points[i] ?? 0, pl.points[i + 1] ?? 0);
+      d += `${i === 0 ? "M" : "L"}${x.toFixed(4)} ${y.toFixed(4)}`;
+    }
+  }
+  return d;
+}
+
 export function SheetSvg(props: {
   model: Model;
   sheet: Sheet;
@@ -94,19 +114,7 @@ export function SheetSvg(props: {
       <For each={props.sheet.views}>
         {(v) => {
           const t = () => viewTransform(props.model, v);
-          const path = (visible: boolean) => {
-            const l = props.lines(v);
-            if (!l) return "";
-            let d = "";
-            for (const pl of l.lines) {
-              if (pl.visible !== visible) continue;
-              for (let i = 0; i + 1 < pl.points.length; i += 2) {
-                const [x, y] = t().toPaper(pl.points[i] ?? 0, pl.points[i + 1] ?? 0);
-                d += `${i === 0 ? "M" : "L"}${x.toFixed(4)} ${y.toFixed(4)}`;
-              }
-            }
-            return d;
-          };
+          const path = (visible: boolean) => linePath(props.model, v, props.lines(v), visible);
           const caption = () =>
             props.model.definitions[v.scope] && v.source === "front"
               ? detailCaption(props.model, v.scope)

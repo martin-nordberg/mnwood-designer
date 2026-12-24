@@ -121,3 +121,66 @@ test("drawings: auto dimensions, manual dimensions and notes [DIM-11, DIM-12]", 
     path: "/tmp/claude-1000/s/984061359251/scratchpad/shots/drawings-dims.png",
   });
 });
+
+test("drawings: print sheets at their paper size, and a view at 1:1 over several pages [OUT-04, OUT-05]", async ({
+  page,
+}) => {
+  await page.goto("/?e2e&demo=table");
+  // biome-ignore lint/suspicious/noExplicitAny: test hook
+  await page.waitForFunction(() => ((window as any).__mnwd?.scene?.objects.size ?? 0) > 0);
+  await page.evaluate(() => {
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    (window as any).__printed = 0;
+    window.print = () => {
+      // biome-ignore lint/suspicious/noExplicitAny: test hook
+      (window as any).__printed++;
+    };
+  });
+  await page.getByRole("menuitem", { name: "Tools" }).click();
+  await page.getByRole("menuitem", { name: "Drawings…" }).click();
+  const dlg = page.getByRole("dialog", { name: "Drawings" });
+  const root = page.locator("#print-root");
+
+  await dlg.getByRole("button", { name: "Print sheet…" }).click();
+  await expect(root.locator(".print-page")).toHaveCount(1);
+  const sheet = root.locator("svg.sheet-svg");
+  await expect(sheet).toHaveAttribute("width", "11in");
+  await expect(sheet).toHaveAttribute("height", "8.5in");
+  expect(
+    (await sheet.locator("path.visible-lines").first().getAttribute("d"))?.length ?? 0,
+  ).toBeGreaterThan(50);
+  expect(await page.locator("#print-root-style").textContent()).toContain("size: 11in 8.5in");
+
+  const count = await dlg.locator(".sheet-list li").count();
+  await dlg.getByRole("button", { name: "Print all sheets…" }).click();
+  await expect(root.locator(".print-page")).toHaveCount(count);
+  await expect(root).toHaveCount(1);
+
+  // The front view at 1:1: the table is 22 wide and nearly 29 tall, so several Letter pages.
+  // Select the view (dimensions cover parts of it, so dispatch on its hit area directly).
+  await dlg
+    .locator('[data-view="overall-front"] .sheet-view-hit')
+    .dispatchEvent("pointerdown", { button: 0 });
+  await page.mouse.up();
+  await dlg.getByRole("button", { name: "Print at 1:1…" }).click();
+  const tiles = root.locator("svg.template-page");
+  await expect.poll(() => tiles.count()).toBeGreaterThan(4);
+  await expect(tiles.first()).toHaveAttribute("data-tile", "A1");
+  await expect(root.locator(".scale-check")).toHaveCount(1);
+  // biome-ignore lint/suspicious/noExplicitAny: test hook
+  expect(await page.evaluate(() => (window as any).__printed)).toBe(3);
+
+  // Exploded views [OUT-05]: the slider explodes the view, which then has no dimensions.
+  const dims = dlg.locator('[data-dims="overall-front"] .sheet-dim');
+  expect(await dims.count()).toBeGreaterThan(0);
+  await dlg.getByRole("slider", { name: "View explode" }).fill("0.8");
+  await expect(dims).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        // biome-ignore lint/suspicious/noExplicitAny: test hook
+        () => (window as any).__mnwd.session.store.model().sheets[0].views[0].explode,
+      ),
+    )
+    .toBe(0.8);
+});
