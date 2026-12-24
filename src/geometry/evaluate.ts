@@ -31,6 +31,7 @@ import {
   edgeMatrix,
   edgeOpSize,
   type Footprint,
+  raisedPanelCutters,
   SHAPING_SKIN,
   stopIntervals,
   taperPlanes,
@@ -293,13 +294,27 @@ export function evaluatePart(k: Kernel, inputs: EvalInputs): EvaluatedPart {
         }
         return;
       }
+      if (op.type === "raisedPanel") {
+        try {
+          const units = inputs.chordError < 0.01 ? "in" : "mm";
+          const tag = nextTag();
+          for (const c of raisedPanelCutters(size, op, units, inputs.chordError)) {
+            const solidC = a.own(k.extrude([c.outline], c.length));
+            shapers.push(a.own(k.tag(a.own(k.transform(solidC, c.matrix)), tag)));
+          }
+          tagTable.push({ kind: "shaping", index });
+        } catch (e) {
+          errors.push({ feature: `shaping ${index}`, message: String(e) });
+        }
+        return;
+      }
       try {
         const r = edgeOpSize(op, size, inputs.chordError);
-        const profile = cutterProfile(op.type, r, inputs.chordError);
         const tag = nextTag();
         let any = false;
         for (const edge of op.edges) {
           const f = edgeFrame(edge);
+          const profile = cutterProfile(op.type, r, inputs.chordError, size[f.j]);
           for (const [from, to] of stopIntervals(size, f, op.stops, footprints, r)) {
             const c = a.own(k.extrude([profile], to - from));
             shapers.push(

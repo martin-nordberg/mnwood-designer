@@ -54,3 +54,22 @@ test("the Shape tool: a chamfer on an edge, a taper on a face [SHAPE-02, SHAPE-0
   expect((await shapingOf(page, "Leg 3"))[0].type).toBe("taper");
   await expect(page.locator(".shell-right")).toContainText("Taper");
 });
+
+test("router-bit profiles: an ogee on an edge, with the ogee bit sizes [SHAPE-04]", async ({
+  page,
+}) => {
+  await page.goto("/?demo=table&e2e");
+  await ready(page);
+  await page.getByRole("combobox", { name: "Shaping type" }).selectOption("ogee");
+  await expect(page.locator(".status-prompt")).toContainText("Ogee: click an edge");
+  const edge = await frontPoint(page, [10, -1, 28]);
+  await page.mouse.click(edge.x, edge.y);
+  await expect.poll(async () => (await shapingOf(page, "Top")).length).toBe(1);
+  expect((await shapingOf(page, "Top"))[0].type).toBe("ogee");
+  const bits = page.getByRole("combobox", { name: "Router bit size" });
+  await expect(bits.locator("option")).toHaveText(["Pick a bit…", "3/16", "1/4", "3/8", "1/2"]);
+  await bits.selectOption({ label: "3/8" });
+  await expect
+    .poll(async () => (await shapingOf(page, "Top"))[0].params.size)
+    .toEqual({ value: 0.375 });
+});

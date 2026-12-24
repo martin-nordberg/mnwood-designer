@@ -3,9 +3,11 @@
 import { For, Show, useContext } from "solid-js";
 import { SessionContext } from "../../app/session.ts";
 import { removeShaping, updateShaping } from "../../commands/partCommands.ts";
-import { toolSizes } from "../../data/index.ts";
+import { type ToolCategory, toolSizes } from "../../data/index.ts";
+import { edgeFrame, edgeOpSize } from "../../geometry/shaping.ts";
 import { formatForSettings } from "../../model/format.ts";
-import type { InstId, ShapingOpId } from "../../model/types.ts";
+import { bodySize } from "../../model/transforms.ts";
+import type { EdgeName, InstId, ShapingOpId } from "../../model/types.ts";
 import { MeasureInput } from "../measure/MeasureInput.tsx";
 import { Check, Row, useEdit } from "./fields.tsx";
 import { ParamField } from "./JointProperties.tsx";
@@ -13,8 +15,13 @@ import { ParamField } from "./JointProperties.tsx";
 const SHAPING_NAMES = {
   roundover: "Roundover",
   chamfer: "Chamfer",
+  cove: "Cove",
+  ogee: "Ogee",
+  bead: "Bead",
+  bevel: "Bevel",
   taper: "Taper",
   arc: "Arc",
+  raisedPanel: "Raised panel",
 } as const;
 const SEG_NAMES = { line: "Straight", arc: "3-point arc", fair: "Fair curve" } as const;
 export const shapingName = (type: keyof typeof SHAPING_NAMES) => SHAPING_NAMES[type];
@@ -29,7 +36,18 @@ export function ShapingFields(props: { inst: InstId; op: ShapingOpId }) {
   const s = () => m().settings;
   const edgeOp = () => {
     const o = op();
-    return o && (o.type === "roundover" || o.type === "chamfer") ? o : undefined;
+    return o && "edges" in o ? o : undefined;
+  };
+  const panelOp = () => {
+    const o = op();
+    return o?.type === "raisedPanel" ? o : undefined;
+  };
+  /** A bevel's angle off square, from its first edge. */
+  const bevelAngle = (size: number, edge: EdgeName) => {
+    const def = m().definitions[defId()];
+    if (!def) return "";
+    const across = bodySize(def)[edgeFrame(edge).j] ?? 1;
+    return `${((Math.atan(size / across) * 180) / Math.PI).toFixed(1)}°`;
   };
   const arcOp = () => {
     const o = op();
@@ -56,30 +74,53 @@ export function ShapingFields(props: { inst: InstId; op: ShapingOpId }) {
                   <span class="prop-readonly">{edge().edges.join(", ")}</span>
                 </Row>
                 <ParamField
-                  spec={{ key: "size", label: "Size", kind: "length" }}
+                  spec={{
+                    key: "size",
+                    label: edge().type === "bevel" ? "In from the face" : "Size",
+                    kind: "length",
+                  }}
                   value={edge().params.size}
                   onChange={(size) => update({ params: { size } })}
                 />
-                <Row label="Router bit">
-                  <select
-                    class="prop-select"
-                    aria-label="Router bit size"
-                    onChange={(ev) => {
-                      const size = Number(ev.currentTarget.value);
-                      ev.currentTarget.selectedIndex = 0;
-                      if (size) update({ params: { size: { value: size } } });
-                    }}
-                  >
-                    <option value="">Pick a bit…</option>
-                    <For each={toolSizes(edge().type, s().units)}>
-                      {(v) => (
-                        <option value={String(v)}>
-                          {formatForSettings(v, s(), { joinery: true })}
-                        </option>
-                      )}
-                    </For>
-                  </select>
-                </Row>
+                <Show when={edge().type === "bevel" && edge().edges[0]}>
+                  {(first) => {
+                    const s0 = () => {
+                      const p = edge().params.size;
+                      const def = m().definitions[defId()];
+                      if ("value" in p && typeof p.value === "number") return p.value;
+                      return def
+                        ? edgeOpSize(edge(), bodySize(def), s().units === "in" ? 0.002 : 0.05)
+                        : 0;
+                    };
+                    return (
+                      <Row label="Angle">
+                        <span class="prop-readonly">{bevelAngle(s0(), first())}</span>
+                      </Row>
+                    );
+                  }}
+                </Show>
+                <Show when={edge().type !== "bevel"}>
+                  <Row label="Router bit">
+                    <select
+                      class="prop-select"
+                      aria-label="Router bit size"
+                      onChange={(ev) => {
+                        const size = Number(ev.currentTarget.value);
+                        ev.currentTarget.selectedIndex = 0;
+                        if (size) update({ params: { size: { value: size } } });
+                      }}
+                    >
+                      <option value="">Pick a bit…</option>
+                      <For each={toolSizes(edge().type as ToolCategory, s().units)}>
+                        {(v) => (
+                          <option value={String(v)}>
+                            {formatForSettings(v, s(), { joinery: true })}
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                  </Row>
+                </Show>
                 <Row label="Stops">
                   <Check
                     label="Stop at joints"
@@ -137,6 +178,46 @@ export function ShapingFields(props: { inst: InstId; op: ShapingOpId }) {
                     />
                   </Row>
                 </Show>
+              </>
+            )}
+          </Show>
+          <Show when={panelOp()}>
+            {(panel) => (
+              <>
+                <Row label="Raised side">
+                  <span class="prop-readonly">{panel().face}</span>
+                </Row>
+                <Row label="Profile">
+                  <select
+                    class="prop-select"
+                    aria-label="Raised panel profile"
+                    onChange={(e) => update({ style: e.currentTarget.value as "bevel" | "cove" })}
+                  >
+                    <option value="bevel" selected={panel().style === "bevel"}>
+                      Bevel
+                    </option>
+                    <option value="cove" selected={panel().style === "cove"}>
+                      Cove
+                    </option>
+                  </select>
+                </Row>
+                <For
+                  each={
+                    [
+                      ["bevel", "Fall width"],
+                      ["edge", "Edge thickness"],
+                      ["shoulder", "Shoulder"],
+                    ] as const
+                  }
+                >
+                  {([key, label]) => (
+                    <ParamField
+                      spec={{ key, label, kind: "length" }}
+                      value={panel().params[key]}
+                      onChange={(v) => update({ params: { ...panel().params, [key]: v } })}
+                    />
+                  )}
+                </For>
               </>
             )}
           </Show>

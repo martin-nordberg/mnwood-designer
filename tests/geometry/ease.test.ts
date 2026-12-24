@@ -33,7 +33,8 @@ describe("ease edges [SHAPE-11]", () => {
     const ease = some[1];
     expect(ease && "edges" in ease ? ease.edges : []).toHaveLength(11);
     const thin = withEase([], 1, [10, 2, 0.3])[0];
-    const thinSize = thin && "params" in thin ? thin.params.size : undefined;
+    const thinSize =
+      thin && "params" in thin && "size" in thin.params ? thin.params.size : undefined;
     expect(thinSize && "value" in thinSize ? Number(thinSize.value) : 0).toBeCloseTo(0.1, 9);
   });
 

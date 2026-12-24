@@ -20,6 +20,7 @@ import {
 import type {
   Axis,
   DefId,
+  EdgeOpType,
   InstId,
   JointFamilyId,
   Model,
@@ -321,10 +322,13 @@ export const updateDefinitions = defineCommand<{ defs: DefId[]; changes: Definit
 // ---- Shaping ops and joints -----------------------------------------------------------------
 
 type ShapingChanges = Partial<
-  Omit<Extract<ShapingOp, { type: "roundover" | "chamfer" }>, "id" | "type">
+  Omit<Extract<ShapingOp, { type: EdgeOpType }>, "id" | "type" | "params">
 > &
   Partial<Omit<Extract<ShapingOp, { type: "taper" }>, "id" | "type">> &
-  Partial<Omit<Extract<ShapingOp, { type: "arc" }>, "id" | "type">>;
+  Partial<Omit<Extract<ShapingOp, { type: "arc" }>, "id" | "type">> &
+  Partial<Omit<Extract<ShapingOp, { type: "raisedPanel" }>, "id" | "type" | "params">> & {
+    params?: Record<string, ParamValue>;
+  };
 
 export const updateShaping = defineCommand<{
   def: DefId;
@@ -371,6 +375,12 @@ export const addShaping = defineCommand<{ def: DefId; op: NewShapingOp; id?: Sha
     } else if (op.type === "arc") {
       if (def.kind !== "board" && def.kind !== "panel")
         return { error: "Arcs are cut from boards and panels." };
+    } else if (op.type === "raisedPanel") {
+      if (def.kind !== "board" && def.kind !== "panel")
+        return { error: "Raised panels are boards or panels." };
+      // One raised field per part: a new one replaces the old.
+      const i = def.shaping.findIndex((s) => s.type === "raisedPanel");
+      if (i >= 0) def.shaping.splice(i, 1);
     } else {
       const same = def.shaping.find(
         (s) => s.type === op.type && JSON.stringify(s.params) === JSON.stringify(op.params),

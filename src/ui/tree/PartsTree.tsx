@@ -301,7 +301,7 @@ export function PartsTree() {
                     <span class="tree-sub">
                       {op.type === "taper"
                         ? op.faces.join(" ")
-                        : op.type === "arc"
+                        : op.type === "arc" || op.type === "raisedPanel"
                           ? op.face
                           : op.edges.length === 1
                             ? op.edges[0]

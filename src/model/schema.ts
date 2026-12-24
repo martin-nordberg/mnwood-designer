@@ -4,7 +4,7 @@
  */
 
 import * as v from "valibot";
-import { type EdgeName, JOINT_TYPE_LIST, type MnwdFile } from "./types.ts";
+import { EDGE_OP_TYPES, type EdgeName, JOINT_TYPE_LIST, type MnwdFile } from "./types.ts";
 
 export const MEDIA_TYPE = "application/vnd.emmenwood.mnwd+json";
 export const EXTENSION = ".mnwd";
@@ -77,19 +77,21 @@ const curve2d = v.object({ start: vec2, segs: v.array(curveSeg) });
 
 const shapingOp = v.variant("type", [
   v.object({ id, type: v.literal("arc"), face: v.picklist(["W-", "W+"]), curve: curve2d }),
+  ...EDGE_OP_TYPES.map((t) =>
+    v.object({
+      id,
+      type: v.literal(t),
+      edges: v.array(edge),
+      params: v.object({ size: param }),
+      stops,
+    }),
+  ),
   v.object({
     id,
-    type: v.literal("roundover"),
-    edges: v.array(edge),
-    params: v.object({ size: param }),
-    stops,
-  }),
-  v.object({
-    id,
-    type: v.literal("chamfer"),
-    edges: v.array(edge),
-    params: v.object({ size: param }),
-    stops,
+    type: v.literal("raisedPanel"),
+    face: v.picklist(["T+", "T-"]),
+    style: v.picklist(["bevel", "cove"]),
+    params: v.object({ bevel: param, edge: param, shoulder: param }),
   }),
   v.object({
     id,

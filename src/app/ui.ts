@@ -10,7 +10,14 @@ import {
   sheetThicknesses,
   solidThicknesses,
 } from "../data/index.ts";
-import type { InstId, JointTypeId, MaterialRef, PartKind, Units } from "../model/types.ts";
+import type {
+  EdgeOpType,
+  InstId,
+  JointTypeId,
+  MaterialRef,
+  PartKind,
+  Units,
+} from "../model/types.ts";
 import type { SelItem } from "./selection.ts";
 
 export type ToolId =
@@ -28,7 +35,7 @@ export type ToolId =
 
 export type ViewName = "front" | "back" | "left" | "right" | "top" | "bottom" | "iso";
 
-export type ShapeType = "roundover" | "chamfer" | "taper" | "arc";
+export type ShapeType = EdgeOpType | "taper" | "arc" | "raisedPanel";
 
 export interface CreateSpec {
   kind: PartKind;

@@ -232,8 +232,13 @@ function ShapeTypePicker() {
     >
       <option value="roundover">Roundover</option>
       <option value="chamfer">Chamfer</option>
+      <option value="cove">Cove</option>
+      <option value="ogee">Ogee</option>
+      <option value="bead">Bead</option>
+      <option value="bevel">Bevel</option>
       <option value="taper">Taper</option>
       <option value="arc">Arc from an edge</option>
+      <option value="raisedPanel">Raised panel</option>
     </select>
   );
 }

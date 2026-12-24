@@ -118,6 +118,9 @@ export type ParamValue = { auto: true } | { value: number | string | boolean };
 export type StopSpec =
   { autoAtJoints: true; clearance: number } | { autoAtJoints: false; start: number; end: number };
 
+export const EDGE_OP_TYPES = ["roundover", "chamfer", "cove", "ogee", "bead", "bevel"] as const;
+export type EdgeOpType = (typeof EDGE_OP_TYPES)[number];
+
 /** A curve segment [PART-05, SHAPE-07]: a line, a 3-point arc, or a fair curve through points. */
 export type CurveSeg =
   | { kind: "line"; to: Vec2 }
@@ -136,7 +139,12 @@ export type ArcFace = "W-" | "W+";
 export type ShapingOp =
   | {
       id: ShapingOpId;
-      type: "roundover" | "chamfer";
+      /**
+       * Router-bit profiles along edges [SHAPE-01, SHAPE-02, SHAPE-04]; a bevel runs across
+       * the part's full extent along the edge's second face, `size` in from the first
+       * [SHAPE-05].
+       */
+      type: EdgeOpType;
       edges: EdgeName[];
       params: { size: ParamValue };
       stops: StopSpec;
@@ -162,6 +170,18 @@ export type ShapingOp =
       type: "arc";
       face: ArcFace;
       curve: Curve2D;
+    }
+  | {
+      id: ShapingOpId;
+      /**
+       * A raised panel [SHAPE-06]: the field raised on `face`, falling over `bevel` to `edge`
+       * thick at the panel's edges (to fit a groove), with a small `shoulder` at the field;
+       * the fall is flat (bevel) or concave (cove).
+       */
+      type: "raisedPanel";
+      face: "T+" | "T-";
+      style: "bevel" | "cove";
+      params: { bevel: ParamValue; edge: ParamValue; shoulder: ParamValue };
     };
 
 interface DefinitionBase {

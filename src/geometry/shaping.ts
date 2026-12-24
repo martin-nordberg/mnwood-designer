@@ -11,7 +11,16 @@
  * Mirrored copies share the evaluated part; the renderer reflects it, so their shaping mirrors.
  */
 
-import type { EdgeName, FaceName, ShapingOp, StopSpec, Vec2, Vec3 } from "../model/types.ts";
+import type {
+  EdgeName,
+  EdgeOpType,
+  FaceName,
+  ShapingOp,
+  StopSpec,
+  Units,
+  Vec2,
+  Vec3,
+} from "../model/types.ts";
 import { flattenCurve } from "./curves/curves.ts";
 import type { Polygon2D } from "./kernel/interface.ts";
 import { segmentsFor } from "./parts/blank.ts";
@@ -21,7 +30,8 @@ const SKIN = 0.01;
 const AXIS = { L: 0, W: 1, T: 2 } as const;
 
 type NoId<T> = T extends unknown ? Omit<T, "id"> : never;
-export type EdgeOp = NoId<Extract<ShapingOp, { type: "roundover" | "chamfer" }>>;
+export type EdgeOp = NoId<Extract<ShapingOp, { type: EdgeOpType }>>;
+export type RaisedPanelOp = NoId<Extract<ShapingOp, { type: "raisedPanel" }>>;
 export type TaperOp = NoId<Extract<ShapingOp, { type: "taper" }>>;
 export type ArcOp = NoId<Extract<ShapingOp, { type: "arc" }>>;
 
@@ -77,16 +87,81 @@ export function edgeFrame(edge: EdgeName): EdgeFrame {
   return { i, si: a[1] === "+" ? 1 : -1, j, sj: b[1] === "+" ? 1 : -1, along, faces: [a, b] };
 }
 
-/** The cutter's cross-section, corner at the origin, material in x ≤ 0, y ≤ 0. */
-export function cutterProfile(type: EdgeOp["type"], size: number, chordError: number): Polygon2D {
+/** Points on an arc about (cx, cy), from angle a0 to a1 (radians), both ends included. */
+function arcPts(cx: number, cy: number, r: number, a0: number, a1: number, chordError: number) {
+  const n = Math.max(
+    2,
+    Math.ceil((Math.abs(a1 - a0) / (2 * Math.PI)) * segmentsFor(r, chordError)),
+  );
+  const out: [number, number][] = [];
+  for (let k = 0; k <= n; k++) {
+    const t = a0 + ((a1 - a0) * k) / n;
+    out.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]);
+  }
+  return out;
+}
+
+/** Counter-clockwise, whichever way it was drawn. */
+const ccw = (p: [number, number][]): Polygon2D => (polygonArea(p) < 0 ? [...p].reverse() : p);
+
+/**
+ * The cutter's cross-section, corner at the origin, material in x ≤ 0, y ≤ 0 [SHAPE-01, 02,
+ * 04, 05]. `extent` is the part's size along y (a bevel runs across all of it).
+ */
+export function cutterProfile(
+  type: EdgeOp["type"],
+  size: number,
+  chordError: number,
+  extent = size,
+): Polygon2D {
   const s = SKIN;
   const r = size;
-  if (type === "chamfer")
-    return [
-      [s, s],
-      [-r - s, s],
-      [s, -r - s],
-    ];
+  const H = Math.PI / 2;
+  switch (type) {
+    case "chamfer":
+      return [
+        [s, s],
+        [-r - s, s],
+        [s, -r - s],
+      ];
+    case "bevel": {
+      // From r in along x at the top to the corner at y = −extent, past both by the skin.
+      const T = extent;
+      return ccw([
+        [s, s],
+        [-r - (r * s) / T, s],
+        [s, -T - (T * s) / r],
+      ]);
+    }
+    case "cove":
+      // A quarter circle about the corner.
+      return ccw([[s, s], ...arcPts(0, 0, r, Math.PI, 3 * H, chordError), [s, -r]]);
+    case "ogee": {
+      // Roman ogee, r across and r down: a cove from the top face, then a round to the side.
+      const h = r / 2;
+      return ccw([
+        [s, s],
+        [-r, s],
+        ...arcPts(-h, 0, h, Math.PI, 3 * H, chordError),
+        ...arcPts(-h, -r, h, H, 0, chordError).slice(1),
+        [s, -r],
+      ]);
+    }
+    case "bead": {
+      // A round of radius r with a quirk (a narrow groove r/4 wide) beside it on the top face.
+      const q = r / 4;
+      return ccw([
+        [s, s],
+        [-r - q, s],
+        [-r - q, -r],
+        [-r, -r],
+        ...arcPts(-r, -r, r, H, 0, chordError),
+        [s, -r],
+      ]);
+    }
+    case "roundover":
+      break;
+  }
   // Roundover: the square minus a quarter circle centered at (−r, −r), counter-clockwise from
   // the outer corner: left along the top, down, round the arc, and up the right side.
   const n = Math.max(2, Math.round(segmentsFor(r, chordError) / 4));
@@ -232,13 +307,99 @@ export function edgeOpSize(op: EdgeOp, size: Vec3, chordError: number): number {
   const inch = chordError < 0.01;
   const pinned = "value" in op.params.size ? Number(op.params.size.value) : undefined;
   let worst = Infinity;
+  let across = Infinity;
   for (const edge of op.edges) {
     const f = edgeFrame(edge);
     worst = Math.min(worst, size[f.i] ?? 0, size[f.j] ?? 0);
+    across = Math.min(across, size[f.j] ?? 0);
   }
-  const auto = Math.min(inch ? 0.25 : 6, worst / 2);
+  if (op.type === "bevel") {
+    // 15° off square across the full extent, by default; at most halfway across the first face.
+    const r =
+      pinned ??
+      Math.round((across * Math.tan(Math.PI / 12)) / (inch ? 1 / 32 : 0.5)) * (inch ? 1 / 32 : 0.5);
+    if (!(r > 0)) throw new Error("The bevel must come in some way.");
+    return r;
+  }
+  // An ogee is the bit's full size; the others are radii up to half the smaller face.
+  const auto = Math.min(inch ? 0.25 : 6, op.type === "ogee" ? worst : worst / 2);
   const r = pinned ?? auto;
   if (!(r > 0)) throw new Error("The shaping size must be greater than zero.");
   if (r > worst + 1e-9) throw new Error("The shaping is bigger than the part.");
   return r;
+}
+
+// ---- Raised panels [SHAPE-06] -------------------------------------------------------------------
+
+export interface RaisedPanelSizes {
+  bevel: number;
+  edge: number;
+  shoulder: number;
+}
+
+/** The raised panel's sizes: pinned, or the rules (1 1/2″ fall, 1/4″ edge, 1/16″ shoulder). */
+export function raisedPanelSizes(size: Vec3, op: RaisedPanelOp, units: Units): RaisedPanelSizes {
+  const inch = units === "in";
+  const [L, W, T] = size;
+  const val = (p: { auto: true } | { value: unknown }, d: number) =>
+    "value" in p && typeof p.value === "number" ? p.value : d;
+  const bevel = val(op.params.bevel, Math.min(inch ? 1.5 : 38, Math.min(L, W) / 4));
+  const edge = val(op.params.edge, Math.min(inch ? 0.25 : 6, T / 2));
+  const shoulder = val(op.params.shoulder, Math.min(inch ? 0.0625 : 1.5, (T - edge) / 4));
+  if (!(bevel > 0) || bevel * 2 >= Math.min(L, W))
+    throw new Error("The raised panel's fall is too wide for the panel.");
+  if (!(edge > 0) || edge + shoulder >= T)
+    throw new Error("The raised panel's edge and shoulder don't leave a field to raise.");
+  return { bevel, edge, shoulder };
+}
+
+/**
+ * The raised panel's cutters: along each of the four edges, everything above the fall from
+ * `edge` thick at the edge to `shoulder` below the face at `bevel` in. Where two meet, the
+ * lower wins, which makes the miter at the corners.
+ */
+export function raisedPanelCutters(
+  size: Vec3,
+  op: RaisedPanelOp,
+  units: Units,
+  chordError: number,
+): { outline: Polygon2D; matrix: number[]; length: number }[] {
+  const { bevel: B, edge: te, shoulder: sh } = raisedPanelSizes(size, op, units);
+  const T = size[2];
+  const s = SKIN;
+  const rise = T - sh - te;
+  // The fall, from (0, te) to (B, T − sh): straight, or concave (steep at the field).
+  const fall: [number, number][] = [];
+  if (op.style === "cove") {
+    const n = Math.max(4, Math.round(segmentsFor(Math.max(B, rise), chordError) / 4));
+    for (let k = 0; k <= n; k++) {
+      const t = (k / n) * (Math.PI / 2);
+      fall.push([B * Math.sin(t), te + rise * (1 - Math.cos(t))]);
+    }
+  } else fall.push([0, te], [B, T - sh]);
+  const outline = ccw([[-s, te], ...fall, [B, T + s], [-s, T + s]]);
+  const out: { outline: Polygon2D; matrix: number[]; length: number }[] = [];
+  const up = op.face === "T+" ? 1 : -1;
+  for (const face of ["L-", "L+", "W-", "W+"] as const) {
+    const k = face[0] === "L" ? 0 : 1;
+    const sign = face[1] === "-" ? 1 : -1; // inward
+    const along = 1 - k;
+    const len = size[along] ?? 0;
+    const eu = [0, 0, 0];
+    eu[k] = sign;
+    const eh = [0, 0, up];
+    // Right-handed: ew = eu × eh.
+    const ew = [
+      (eu[1] ?? 0) * (eh[2] ?? 0) - (eu[2] ?? 0) * (eh[1] ?? 0),
+      (eu[2] ?? 0) * (eh[0] ?? 0) - (eu[0] ?? 0) * (eh[2] ?? 0),
+      (eu[0] ?? 0) * (eh[1] ?? 0) - (eu[1] ?? 0) * (eh[0] ?? 0),
+    ];
+    const t = [0, 0, 0];
+    t[k] = sign > 0 ? 0 : (size[k] ?? 0);
+    t[2] = up > 0 ? 0 : T;
+    // Start the extrusion a skin before the edge's start, whichever way ew runs.
+    t[along] = (ew[along] ?? 1) > 0 ? -s : len + s;
+    out.push({ outline, matrix: [...eu, 0, ...eh, 0, ...ew, 0, ...t, 1], length: len + 2 * s });
+  }
+  return out;
 }

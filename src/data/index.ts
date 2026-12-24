@@ -169,6 +169,9 @@ export type ToolCategory =
   | "dadoWidths"
   | "roundover"
   | "chamfer"
+  | "cove"
+  | "ogee"
+  | "bead"
   | "dowels"
   | "looseTenonThickness"
   | "looseTenonLength";
@@ -192,6 +195,9 @@ export function toolSizes(category: ToolCategory, units: Units): number[] {
     }
     case "roundover":
     case "chamfer":
+    case "cove":
+    case "ogee":
+    case "bead":
       return [...toolsJson.routerProfiles[category][units]];
     case "dowels":
       return toolsJson.dowels[units].map((d) => d.diameter);
