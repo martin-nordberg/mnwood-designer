@@ -17,10 +17,12 @@ import {
   type FrameBuild,
   type FramePlane,
   type FrameSolid,
+  isRound,
 } from "./build.ts";
 import { boxUnder, type Contact, frameBox } from "./contact.ts";
 import { jointState } from "./state.ts";
 import "./types.ts"; // registers the Phase 1 builders
+import "./more.ts"; // and the Phase 3 ones
 
 const AXIS = ["L", "W", "T"] as const;
 const r9 = (x: number) => Math.round(x * 1e9) / 1e9 + 0;
@@ -42,6 +44,18 @@ function toLocal(s: FrameSolid, c: Contact, role: "host" | "guest"): SolidSpec {
     }
     return spec;
   }
+  if (s.kind === "rod") {
+    const a = new Vector3(...s.from).applyMatrix4(m);
+    const b = new Vector3(...s.to).applyMatrix4(m);
+    const d = b.clone().sub(a);
+    const k = [Math.abs(d.x), Math.abs(d.y), Math.abs(d.z)].indexOf(
+      Math.max(Math.abs(d.x), Math.abs(d.y), Math.abs(d.z)),
+    ) as 0 | 1 | 2;
+    const origin = (a.getComponent(k) <= b.getComponent(k) ? a : b)
+      .toArray()
+      .map(r9) as unknown as Vec3;
+    return { kind: "cylinder", radius: s.radius, length: r9(d.length()), origin, axis: AXIS[k] };
+  }
   const a = new Vector3(s.u, s.v, s.n0).applyMatrix4(m);
   const b = new Vector3(s.u, s.v, s.n1).applyMatrix4(m);
   const k = role === "host" ? c.hostAxes.n : c.guestAxes.n;
@@ -57,13 +71,26 @@ function toLocal(s: FrameSolid, c: Contact, role: "host" | "guest"): SolidSpec {
   };
 }
 
-/** How far a guest's additions reach beyond its face, when that face is an end (L- or L+). */
-function extensionsOf(build: FrameBuild, c: Contact): JointContribution["extensions"] {
-  if (c.guestFace !== "L-" && c.guestFace !== "L+") return [];
-  let reach = 0;
-  for (const s of build.guest.add)
-    reach = Math.max(reach, s.kind === "box" ? s.max[2] : Math.max(s.n0, s.n1));
-  return reach > 1e-9 ? [{ face: c.guestFace, length: r9(reach) }] : [];
+/** How far a part's additions reach beyond its face, when that face is an end (L- or L+). */
+function extensionsOf(
+  build: FrameBuild,
+  c: Contact,
+  role: "host" | "guest",
+): JointContribution["extensions"] {
+  const face = role === "host" ? c.hostFace : c.guestFace;
+  if (face !== "L-" && face !== "L+") return [];
+  let reach = build.reach?.[role] ?? 0;
+  if (build.reach?.[role] === undefined && role === "guest")
+    for (const s of build.guest.add)
+      reach = Math.max(
+        reach,
+        s.kind === "box"
+          ? s.max[2]
+          : s.kind === "rod"
+            ? -Math.min(s.from[2], s.to[2])
+            : Math.max(s.n0, s.n1),
+      );
+  return reach > 1e-9 ? [{ face, length: r9(reach) }] : [];
 }
 
 export interface BuiltJoint {
@@ -203,7 +230,7 @@ export const jointContributions: ContributionSource = (model, instId) =>
           params,
           add: side.add.map((s) => toLocal(s, contact, role)),
           cut: side.cut.map((s) => toLocal(s, contact, role)),
-          extensions: role === "guest" ? extensionsOf(build, contact) : [],
+          extensions: extensionsOf(build, contact, role),
           footprint: [
             {
               face: role === "host" ? contact.hostFace : contact.guestFace,
@@ -305,10 +332,9 @@ export type DerivedLine = DerivedItem & {
 /** "4 dowels, 3/8 × 1 1/2" or "2 wedges, 1 1/2 × 3/4 × 1/8". */
 export function derivedLabel(d: DerivedLine, fmt: (v: number) => string): string {
   const [one, many] = DERIVED_NAMES[d.kind];
-  const size =
-    d.kind === "dowel"
-      ? `⌀${fmt(d.diameter)} × ${fmt(d.length)}`
-      : `${fmt(d.length)} × ${fmt(d.width)} × ${fmt(d.thickness)}`;
+  const size = isRound(d)
+    ? `⌀${fmt(d.diameter)} × ${fmt(d.length)}`
+    : `${fmt(d.length)} × ${fmt(d.width)} × ${fmt(d.thickness)}`;
   return `${d.count} ${d.count === 1 ? one : many}, ${size}`;
 }
 
@@ -320,7 +346,7 @@ export function derivedItems(model: Model, joints?: readonly string[]): DerivedL
     if (only && !only.has(b.joint.id)) continue;
     for (const d of b.build.derived) {
       const material =
-        d.kind === "dowel" || d.kind === "looseTenon"
+        isRound(d) || d.kind === "looseTenon" || d.kind === "biscuit"
           ? undefined
           : materialInfo(b.contact.guest.def.material).name;
       const key = JSON.stringify([d, material]);
@@ -335,7 +361,7 @@ export function derivedItems(model: Model, joints?: readonly string[]): DerivedL
       lines.set(key, line);
     }
   }
-  const across = (d: DerivedLine) => (d.kind === "dowel" ? d.diameter : d.width);
+  const across = (d: DerivedLine) => (isRound(d) ? d.diameter : d.width);
   return [...lines.values()].sort(
     (a, b) => a.kind.localeCompare(b.kind) || across(a) - across(b) || a.length - b.length,
   );

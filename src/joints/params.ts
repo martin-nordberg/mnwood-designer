@@ -17,6 +17,7 @@ import type { JointFamily, JointTypeId, ParamValue, Units } from "../model/types
 import type { Contact } from "./contact.ts";
 import { dovetailDefaults } from "./dovetail.ts";
 import { splinedMiterDefaults } from "./miter.ts";
+import { biscuitDefaults, boxJointDefaults, lapDefaults } from "./more.ts";
 import { contactDirs } from "./registry.ts";
 
 export type ParamKind = "length" | "count" | "bool";
@@ -105,6 +106,58 @@ export const JOINT_PARAMS: Record<JointTypeId, ParamSpec[]> = {
   rabbet: [
     { key: "width", label: "Width", kind: "length" },
     { key: "depth", label: "Depth", kind: "length" },
+  ],
+  miter: [],
+  halfLap: [{ key: "depth", label: "Depth into the host", kind: "length" }],
+  miteredHalfLap: [{ key: "depth", label: "Depth into the host", kind: "length" }],
+  bridle: [
+    { key: "thickness", label: "Tenon thickness", kind: "length", tool: "mortiseChisels" },
+    { key: "offset", label: "Offset from center", kind: "length" },
+  ],
+  boxJoint: [
+    { key: "count", label: "Fingers", kind: "count" },
+    { key: "width", label: "Finger width", kind: "length" },
+  ],
+  tongueGroove: [
+    { key: "thickness", label: "Tongue thickness", kind: "length", tool: "straightBits" },
+    { key: "depth", label: "Tongue length", kind: "length" },
+    { key: "offset", label: "Offset from center", kind: "length" },
+  ],
+  slidingDovetail: [
+    { key: "width", label: "Width at the face", kind: "length" },
+    { key: "depth", label: "Depth", kind: "length" },
+    { key: "slope", label: "Slope (1 in …)", kind: "count" },
+    { key: "tapered", label: "Tapered", kind: "bool" },
+    { key: "taper", label: "Narrower at the front by", kind: "length", when: "tapered" },
+    { key: "stopped", label: "Stopped", kind: "bool" },
+    { key: "stop", label: "Stop short by", kind: "length", when: "stopped" },
+  ],
+  biscuit: [
+    { key: "size", label: "Biscuit (#0, #10 or #20)", kind: "count" },
+    { key: "count", label: "Biscuits", kind: "count" },
+  ],
+  lockingRabbet: [
+    { key: "tongue", label: "Tongue thickness", kind: "length" },
+    { key: "depth", label: "Dado depth", kind: "length" },
+  ],
+  drawbore: [
+    { key: "thickness", label: "Tenon thickness", kind: "length", tool: "mortiseChisels" },
+    { key: "width", label: "Tenon width", kind: "length" },
+    { key: "length", label: "Tenon length", kind: "length" },
+    { key: "offset", label: "Offset from center", kind: "length" },
+    { key: "pegDiameter", label: "Peg diameter", kind: "length", tool: "dowels" },
+    { key: "pegs", label: "Pegs", kind: "count" },
+    { key: "pegInset", label: "Peg in from the face", kind: "length" },
+    { key: "drawOffset", label: "Drawbore offset", kind: "length" },
+  ],
+  tuskTenon: [
+    { key: "thickness", label: "Tenon thickness", kind: "length", tool: "mortiseChisels" },
+    { key: "width", label: "Tenon width", kind: "length" },
+    { key: "offset", label: "Offset from center", kind: "length" },
+    { key: "proud", label: "Stands proud by", kind: "length" },
+    { key: "keyWidth", label: "Key width", kind: "length" },
+    { key: "keyThickness", label: "Key thickness", kind: "length" },
+    { key: "keySlope", label: "Key slope (1 in …)", kind: "count" },
   ],
 };
 
@@ -222,6 +275,73 @@ export function defaults(type: JointTypeId, ctx: JointCtx): ParamValues {
     case "rabbet": {
       const width = c.size[contactDirs(c).short];
       return { width, depth: roundDown(host / 2, units) };
+    }
+    case "miter":
+      return {};
+    case "halfLap":
+    case "miteredHalfLap":
+      return lapDefaults(c);
+    case "bridle":
+      return { thickness: snapTool("mortiseChisels", guestSection(c).t / 3, units), offset: 0 };
+    case "boxJoint":
+      return boxJointDefaults(c, units);
+    case "tongueGroove": {
+      const s = guestSection(c);
+      return {
+        thickness: snapTool("straightBits", s.t / 3, units),
+        depth: roundDown(Math.min(host / 2, inch ? 0.375 : 10), units),
+        offset: 0,
+      };
+    }
+    case "slidingDovetail": {
+      const width = inch ? 0.5 : 12;
+      return {
+        width: Math.min(width, roundDown(c.size[contactDirs(c).short] * 0.6, units)),
+        depth: roundDown(Math.min(host / 3, inch ? 0.375 : 10), units),
+        slope: 4,
+        tapered: false,
+        taper: inch ? 0.125 : 3,
+        stopped: false,
+        stop: inch ? 0.375 : 10,
+      };
+    }
+    case "biscuit":
+      return biscuitDefaults(c, units);
+    case "lockingRabbet": {
+      const s = guestSection(c);
+      return { tongue: roundDown(s.t / 2, units), depth: roundDown(host / 2, units) };
+    }
+    case "drawbore": {
+      const mt = defaults("mortiseTenon", ctx);
+      const t = mt.thickness as number;
+      const pegDiameter = snapTool("dowels", Math.max(t * 0.75, inch ? 0.25 : 6), units);
+      return {
+        thickness: t,
+        width: mt.width as number,
+        length: mt.length as number,
+        offset: 0,
+        pegDiameter,
+        pegs: (mt.width as number) >= (inch ? 3 : 75) ? 2 : 1,
+        pegInset: roundDown(
+          Math.max(pegDiameter * 1.5, Math.min(host / 3, inch ? 0.5 : 12)),
+          units,
+        ),
+        drawOffset: inch ? 0.0625 : 1.5,
+      };
+    }
+    case "tuskTenon": {
+      const tt = defaults("throughMortiseTenon", ctx);
+      const t = tt.thickness as number;
+      const keyThickness = roundDown(Math.max(t * 0.6, inch ? 0.375 : 10), units);
+      return {
+        thickness: t,
+        width: tt.width as number,
+        offset: 0,
+        proud: roundDown(keyThickness + Math.max(keyThickness * 1.5, inch ? 1 : 25), units),
+        keyWidth: roundDown(Math.max((tt.width as number) / 3, inch ? 0.5 : 12), units),
+        keyThickness,
+        keySlope: 8,
+      };
     }
   }
 }

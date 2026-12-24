@@ -7,7 +7,7 @@
 
 import type { AddJointArgs } from "../commands/jointCommands.ts";
 import type { InstId, Model } from "../model/types.ts";
-import { findContact } from "./contact.ts";
+import { jointContact } from "./overlap.ts";
 import { JOINT_TYPES } from "./registry.ts";
 
 export function jointsToCopy(
@@ -24,7 +24,7 @@ export function jointsToCopy(
     const guest = copies[j.guest.inst] ?? j.guest.inst;
     if (host === j.host.inst && guest === j.guest.inst) continue;
     if (!after.instances[host] || !after.instances[guest]) continue;
-    const c = findContact(after, host, guest);
+    const c = jointContact(j.type, after, host, guest);
     if (!c.ok || !JOINT_TYPES[j.type].validPlacement(c.contact, after).ok) continue;
     const args: AddJointArgs = {
       type: j.type,

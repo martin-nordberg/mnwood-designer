@@ -6,7 +6,7 @@
 
 import { createSignal } from "solid-js";
 import { addJoint } from "../commands/jointCommands.ts";
-import { findContact } from "../joints/contact.ts";
+import { jointContact } from "../joints/overlap.ts";
 import { JOINT_TYPES } from "../joints/registry.ts";
 import type { InstId } from "../model/types.ts";
 import type { Tool, ToolContext, ToolPointer } from "./tool.ts";
@@ -52,7 +52,7 @@ export function jointTool(ctx: ToolContext): Tool {
       }
       const m = store.current();
       const type = ui.jointType();
-      const found = findContact(m, h, id);
+      const found = jointContact(type, m, h, id);
       if (!found.ok) return void setProblem(found.reason);
       const check = JOINT_TYPES[type].validPlacement(found.contact, m);
       if (!check.ok) return void setProblem(check.reason);

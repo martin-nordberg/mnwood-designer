@@ -20,11 +20,11 @@ import { atHostEdge, contactDirs } from "./registry.ts";
 /** Overlap into the neighbouring part so booleans never meet a coplanar face. */
 export const SKIN = 0.01;
 
-type Dir = "u" | "v";
+export type Dir = "u" | "v";
 const other = (d: Dir): Dir => (d === "u" ? "v" : "u");
 
 /** A box from ranges along u, v and n. */
-function box(
+export function box(
   ranges: Record<Dir, [number, number]>,
   n: [number, number],
 ): Extract<FrameSolid, { kind: "box" }> {
@@ -34,18 +34,18 @@ function box(
     max: [ranges.u[1], ranges.v[1], n[1]] as Vec3,
   };
 }
-const range = (c: Contact, who: "host" | "guest", d: Dir): [number, number] =>
+export const range = (c: Contact, who: "host" | "guest", d: Dir): [number, number] =>
   d === "u" ? [c[who].u0, c[who].u1] : [c[who].v0, c[who].v1];
-const mid = (r: [number, number]) => (r[0] + r[1]) / 2;
-const grow = (r: [number, number], by: number): [number, number] => [r[0] - by, r[1] + by];
-const clip = (a: [number, number], b: [number, number]): [number, number] => [
+export const mid = (r: [number, number]) => (r[0] + r[1]) / 2;
+export const grow = (r: [number, number], by: number): [number, number] => [r[0] - by, r[1] + by];
+export const clip = (a: [number, number], b: [number, number]): [number, number] => [
   Math.max(a[0], b[0]),
   Math.min(a[1], b[1]),
 ];
 const num = (v: unknown, fallback = 0) => (typeof v === "number" ? v : fallback);
 
 /** Which end of the long direction is the front: the one where the guest comes nearest the host's edge. */
-function frontEnd(c: Contact, d: Dir): "lo" | "hi" {
+export function frontEnd(c: Contact, d: Dir): "lo" | "hi" {
   const h = range(c, "host", d);
   const g = range(c, "guest", d);
   return g[0] - h[0] < h[1] - g[1] ? "lo" : "hi";
@@ -250,7 +250,7 @@ JOINT_BUILDERS.dowel = ({ contact: c, fitClearance: k }, p) => {
  * A channel across the host's face along `long`, `width` wide at `across` (a dado, groove or
  * rabbet), and the guest's tongue filling it.
  */
-function channel(
+export function channel(
   c: Contact,
   k: number,
   long: Dir,
@@ -288,7 +288,7 @@ function channel(
   return out;
 }
 
-const centered = (c: Contact, short: Dir, width: number): [number, number] => {
+export const centered = (c: Contact, short: Dir, width: number): [number, number] => {
   const m = mid(range(c, "guest", short));
   return [m - width / 2, m + width / 2];
 };

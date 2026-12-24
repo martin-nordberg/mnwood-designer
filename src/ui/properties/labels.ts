@@ -15,6 +15,17 @@ export const JOINT_NAMES: Record<JointTypeId, string> = {
   dado: "Dado",
   groove: "Groove",
   rabbet: "Rabbet",
+  miter: "Miter",
+  halfLap: "Lap joint",
+  miteredHalfLap: "Mitered half lap",
+  bridle: "Bridle joint",
+  boxJoint: "Box joint",
+  tongueGroove: "Tongue and groove",
+  slidingDovetail: "Sliding dovetail",
+  biscuit: "Biscuit joint",
+  lockingRabbet: "Locking rabbet",
+  drawbore: "Drawbored mortise and tenon",
+  tuskTenon: "Tusk tenon",
 };
 
 export const KIND_NAMES: Record<PartKind, string> = {

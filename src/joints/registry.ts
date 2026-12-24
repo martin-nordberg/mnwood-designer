@@ -3,9 +3,10 @@
  * thumb, the parameters and the geometry.
  */
 
-import type { JointTypeId, Model } from "../model/types.ts";
+import { JOINT_TYPE_LIST, type JointTypeId, type Model } from "../model/types.ts";
 import { eps } from "../model/units.ts";
 import type { Contact } from "./contact.ts";
+import { lapCorner } from "./more.ts";
 
 export type PlacementCheck = { ok: true } | { ok: false; reason: string };
 
@@ -92,7 +93,123 @@ function atCorner(c: Contact, tol: number): boolean {
   return Math.abs(g0 - h0) <= tol || Math.abs(g1 - h1) <= tol;
 }
 
+function edgeToEdge(c: Contact, m: Model): PlacementCheck {
+  const { long, short } = contactDirs(c);
+  if (onEnd(c)) return no("Tongue and groove joins edges: the guest's edge must meet the host.");
+  if (c.hostAxes[long] !== 0) return no("Tongue and groove runs along the host's length.");
+  if (c.size[short] < (m.settings.units === "in" ? 0.375 : 9))
+    return no("The edges are too thin for a tongue and groove.");
+  return ok;
+}
+
+const endInFace = (what: string) => (c: Contact, m: Model) => {
+  if (!onEnd(c)) return no(`${what} goes on the end of a part: its end must meet the host.`);
+  if (!guestInsideHost(c, eps(m.settings.units)))
+    return no("The guest's end must lie within the host's face.");
+  return ok;
+};
+
+const MORE_TYPES = {
+  miter: {
+    id: "miter",
+    label: "Miter",
+    category: "wood",
+    roles: { host: "one side of the corner", guest: "the other side, meeting it at the corner" },
+    validPlacement: () => ok, // the miter contact checks the corner
+  },
+  halfLap: {
+    id: "halfLap",
+    label: "Lap (half, cross or end)",
+    category: "wood",
+    roles: {
+      host: "the part that gives up its face side",
+      guest: "the part crossing it (overlapping it, flush on both faces)",
+    },
+    validPlacement: () => ok,
+  },
+  miteredHalfLap: {
+    id: "miteredHalfLap",
+    label: "Mitered half lap",
+    category: "wood",
+    roles: {
+      host: "the part that keeps the back of the lap",
+      guest: "the other part, both ending where they overlap",
+    },
+    validPlacement(c, m) {
+      const r = lapCorner(c, eps(m.settings.units));
+      return typeof r === "string" ? no(r) : ok;
+    },
+  },
+  bridle: {
+    id: "bridle",
+    label: "Bridle",
+    category: "wood",
+    roles: {
+      host: "the slotted part at a corner, or the notched one for a T-bridle",
+      guest: "the part whose end meets it",
+    },
+    validPlacement: endInFace("A bridle"),
+  },
+  boxJoint: { ...dovetailType("boxJoint", "Box joint"), label: "Box joint" },
+  tongueGroove: {
+    id: "tongueGroove",
+    label: "Tongue and groove",
+    category: "wood",
+    roles: { host: "the grooved board", guest: "the tongued board, edge to edge" },
+    validPlacement: edgeToEdge,
+  },
+  slidingDovetail: {
+    id: "slidingDovetail",
+    label: "Sliding dovetail",
+    category: "wood",
+    roles: { host: "the part with the dovetail slot", guest: "the part that slides into it" },
+    validPlacement(c, m) {
+      if (atHostEdge(c, contactDirs(c).short, eps(m.settings.units)))
+        return no("The slot would be at the host's edge.");
+      return ok;
+    },
+  },
+  biscuit: {
+    id: "biscuit",
+    label: "Biscuit",
+    category: "wood",
+    roles: { host: "one part", guest: "the other part; the biscuits are separate" },
+    validPlacement: () => ok,
+  },
+  lockingRabbet: {
+    id: "lockingRabbet",
+    label: "Locking rabbet",
+    category: "wood",
+    roles: {
+      host: "the part with the dado (a drawer front)",
+      guest: "the part with the tongue (a drawer side)",
+    },
+    validPlacement: endInFace("A locking rabbet"),
+  },
+  drawbore: {
+    id: "drawbore",
+    label: "Drawbored tenon",
+    category: "wood",
+    roles: {
+      host: "the part with the mortise (a leg or post)",
+      guest: "the part with the tenon (a rail)",
+    },
+    validPlacement: endInFace("A tenon"),
+  },
+  tuskTenon: {
+    id: "tuskTenon",
+    label: "Tusk tenon",
+    category: "wood",
+    roles: {
+      host: "the part the tenon passes through (a post or side)",
+      guest: "the part with the tenon (a stretcher or shelf)",
+    },
+    validPlacement: endInFace("A tenon"),
+  },
+} satisfies Partial<Record<JointTypeId, JointTypeInfo>>;
+
 export const JOINT_TYPES: Record<JointTypeId, JointTypeInfo> = {
+  ...MORE_TYPES,
   butt: {
     id: "butt",
     label: "Butt",
@@ -193,4 +310,4 @@ export const JOINT_TYPES: Record<JointTypeId, JointTypeInfo> = {
   },
 };
 
-export const JOINT_TYPE_IDS = Object.keys(JOINT_TYPES) as JointTypeId[];
+export const JOINT_TYPE_IDS: JointTypeId[] = [...JOINT_TYPE_LIST];

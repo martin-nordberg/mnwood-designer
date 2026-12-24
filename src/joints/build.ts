@@ -17,13 +17,15 @@ export type FrameSolid =
   /** A box, optionally cut down by planes into any convex shape (chamfers, dovetails). */
   | { kind: "box"; min: Vec3; max: Vec3; planes?: FramePlane[] }
   /** A cylinder along n, from n0 to n1, centered at (u, v). */
-  | { kind: "cylinder"; u: number; v: number; radius: number; n0: number; n1: number };
+  | { kind: "cylinder"; u: number; v: number; radius: number; n0: number; n1: number }
+  /** A cylinder from one point to another along a frame axis (a peg hole across a tenon). */
+  | { kind: "rod"; from: Vec3; to: Vec3; radius: number };
 
 /** Loose items a joint calls for, listed in the cut list [JOIN-13]. */
 export type DerivedItem =
-  | { kind: "dowel"; diameter: number; length: number }
+  | { kind: "dowel" | "peg"; diameter: number; length: number }
   | {
-      kind: "wedge" | "looseTenon" | "spline" | "key";
+      kind: "wedge" | "looseTenon" | "spline" | "key" | "biscuit" | "tenonKey";
       length: number;
       width: number;
       thickness: number;
@@ -35,12 +37,24 @@ export const DERIVED_NAMES: Record<DerivedItem["kind"], [string, string]> = {
   looseTenon: ["loose tenon", "loose tenons"],
   spline: ["spline", "splines"],
   key: ["spline key", "spline keys"],
+  peg: ["peg", "pegs"],
+  biscuit: ["biscuit", "biscuits"],
+  tenonKey: ["tenon key", "tenon keys"],
 };
+
+/** Round loose items (dowels and pegs) have a diameter; the rest are blocks. */
+export const isRound = (d: DerivedItem): d is Extract<DerivedItem, { diameter: number }> =>
+  d.kind === "dowel" || d.kind === "peg";
 
 export interface FrameBuild {
   host: { add: FrameSolid[]; cut: FrameSolid[] };
   guest: { add: FrameSolid[]; cut: FrameSolid[] };
   derived: DerivedItem[];
+  /**
+   * How far each part's additions reach beyond its joint face, when the frame's n isn't along
+   * the part's length (a miter at an angle); otherwise it's read from the additions.
+   */
+  reach?: { host?: number; guest?: number };
 }
 
 export const emptyBuild = (): FrameBuild => ({

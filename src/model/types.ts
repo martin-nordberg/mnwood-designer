@@ -202,6 +202,17 @@ export const JOINT_TYPE_LIST = [
   "dado",
   "groove",
   "rabbet",
+  "miter",
+  "halfLap",
+  "miteredHalfLap",
+  "bridle",
+  "boxJoint",
+  "tongueGroove",
+  "slidingDovetail",
+  "biscuit",
+  "lockingRabbet",
+  "drawbore",
+  "tuskTenon",
 ] as const;
 export type JointTypeId = (typeof JOINT_TYPE_LIST)[number];
 
