@@ -17,8 +17,19 @@ const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
 const prefs = createPrefsStore(await loadPrefs());
 const params = new URLSearchParams(location.search);
+const template = params.get("template");
 const demo =
-  params.get("demo") === "table" ? (await import("./app/demo.ts")).demoTable() : undefined;
+  params.get("demo") === "table"
+    ? (await import("./app/demo.ts")).demoTable()
+    : template
+      ? // New from template [LIB-01]: a blank or an example, as a new, unsaved model.
+        await (await import("./app/templates.ts"))
+          .loadTemplate(template, (units) => {
+            const steps = prefs.current().steps[units];
+            return steps ? { sliderStep: steps.slider, arrowStep: steps.arrow } : undefined;
+          })
+          .catch(() => undefined)
+      : undefined;
 const session = createSession(prefs, demo, geometryWorker());
 const select = params.get("select");
 if (select) {

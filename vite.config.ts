@@ -39,7 +39,8 @@ export default defineConfig({
         launch_handler: { client_mode: "navigate-new" },
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,svg,png,wasm,json}"],
+        // mnwd: the templates [LIB-01], so New from template works offline.
+        globPatterns: ["**/*.{js,css,html,svg,png,wasm,json,mnwd}"],
         // The Sherwin-Williams palette is cached when first used, not precached [MAT-14].
         globIgnores: ["**/sherwin-williams-*.js"],
         runtimeCaching: [

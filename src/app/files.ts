@@ -51,8 +51,8 @@ export interface FileOps {
   refreshRecent(): Promise<void>;
   openRecent(entry: RecentFile): Promise<void>;
   clearRecent(): Promise<void>;
-  /** An empty model in a new window. */
-  newWindow(): void;
+  /** An empty model, or a template's [LIB-01], in a new window. */
+  newWindow(template?: string): void;
   save(): Promise<boolean>;
   saveAs(): Promise<boolean>;
   /** True when this window holds a new, untouched model, so a file can replace it. */
@@ -202,8 +202,9 @@ export function createFileOps(session: Session): FileOps {
     setOpened(file);
   };
 
-  const newWindow = () => {
+  const newWindow = (template?: string) => {
     const url = new URL("/", location.origin);
+    if (template) url.searchParams.set("template", template);
     for (const [k, v] of new URLSearchParams(location.search))
       if (k === "e2e") url.searchParams.set(k, v);
     window.open(url, "_blank");

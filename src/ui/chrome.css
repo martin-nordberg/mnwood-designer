@@ -407,3 +407,33 @@
   width: auto;
   flex: 0 0 auto;
 }
+
+/* New from template [LIB-01] */
+.template-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 26rem;
+}
+.template-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.5rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.template-row.selected {
+  background: var(--c-navy-700);
+}
+.template-row input {
+  grid-row: span 2;
+  align-self: center;
+}
+.template-name {
+  font-weight: 600;
+}
+.template-desc {
+  font-size: 0.85em;
+  opacity: 0.75;
+}

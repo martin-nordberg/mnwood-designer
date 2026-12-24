@@ -87,6 +87,11 @@ const TOOLS: [ToolId, string, string?][] = [
 
 const DEFS: Def[] = [
   { id: "file.new", label: "New window", shortcut: "Ctrl+N" },
+  {
+    id: "file.newFromTemplate",
+    label: "New from template…",
+    hint: "A blank model in inches or millimetres, or one of the examples [LIB-01]",
+  },
   { id: "file.open", label: "Open…", shortcut: "Ctrl+O" },
   { id: "file.save", label: "Save", shortcut: "Ctrl+S" },
   { id: "file.saveAs", label: "Save As…", shortcut: "Ctrl+Shift+S" },
@@ -333,6 +338,12 @@ export function createActions(session: Session): ActionRegistry {
       ),
   });
   registry.bind("file.new", { run: () => session.files.newWindow() });
+  registry.bind("file.newFromTemplate", {
+    run: () =>
+      void import("../ui/dialogs/templates.tsx").then(({ runTemplateDialog }) =>
+        runTemplateDialog(session),
+      ),
+  });
   registry.bind("file.open", { run: () => void session.files.open() });
   registry.bind("file.save", { run: () => void session.files.save() });
   registry.bind("file.saveAs", { run: () => void session.files.saveAs() });
