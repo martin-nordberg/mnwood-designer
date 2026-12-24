@@ -256,3 +256,19 @@ export function resolveParams(
   }
   return { values, unmatched, auto };
 }
+
+/** Convert a joint's parameters between units: lengths scale by `f`; counts and switches don't. */
+export function scaleParamLengths(
+  type: JointTypeId,
+  params: Record<string, ParamValue>,
+  f: number,
+): Record<string, ParamValue> {
+  const lengths = new Set(JOINT_PARAMS[type].filter((s) => s.kind === "length").map((s) => s.key));
+  const out: Record<string, ParamValue> = {};
+  for (const [k, v] of Object.entries(params))
+    out[k] =
+      f !== 1 && "value" in v && typeof v.value === "number" && lengths.has(k)
+        ? { value: v.value * f }
+        : structuredClone(v);
+  return out;
+}

@@ -10,6 +10,7 @@ import { createEmptyModel } from "../model/factory.ts";
 import type { Model } from "../model/types.ts";
 import { createDialogs, type Dialogs } from "./dialogs.ts";
 import { createFileOps, type FileOps } from "./files.ts";
+import { createLibraryStore, type LibraryStore } from "./library.ts";
 import { createPaletteStore, type PaletteStore } from "./palettes.ts";
 import type { PrefsStore } from "./prefs.ts";
 import { createProblems, type Problems } from "./problems.ts";
@@ -21,6 +22,8 @@ export interface Session {
   prefs: PrefsStore;
   /** Paint palettes and recent colors, shared by every model in this browser [MAT-13]. */
   palettes: PaletteStore;
+  /** Saved assemblies and joint presets, shared by every model in this browser [LIB-02]. */
+  library: LibraryStore;
   ui: UiState;
   selection: Selection;
   problems: Problems;
@@ -46,6 +49,7 @@ export function createSession(prefs: PrefsStore, model?: Model, worker?: Geometr
     store,
     prefs,
     palettes: createPaletteStore(typeof indexedDB !== "undefined"),
+    library: createLibraryStore(typeof indexedDB !== "undefined"),
     ui: createUiState(initial.settings.units),
     selection: createSelection(store.model),
     problems: createProblems(),

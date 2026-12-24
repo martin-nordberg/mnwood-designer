@@ -2,14 +2,15 @@
 
 import { For, Match, Show, Switch, useContext } from "solid-js";
 import { SessionContext } from "../../app/session.ts";
-import { resetJointParams, setJointParam } from "../../commands/partCommands.ts";
+import { applyJointPreset, resetJointParams, setJointParam } from "../../commands/partCommands.ts";
 import { derivedItems, derivedLabel } from "../../joints/contributions.ts";
 import { JOINT_PARAMS, type ParamSpec } from "../../joints/params.ts";
 import { jointState } from "../../joints/state.ts";
 import { formatForSettings } from "../../model/format.ts";
+import { presetFromFamily, presetParams, uniqueLibraryName } from "../../model/library.ts";
 import type { JointId, ParamValue } from "../../model/types.ts";
 import { MeasureInput } from "../measure/MeasureInput.tsx";
-import { Check, Row, Section, useEdit } from "./fields.tsx";
+import { Check, Choice, Row, Section, useEdit } from "./fields.tsx";
 import { faceLabel, JOINT_NAMES } from "./labels.ts";
 
 /** One parameter: auto, or a pinned value. Lengths are at joinery precision. */
@@ -90,9 +91,53 @@ export function ParamField(props: {
   );
 }
 
+const NONE = "none";
+
 export function JointParams(props: { joint: JointId }) {
-  const { store } = useContext(SessionContext);
+  const { store, library, dialogs, ui } = useContext(SessionContext);
   const edit = useEdit();
+  const presets = () => {
+    const j = joint();
+    return j ? library.data().presets.filter((p) => p.type === j.type) : [];
+  };
+  const applyPreset = (familyId: string, presetId: string) => {
+    const p = library.current().presets.find((x) => x.id === presetId);
+    if (!p) return edit.run(resetJointParams, { family: familyId });
+    edit.run(applyJointPreset, {
+      family: familyId,
+      presetId: p.id,
+      name: p.name,
+      params: presetParams(p, store.model().settings.units),
+    });
+  };
+  const saveAsPreset = async () => {
+    const f = family();
+    if (!f) return;
+    const { askText } = await import("../dialogs/prompt.tsx");
+    const name = await askText(dialogs, {
+      title: "Save joint preset",
+      label: "Name",
+      value: `My ${JOINT_NAMES[f.type].toLowerCase()}`,
+      ok: "Save",
+      message: "The values you've set are saved; the rest stay automatic.",
+    });
+    if (!name) return;
+    const id = `jp${Date.now().toString(36)}`;
+    library.update((d) => {
+      const preset = presetFromFamily(
+        f,
+        uniqueLibraryName(
+          name,
+          d.presets.map((p) => p.name),
+        ),
+        store.model().settings.units,
+        id,
+      );
+      d.presets.push(preset);
+    });
+    applyPreset(f.id, id);
+    ui.notify(`Saved preset ${library.current().presets.find((p) => p.id === id)?.name ?? name}`);
+  };
   const joint = () => store.model().joints[props.joint];
   const family = () => {
     const j = joint();
@@ -137,7 +182,21 @@ export function JointParams(props: { joint: JointId }) {
                 />
               )}
             </For>
+            <Row label="Preset" hint="Saved settings for this kind of joint [JOIN-11]">
+              <Choice
+                label="Joint preset"
+                value={presets().some((p) => p.id === f().presetId) ? (f().presetId ?? NONE) : NONE}
+                options={[
+                  { value: NONE, label: presets().length ? "None" : "None saved" },
+                  ...presets().map((p) => ({ value: p.id, label: p.name })),
+                ]}
+                onChange={(id) => applyPreset(f().id, id)}
+              />
+            </Row>
             <div class="prop-actions">
+              <button type="button" onClick={() => void saveAsPreset()}>
+                Save as preset…
+              </button>
               <button type="button" onClick={() => edit.run(resetJointParams, { family: f().id })}>
                 Reset to defaults
               </button>

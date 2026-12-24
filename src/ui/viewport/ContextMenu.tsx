@@ -12,6 +12,7 @@ const PART_ITEMS = [
   "-",
   "sel.group",
   "sel.selectAssembly",
+  "sel.saveToLibrary",
   "-",
   "sel.hide",
   "sel.isolate",

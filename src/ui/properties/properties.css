@@ -375,3 +375,41 @@ textarea.prop-text {
   font-style: italic;
   color: var(--c-accent);
 }
+
+/* Library [LIB-02] */
+.library {
+  display: grid;
+  gap: 1rem;
+  min-width: min(40rem, 80vw);
+}
+.library h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--c-gray-400);
+}
+.library-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.library-table td {
+  padding: 0.2rem 0.3rem;
+  border-bottom: 1px solid var(--c-navy-700);
+}
+.library-info {
+  color: var(--c-gray-400);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.library-buttons {
+  text-align: right;
+  white-space: nowrap;
+}
+.library-buttons button {
+  margin-left: 0.3rem;
+}
+.prompt-row {
+  display: grid;
+  gap: 0.3rem;
+}

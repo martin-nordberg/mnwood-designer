@@ -406,6 +406,28 @@ export const setJointParam = defineCommand<{
     const family = draft.jointFamilies[args.family];
     if (!family) return missing("joint");
     family.params[args.key] = structuredClone(args.value);
+    delete family.presetId; // no longer the preset as saved
+    return undefined;
+  },
+});
+
+/** Apply a joint preset [JOIN-11]: its pinned values, everything else automatic. */
+export const applyJointPreset = defineCommand<{
+  family: JointFamilyId;
+  presetId: string;
+  name: string;
+  params: Record<string, ParamValue>;
+}>({
+  id: "joint.applyPreset",
+  label: (a) => `Apply preset ${a.name}`,
+  apply(draft, args) {
+    const family = draft.jointFamilies[args.family];
+    if (!family) return missing("joint");
+    const params: Record<string, ParamValue> = {};
+    for (const key of Object.keys(family.params)) params[key] = { auto: true };
+    Object.assign(params, structuredClone(args.params));
+    family.params = params;
+    family.presetId = args.presetId;
     return undefined;
   },
 });
@@ -417,6 +439,7 @@ export const resetJointParams = defineCommand<{ family: JointFamilyId }>({
     const family = draft.jointFamilies[args.family];
     if (!family) return missing("joint");
     for (const key of Object.keys(family.params)) family.params[key] = { auto: true };
+    delete family.presetId;
     return undefined;
   },
 });

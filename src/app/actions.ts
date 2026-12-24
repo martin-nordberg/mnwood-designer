@@ -160,6 +160,11 @@ const DEFS: Def[] = [
     label: "Select assembly",
     hint: "Select the assembly holding the selection (again for the next one up)",
   },
+  {
+    id: "sel.saveToLibrary",
+    label: "Save to library…",
+    hint: "Keep the selected assembly or parts in your library, for any model [ORG-03]",
+  },
   { id: "sel.hide", label: "Hide", hint: "Hide the selected parts" },
   { id: "sel.isolate", label: "Isolate", hint: "Show only the selected parts" },
   {
@@ -186,6 +191,11 @@ const DEFS: Def[] = [
   { id: "tools.cutList", label: "Cut list…" },
   { id: "tools.roughList", label: "Rough lumber…" },
   { id: "tools.palettes", label: "Paint palettes…" },
+  {
+    id: "tools.library",
+    label: "Library…",
+    hint: "Insert saved assemblies; manage them and your joint presets [LIB-02]",
+  },
   { id: "tools.drawings", label: "Drawings…" },
   { id: "tools.checkModel", label: "Check model" },
   { id: "help.shortcuts", label: "Shortcuts and pen reference" },
@@ -403,6 +413,44 @@ export function createActions(session: Session): ActionRegistry {
           buttons: [{ label: "Close", value: "close", primary: true }],
           dismissValue: "close",
         }),
+      ),
+  });
+  registry.bind("sel.saveToLibrary", {
+    run: async () => {
+      const [{ askText }, lib] = await Promise.all([
+        import("../ui/dialogs/prompt.tsx"),
+        import("./libraryActions.ts"),
+      ]);
+      const name = await askText(session.dialogs, {
+        title: "Save to library",
+        label: "Name",
+        value: lib.suggestedName(session),
+        ok: "Save",
+      });
+      if (!name) return;
+      const item = lib.saveSelectionToLibrary(session, name);
+      if (item) ui.notify(`Saved ${item.name} to the library`);
+    },
+    enabled: () => session.selection.instances().length > 0,
+  });
+  registry.bind("tools.library", {
+    run: () =>
+      void Promise.all([import("../ui/dialogs/library.tsx"), import("./libraryActions.ts")]).then(
+        ([{ LibraryManager }, lib]) =>
+          session.dialogs.ask({
+            title: "Library",
+            wide: true,
+            body: () =>
+              LibraryManager({
+                library: session.library,
+                notify: (m, kind) => ui.notify(m, kind),
+                onInsert: (item) => {
+                  if (lib.insertFromLibrary(session, item)) session.dialogs.answer("close");
+                },
+              }),
+            buttons: [{ label: "Close", value: "close", primary: true }],
+            dismissValue: "close",
+          }),
       ),
   });
   registry.bind("tools.palettes", {

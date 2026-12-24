@@ -6,6 +6,7 @@
 
 import type { Draft } from "immer";
 import { Matrix4 } from "three";
+import { scaleParamLengths } from "../joints/params.ts";
 import { assembliesUnder, coveredAssemblies, pruneEmptyAssemblies } from "../model/assemblies.ts";
 import { affineToMatrix, resolvedPlacement } from "../model/transforms.ts";
 import type {
@@ -93,6 +94,20 @@ export function parseClip(text: string): ClipParts | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** The clip's top-level items, as pasting places them: loose parts, then outer assemblies. */
+export function clipRoots(c: ClipParts): ItemRef[] {
+  const asms = c.assemblies ?? [];
+  const nested = new Set(asms.flatMap((a) => a.children.map((r) => `${r.kind}:${r.id}`)));
+  return [
+    ...c.instances
+      .filter((i) => !nested.has(`inst:${i.id}`))
+      .map((i) => ({ kind: "inst" as const, id: i.id })),
+    ...asms
+      .filter((a) => !nested.has(`asm:${a.id}`))
+      .map((a) => ({ kind: "asm" as const, id: a.id })),
+  ];
 }
 
 /** Every ID in a clip, so the caller can map each to a new one. */
@@ -217,7 +232,6 @@ export const pasteParts = defineCommand<PasteArgs>({
       r.kind === "inst"
         ? clip.instances.some((i) => i.id === r.id)
         : asms.some((a) => a.id === r.id);
-    const nested = new Set(asms.flatMap((a) => a.children.map((r) => `${r.kind}:${r.id}`)));
     for (const a of asms)
       draft.assemblies[id(a.id)] = {
         ...structuredClone(a),
@@ -227,15 +241,12 @@ export const pasteParts = defineCommand<PasteArgs>({
           : a.name,
         children: a.children.filter(inClip).map((r) => ({ kind: r.kind, id: id(r.id) }) as ItemRef),
       };
-    for (const src of clip.instances)
-      if (!nested.has(`inst:${src.id}`)) draft.rootItems.push({ kind: "inst", id: id(src.id) });
-    for (const a of asms)
-      if (!nested.has(`asm:${a.id}`)) draft.rootItems.push({ kind: "asm", id: id(a.id) });
+    for (const r of clipRoots(clip)) draft.rootItems.push({ kind: r.kind, id: id(r.id) });
     for (const fam of clip.jointFamilies) {
       draft.jointFamilies[id(fam.id)] = {
         ...structuredClone(fam),
         id: id(fam.id),
-        params: f === 1 ? structuredClone(fam.params) : scaleLengths(fam.params, f),
+        params: scaleParamLengths(fam.type, fam.params, f),
       };
     }
     for (const j of clip.joints) {
