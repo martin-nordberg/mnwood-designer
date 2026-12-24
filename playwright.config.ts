@@ -4,7 +4,11 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
-  reporter: [["list"]],
+  // In CI [DEV-05]: no stray test.only, one retry for timing-sensitive tests on a shared
+  // runner, and failures annotated on the commit.
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["list"], ["github"]] : [["list"]],
   use: {
     baseURL: "http://localhost:4173",
     // Google Chrome, the target browser [NFR-10]; new headless mode supports service workers.
