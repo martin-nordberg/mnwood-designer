@@ -1,7 +1,7 @@
 {
   "name": "mnwood-designer",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "license": "Apache-2.0",
   "description": "Emmenwood Designer: browser-based 3-D design for traditional woodworking",
