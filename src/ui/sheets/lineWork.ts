@@ -8,8 +8,7 @@ import { createSignal } from "solid-js";
 import type { Session } from "../../app/session.ts";
 import type { Model, SheetView } from "../../model/types.ts";
 import type { V3, ViewLines } from "../../outputs/drawing/hlr.ts";
-import { type SheetSource, scopeInstances } from "../../outputs/sheets/layout.ts";
-import { viewBasis } from "../../render/views.ts";
+import { sourceBasis, sourceExplode, sourceInstances } from "../../outputs/sheets/source.ts";
 
 export interface LineWork {
   (model: Model, v: SheetView): ViewLines | undefined;
@@ -35,7 +34,7 @@ export function createLineWork(session: Session): LineWork {
       current = mid;
       cache.clear(); // older model states; `last` keeps them on screen meanwhile
     }
-    const viewKey = JSON.stringify([v.source, v.scope, v.explode ?? 0]);
+    const viewKey = JSON.stringify([v.source, v.scope, sourceExplode(model, v) ?? 0]);
     return { mid, viewKey, key: `${mid}|${viewKey}` };
   };
 
@@ -46,8 +45,8 @@ export function createLineWork(session: Session): LineWork {
     const inFlight = pending.get(key);
     if (inFlight) return inFlight;
     if (!session.geometry) return Promise.reject(new Error("The geometry engine isn't running."));
-    const b = viewBasis(v.source as SheetSource);
-    const { ids: scope, local } = scopeInstances(model, v.scope);
+    const b = sourceBasis(model, v.source);
+    const { ids: scope, local } = sourceInstances(model, v);
     const p = session.geometry
       .viewLines({
         view: {
@@ -57,7 +56,7 @@ export function createLineWork(session: Session): LineWork {
         },
         scope,
         local,
-        explode: v.explode,
+        explode: sourceExplode(model, v),
       })
       .then((l) => {
         last.set(viewKey, l);

@@ -211,3 +211,32 @@ kbd {
   color: var(--c-gray-400);
   font-size: 0.85rem;
 }
+.saved-views {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 30rem;
+}
+.saved-views-new {
+  display: flex;
+  gap: 0.4rem;
+}
+.saved-views-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.saved-views-list li {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto auto;
+  align-items: center;
+  gap: 0.4rem;
+}
+.saved-views-tags {
+  color: var(--c-gray-400);
+  font-size: 0.8rem;
+  text-transform: capitalize;
+}

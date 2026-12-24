@@ -28,6 +28,7 @@ import {
   WebGLRenderer,
   WebGLRenderTarget,
 } from "three";
+import type { Quat, SavedView, Vec3 } from "../model/types.ts";
 import { LAYOUT_VIEWS, type Layout, layoutRects, type Rect } from "./layout.ts";
 import {
   type Basis,
@@ -221,6 +222,30 @@ export class Renderer {
       else this.viewsChanged();
     };
     step();
+  }
+
+  /** A viewport's camera, to save [VIEW-08]. */
+  cameraOf(vp: Viewport): SavedView["camera"] {
+    const f = this.frameOf(vp);
+    return {
+      kind: vp.kind,
+      rotation: vp.q.toArray() as Quat,
+      center: f.center.toArray() as Vec3,
+      unitsPerPx: f.unitsPerPx,
+    };
+  }
+
+  /** Put a saved camera back in a viewport (a standard view's frame is shared) [VIEW-08]. */
+  restoreCamera(vp: Viewport, cam: SavedView["camera"]): void {
+    vp.kind = cam.kind;
+    vp.q.set(...cam.rotation);
+    const frame = {
+      center: new Vector3(...cam.center),
+      unitsPerPx: Math.min(MAX_UNITS_PER_PX, Math.max(MIN_UNITS_PER_PX, cam.unitsPerPx)),
+    };
+    if (isStandard(cam.kind)) this.shared = frame;
+    else vp.own = frame;
+    this.viewsChanged();
   }
 
   frameOf(vp: Viewport): Frame {

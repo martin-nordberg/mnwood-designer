@@ -19,10 +19,10 @@ import type {
   Units,
   Vec2,
 } from "../../model/types.ts";
-import { viewBasis } from "../../render/views.ts";
 import { cutList } from "../cutlist.ts";
 import { paperDims } from "./dims.ts";
 import { defaultPaper, paperSize } from "./paper.ts";
+import { sourceBasis, sourceExplode, sourceInstances } from "./source.ts";
 
 export type SheetSource = StandardViewName | "iso";
 
@@ -106,9 +106,10 @@ export function viewExtent(
   model: Model,
   view: Pick<SheetView, "source" | "scope" | "explode">,
 ): [number, number, number, number] {
-  const b = viewBasis((view.source as SheetSource) ?? "front");
-  const { ids, local } = scopeInstances(model, view.scope);
-  const offsets = view.explode ? explodeOffsets(model, view.explode) : undefined;
+  const b = sourceBasis(model, view.source ?? "front");
+  const { ids, local } = sourceInstances(model, view);
+  const explode = sourceExplode(model, view);
+  const offsets = explode ? explodeOffsets(model, explode) : undefined;
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;

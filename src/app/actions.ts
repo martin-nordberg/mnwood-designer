@@ -141,6 +141,11 @@ const DEFS: Def[] = [
   { id: "view.hiddenLine", label: "Hidden lines", shortcut: "H" },
   { id: "view.textures", label: "Wood grain textures" },
   { id: "view.explode", label: "Exploded view", shortcut: "E" },
+  {
+    id: "view.saved",
+    label: "Saved views…",
+    hint: "Save the view (direction, zoom, parts shown, explode, X-ray) to come back to, or draw on a sheet [VIEW-08]",
+  },
   { id: "view.grain", label: "Grain arrows", shortcut: "G" },
   { id: "view.jointHighlight", label: "Highlight joints" },
   { id: "view.panel.parts", label: "Parts pane" },
@@ -369,6 +374,12 @@ export function createActions(session: Session): ActionRegistry {
           buttons: [{ label: "Done", value: "done", primary: true }],
           dismissValue: "done",
         }),
+      ),
+  });
+  registry.bind("view.saved", {
+    run: () =>
+      void import("../ui/dialogs/savedViews.tsx").then(({ runSavedViewsDialog }) =>
+        runSavedViewsDialog(session),
       ),
   });
   registry.bind("file.settings", {

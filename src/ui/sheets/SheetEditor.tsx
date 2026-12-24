@@ -18,7 +18,7 @@ import {
   updateSheet,
   updateView,
 } from "../../commands/sheetCommands.ts";
-import type { Sheet, SheetAnnotation, SheetView, Vec2 } from "../../model/types.ts";
+import type { Sheet, SheetAnnotation, SheetView, Vec2, ViewId } from "../../model/types.ts";
 import { paperDims } from "../../outputs/sheets/dims.ts";
 import {
   fitScale,
@@ -30,6 +30,7 @@ import {
   viewExtent,
 } from "../../outputs/sheets/layout.ts";
 import { defaultPaper, PAPERS } from "../../outputs/sheets/paper.ts";
+import { sourceExplode } from "../../outputs/sheets/source.ts";
 import { useEdit } from "../properties/fields.tsx";
 import { saveVector, sheetFile, viewFile } from "./exporting.ts";
 import { createLineWork } from "./lineWork.ts";
@@ -71,6 +72,9 @@ export function SheetEditor() {
     const s = sheet();
     if (s) edit.run(updateSheet, { sheet: s.id, changes });
   };
+  /** 0 is kept for a saved view (it would bring its own explode back), else dropped. */
+  const explodeValue = (x: number) =>
+    x > 0 || model().savedViews[view()?.source ?? ""] ? x : undefined;
   const setView = (changes: Partial<Omit<SheetView, "id">>, preview = false) => {
     const s = sheet();
     const v = view();
@@ -642,7 +646,9 @@ export function SheetEditor() {
                       <span>View</span>
                       <select
                         aria-label="View direction"
-                        onChange={(e) => setView({ source: e.currentTarget.value as SheetSource })}
+                        onChange={(e) =>
+                          setView({ source: e.currentTarget.value as SheetSource | ViewId })
+                        }
                       >
                         <For each={SOURCES}>
                           {(o) => (
@@ -651,6 +657,18 @@ export function SheetEditor() {
                             </option>
                           )}
                         </For>
+                        {/* Saved views [VIEW-08]: their direction, parts shown and explode. */}
+                        <Show when={Object.keys(model().savedViews).length}>
+                          <optgroup label="Saved views">
+                            <For each={Object.values(model().savedViews)}>
+                              {(s) => (
+                                <option value={s.id} selected={s.id === v().source}>
+                                  {s.name}
+                                </option>
+                              )}
+                            </For>
+                          </optgroup>
+                        </Show>
                       </select>
                     </label>
                     <label class="pref-row">
@@ -685,7 +703,8 @@ export function SheetEditor() {
                     </label>
                     <div class="pref-row">
                       <span>Exploded</span>
-                      <For each={[viewId()]}>
+                      {/* Re-made per view and source: a saved view brings its own explode. */}
+                      <For each={[`${viewId()}|${v().source}`]}>
                         {() => (
                           <input
                             type="range"
@@ -694,15 +713,15 @@ export function SheetEditor() {
                             max="1.5"
                             step="0.05"
                             ref={(el) => {
-                              el.value = String(untrack(() => v().explode ?? 0));
+                              el.value = String(untrack(() => sourceExplode(model(), v()) ?? 0));
                             }}
                             onInput={(e) => {
                               const x = Number(e.currentTarget.value);
-                              setView({ explode: x > 0 ? x : undefined }, true);
+                              setView({ explode: explodeValue(x) }, true);
                             }}
                             onChange={(e) => {
                               const x = Number(e.currentTarget.value);
-                              setView({ explode: x > 0 ? x : undefined });
+                              setView({ explode: explodeValue(x) });
                             }}
                           />
                         )}

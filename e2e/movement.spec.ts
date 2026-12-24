@@ -1,24 +1,7 @@
+import "./hook.ts";
 import { expect, test } from "@playwright/test";
 
 test.use({ viewport: { width: 1400, height: 1000 } });
-
-/** The test hook's shape, as far as these tests use it. */
-interface Hook {
-  scene?: unknown;
-  session: {
-    store: { current(): Model };
-    problems: { all(): { kind: string; message: string }[] };
-  };
-}
-interface Model {
-  instances: Record<string, { name: string; defId: string }>;
-  definitions: Record<string, { gluedUp?: { boards: number } }>;
-}
-declare global {
-  interface Window {
-    __mnwd?: Hook;
-  }
-}
 
 test("cross-grain warnings follow the moisture range; glue-up and movement [GRAIN-02, 03, 05]", async ({
   page,

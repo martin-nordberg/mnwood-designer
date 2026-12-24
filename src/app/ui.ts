@@ -16,6 +16,7 @@ import type {
   InstId,
   JointTypeId,
   MaterialRef,
+  SavedView,
   Units,
 } from "../model/types.ts";
 import type { SelItem } from "./selection.ts";
@@ -50,7 +51,11 @@ export type ViewRequest =
   | { kind: "fit" }
   | { kind: "fitSelection" }
   /** The active view as a PNG [OUT-21]. */
-  | { kind: "capture"; done: (png: Promise<Blob>) => void };
+  | { kind: "capture"; done: (png: Promise<Blob>) => void }
+  /** The active view's camera, to save [VIEW-08]. */
+  | { kind: "camera"; done: (camera: SavedView["camera"] | undefined) => void }
+  /** Put a saved camera in the active view, or in the given one [VIEW-08]. */
+  | { kind: "restoreCamera"; camera: SavedView["camera"]; viewport?: number };
 
 export function createEmitter<T>() {
   const listeners = new Set<(value: T) => void>();

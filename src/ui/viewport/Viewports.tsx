@@ -18,12 +18,14 @@ import {
 } from "three";
 import { collisionWatcher } from "../../app/collisions.ts";
 import { ActionsContext } from "../../app/context.ts";
+import { restoreView } from "../../app/savedViews.ts";
 import { selKey } from "../../app/selection.ts";
 import { SessionContext } from "../../app/session.ts";
 import { attachNavigation, type NavHost } from "../../input/navigation.ts";
 import { PIE_ITEMS, pieSector } from "../../input/pie.ts";
 import { explodeOffsets } from "../../model/explode.ts";
 import { modelBox, worldBox } from "../../model/transforms.ts";
+import type { ViewId } from "../../model/types.ts";
 import { Highlights } from "../../render/highlight.ts";
 import { type PartHit, Picker } from "../../render/picking.ts";
 import { type Projection, snapshot } from "../../render/projection.ts";
@@ -284,7 +286,11 @@ export function Viewports() {
       else if (req.kind === "fit") r.zoomToFit();
       else if (req.kind === "capture")
         req.done(vp ? r.capture(vp) : Promise.reject(new Error("There is no view to save.")));
-      else if (req.kind === "fitSelection") {
+      else if (req.kind === "camera") req.done(vp ? r.cameraOf(vp) : undefined);
+      else if (req.kind === "restoreCamera") {
+        const target = req.viewport === undefined ? vp : r.getViewports()[req.viewport];
+        if (target) r.restoreCamera(target, req.camera);
+      } else if (req.kind === "fitSelection") {
         const ids = selection.instances();
         r.fitBox(visibleBox(ids.length ? ids : undefined));
       }
@@ -479,13 +485,17 @@ export function Viewports() {
               aria-label={`View ${v.id + 1}`}
               title="Change this view"
               onChange={(e) => {
+                const value = e.currentTarget.value;
+                setActive(v.id);
+                // A saved view [VIEW-08]: its camera here, and its parts, explode and X-ray.
+                if (value.startsWith("saved:")) {
+                  restoreView(session, value.slice(6) as ViewId, v.id);
+                  e.currentTarget.value = v.kind;
+                  return;
+                }
                 const vp = viewportServices()?.renderer.getViewports()[v.id];
                 if (vp)
-                  viewportServices()?.renderer.setView(
-                    vp,
-                    e.currentTarget.value as Exclude<ViewKind, "free">,
-                  );
-                setActive(v.id);
+                  viewportServices()?.renderer.setView(vp, value as Exclude<ViewKind, "free">);
               }}
             >
               <For each={v.kind === "free" ? ["free" as const, ...PICKABLE] : PICKABLE}>
@@ -495,6 +505,13 @@ export function Viewports() {
                   </option>
                 )}
               </For>
+              <Show when={Object.keys(store.model().savedViews).length}>
+                <optgroup label="Saved views">
+                  <For each={Object.values(store.model().savedViews)}>
+                    {(s) => <option value={`saved:${s.id}`}>{s.name}</option>}
+                  </For>
+                </optgroup>
+              </Show>
             </select>
           </div>
         )}
