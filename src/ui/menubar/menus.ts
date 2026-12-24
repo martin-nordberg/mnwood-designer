@@ -121,5 +121,5 @@ export const MENUS: MenuDef[] = [
       "tools.checkModel",
     ],
   },
-  { label: "Help", items: ["help.shortcuts", "-", "help.about"] },
+  { label: "Help", items: ["help.shortcuts", "help.expressKeys", "-", "help.about"] },
 ];

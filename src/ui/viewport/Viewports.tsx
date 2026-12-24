@@ -17,9 +17,11 @@ import {
   Vector3,
 } from "three";
 import { collisionWatcher } from "../../app/collisions.ts";
+import { ActionsContext } from "../../app/context.ts";
 import { selKey } from "../../app/selection.ts";
 import { SessionContext } from "../../app/session.ts";
 import { attachNavigation, type NavHost } from "../../input/navigation.ts";
+import { PIE_ITEMS, pieSector } from "../../input/pie.ts";
 import { explodeOffsets } from "../../model/explode.ts";
 import { modelBox, worldBox } from "../../model/transforms.ts";
 import { Highlights } from "../../render/highlight.ts";
@@ -76,6 +78,7 @@ export const [viewportServices, setViewportServices] = createSignal<ViewportServ
 export function Viewports() {
   const session = useContext(SessionContext);
   const { store, prefs, ui, selection } = session;
+  const actions = useContext(ActionsContext);
   const [views, setViews] = createSignal<{ id: number; kind: ViewKind; rect: Viewport["rect"] }[]>(
     [],
   );
@@ -240,6 +243,23 @@ export function Viewports() {
             y: box.top + y,
             target: hit ? { kind: "inst", id: hit.instId } : undefined,
           });
+        },
+        onPieOpen: (x, y) => {
+          ui.closeContextMenu();
+          const box = r.canvas.getBoundingClientRect();
+          ui.setPie({ x: box.left + x, y: box.top + y, sector: undefined });
+        },
+        onPieMove: (x, y) => {
+          const pie = ui.pie();
+          if (!pie) return;
+          const box = r.canvas.getBoundingClientRect();
+          const sector = pieSector(box.left + x - pie.x, box.top + y - pie.y);
+          if (sector !== pie.sector) ui.setPie({ ...pie, sector });
+        },
+        onPieClose: () => {
+          const item = PIE_ITEMS[ui.pie()?.sector ?? -1];
+          ui.setPie(undefined);
+          if (item) actions.get(item.action).run();
         },
         onLeftDown: (x, y, e) => {
           const p = pointer(x, y, e);

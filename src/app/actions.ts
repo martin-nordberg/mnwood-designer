@@ -225,6 +225,11 @@ const DEFS: Def[] = [
   { id: "tools.drawings", label: "Drawings…" },
   { id: "tools.checkModel", label: "Check model" },
   { id: "help.shortcuts", label: "Shortcuts and pen reference" },
+  {
+    id: "help.expressKeys",
+    label: "ExpressKey card",
+    hint: "Recommended Intuos ExpressKey settings, to print [INPUT-17]",
+  },
   { id: "help.about", label: "About Emmenwood Designer" },
 ];
 

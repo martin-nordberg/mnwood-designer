@@ -107,6 +107,9 @@ export interface UiState {
   /** Parts shown alone; undefined shows everything [VIEW-10]. Not saved, not undoable. */
   isolated: Accessor<ReadonlySet<InstId> | undefined>;
   setIsolated(ids: Iterable<InstId> | undefined): void;
+  /** The open pie menu, centered at client coordinates, and the sector pointed to [INPUT-21]. */
+  pie: Accessor<PieState | undefined>;
+  setPie(state: PieState | undefined): void;
   /** The open context menu, at client coordinates [INPUT-06]. */
   contextMenu: Accessor<ContextMenuState | undefined>;
   openContextMenu(state: ContextMenuState): void;
@@ -115,6 +118,12 @@ export interface UiState {
   notices: Accessor<Notice[]>;
   notify(text: string, level?: Notice["level"]): void;
   dismiss(id: number): void;
+}
+
+export interface PieState {
+  x: number;
+  y: number;
+  sector: number | undefined;
 }
 
 export interface ContextMenuState {
@@ -186,6 +195,7 @@ export function createUiState(units: Units): UiState {
   const [notices, setNotices] = createSignal<Notice[]>([]);
   const [hover, setHover] = createSignal<SelItem | undefined>(undefined);
   const [contextMenu, setContextMenu] = createSignal<ContextMenuState | undefined>(undefined);
+  const [pie, setPie] = createSignal<PieState | undefined>(undefined);
   const [cursor, setCursor] = createSignal<[number, number, number] | undefined>(undefined);
   const [isolated, setIsolated] = createSignal<ReadonlySet<InstId> | undefined>(undefined);
   let nextNotice = 1;
@@ -220,6 +230,8 @@ export function createUiState(units: Units): UiState {
     viewRequests: createEmitter<ViewRequest>(),
     prompt,
     setPrompt: (t) => setPrompt(t),
+    pie,
+    setPie: (s) => setPie(() => s),
     contextMenu,
     openContextMenu: (c) => setContextMenu(() => c),
     closeContextMenu: () => setContextMenu(undefined),

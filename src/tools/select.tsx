@@ -14,6 +14,7 @@ import {
   movingSet,
   stretchLimiter,
 } from "../collision/limits.ts";
+import { pressureScale } from "../input/pie.ts";
 import { formatForSettings } from "../model/format.ts";
 import { faceWorld } from "../model/transforms.ts";
 import type { Model } from "../model/types.ts";
@@ -50,6 +51,8 @@ interface HandleDrag {
   vp: number;
   start: P2;
   last: P2;
+  /** Where the drag has got to: the pointer's path, scaled down under light pressure [INPUT-20]. */
+  at: P2;
   angle: number;
   unitsPerPx: number;
   view: { right: number[]; up: number[]; dir: number[] };
@@ -200,6 +203,7 @@ export function selectTool(ctx: ToolContext): Tool {
           vp: p.vp.id,
           start: g.local,
           last: g.local,
+          at: g.local,
           angle: 0,
           unitsPerPx: g.proj.unitsPerPx,
           view: { right: g.proj.right, up: g.proj.up, dir: g.proj.dir },
@@ -214,17 +218,24 @@ export function selectTool(ctx: ToolContext): Tool {
       if (drag) {
         const vp = ctx.renderer.getViewports()[drag.vp];
         if (!vp) return;
-        const now = { x: p.x - vp.rect.x, y: p.y - vp.rect.y };
+        const real = { x: p.x - vp.rect.x, y: p.y - vp.rect.y };
+        const k =
+          p.pointerType === "pen" && prefs.current().pressureFine ? pressureScale(p.pressure) : 1;
         if (drag.glyph.kind === "rotate") {
           const c = drag.glyph.base;
           const a0 = Math.atan2(-(drag.last.y - c.y), drag.last.x - c.x);
-          const a1 = Math.atan2(-(now.y - c.y), now.x - c.x);
+          const a1 = Math.atan2(-(real.y - c.y), real.x - c.x);
           let d = a1 - a0;
           if (d > Math.PI) d -= 2 * Math.PI;
           if (d < -Math.PI) d += 2 * Math.PI;
-          drag.angle += d;
+          drag.angle += d * k;
         }
-        drag.last = now;
+        drag.at = {
+          x: drag.at.x + (real.x - drag.last.x) * k,
+          y: drag.at.y + (real.y - drag.last.y) * k,
+        };
+        drag.last = real;
+        const now = drag.at;
         apply(
           dragCommand({
             model: drag.model,

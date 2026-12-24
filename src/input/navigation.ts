@@ -7,6 +7,7 @@
  *   wheel                  zoom toward the cursor
  *   left click             select (a press that moves less than the jitter threshold)
  *   right click            context menu
+ *   right drag             pie menu: flick toward a tool and release [INPUT-21]
  *
  * The Wacom Intuos pen sends the same events: tip = left, side switches = middle / right.
  */
@@ -56,6 +57,11 @@ export interface NavigationCallbacks<H> {
   /** A click (a press that moved less than the jitter threshold), with its position. */
   onSelect?(hit: H | undefined, x: number, y: number, e: PointerEvent): void;
   onContextMenu?(hit: H | undefined, x: number, y: number): void;
+  /** A right press dragged past the jitter threshold: the pie opens at the press [INPUT-21]. */
+  onPieOpen?(x: number, y: number): void;
+  onPieMove?(x: number, y: number): void;
+  /** The right button came up: pick what the pie points to. */
+  onPieClose?(x: number, y: number): void;
   onActiveViewport?(vp: Viewport): void;
 }
 
@@ -115,6 +121,19 @@ export function attachNavigation<H>(
       callbacks.onContextMenu?.(host.pick?.(p.x, p.y), p.x, p.y);
     },
   });
+  // A right press: a drag becomes a pie; otherwise the context menu, once it's released (the
+  // browser's contextmenu event comes at the press on Linux, at the release on Windows).
+  let right:
+    | {
+        id: number;
+        x: number;
+        y: number;
+        type: string;
+        pie: boolean;
+        menu?: { x: number; y: number };
+      }
+    | undefined;
+  let skipMenu = false;
   let pointerInside = false;
   let altUsed = false;
   let active: Viewport | undefined;
@@ -165,6 +184,10 @@ export function attachNavigation<H>(
       presses.down(e);
       canvas.setPointerCapture(e.pointerId);
       callbacks.onLeftDown?.(p.x, p.y, e);
+    } else if (e.button === 2 && callbacks.onPieOpen) {
+      right = { id: e.pointerId, x: p.x, y: p.y, type: e.pointerType, pie: false };
+      skipMenu = false;
+      canvas.setPointerCapture(e.pointerId);
     }
     report(e);
   };
@@ -181,6 +204,18 @@ export function attachNavigation<H>(
         host.zoom(gesture.vp, Math.exp(-dy * ZOOM_PER_PX), gesture.anchor);
       else host.orbit(gesture.vp, -dx * ORBIT_RADIANS_PER_PX, dy * ORBIT_RADIANS_PER_PX);
       host.renderContinuously(250);
+      return;
+    }
+    if (right && e.pointerId === right.id) {
+      const p = local(e);
+      const jitter = (opts.jitter ?? ((t) => (t === "pen" ? opts.jitterPen : opts.jitterMouse)))(
+        right.type,
+      );
+      if (!right.pie && Math.hypot(p.x - right.x, p.y - right.y) > Math.max(jitter, 6)) {
+        right.pie = true;
+        callbacks.onPieOpen?.(right.x, right.y);
+      }
+      if (right.pie) callbacks.onPieMove?.(p.x, p.y);
       return;
     }
     const press = presses.move(e);
@@ -205,7 +240,18 @@ export function attachNavigation<H>(
   };
 
   const onPointerUp = (e: PointerEvent) => {
-    if (gesture && e.button === 1) {
+    if (right && e.button === 2 && e.pointerId === right.id) {
+      const r = right;
+      right = undefined;
+      const p = local(e);
+      if (r.pie) {
+        callbacks.onPieClose?.(p.x, p.y);
+        skipMenu = true; // Windows sends contextmenu after this
+      } else if (r.menu) {
+        skipMenu = true;
+        callbacks.onContextMenu?.(host.pick?.(r.menu.x, r.menu.y), r.menu.x, r.menu.y);
+      }
+    } else if (gesture && e.button === 1) {
       gesture = undefined;
     } else if (e.button === 0) {
       const press = presses.up(e);
@@ -225,6 +271,8 @@ export function attachNavigation<H>(
   };
 
   const onPointerCancel = () => {
+    if (right?.pie) callbacks.onPieClose?.(Number.NaN, Number.NaN);
+    right = undefined;
     gesture = undefined;
     if (presses.current()) callbacks.onLeftCancel?.();
     presses.cancel();
@@ -246,6 +294,15 @@ export function attachNavigation<H>(
   const onContextMenu = (e: MouseEvent) => {
     e.preventDefault(); // our own menu instead of the browser's [INPUT-06, INPUT-07]
     const p = local(e);
+    // Mid-press (Linux): wait for the release, which may turn out to be a pie.
+    if (right) {
+      if (!right.pie) right.menu = p;
+      return;
+    }
+    if (skipMenu) {
+      skipMenu = false;
+      return;
+    }
     callbacks.onContextMenu?.(host.pick?.(p.x, p.y), p.x, p.y);
   };
 
