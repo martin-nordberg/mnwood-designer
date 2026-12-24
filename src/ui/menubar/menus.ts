@@ -116,6 +116,7 @@ export const MENUS: MenuDef[] = [
       "tools.cutList",
       "tools.hardwareList",
       "tools.roughList",
+      "tools.cutting",
       "tools.drawings",
       "tools.palettes",
       "tools.library",

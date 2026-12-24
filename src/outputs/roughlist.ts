@@ -18,6 +18,8 @@ export interface RoughRow {
   name: string;
   qty: number;
   species: string;
+  /** The species' catalog ID (what the stock inventory names). */
+  speciesId: string;
   /** Rough length and width, and the nominal thickness, in model units. */
   length: number;
   width: number;
@@ -143,6 +145,7 @@ export function roughList(model: Model): RoughList {
       name: r.name,
       qty: r.qty,
       species: materialInfo(def.material).name,
+      speciesId: def.material.id,
       length,
       width,
       thickness: nominal.thickness,

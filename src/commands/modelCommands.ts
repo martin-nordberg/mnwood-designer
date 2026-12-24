@@ -1,6 +1,6 @@
 /** Commands on model-level data: metadata and settings [MODEL-10, MEAS-04]. */
 
-import type { ModelMeta, ModelSettings, Vec3 } from "../model/types.ts";
+import type { ModelMeta, ModelSettings, StockInventory, Vec3 } from "../model/types.ts";
 import { defineCommand } from "./command.ts";
 
 export const setMeta = defineCommand<Partial<Pick<ModelMeta, "title" | "description" | "notes">>>({
@@ -30,6 +30,27 @@ export const setUcsOrigin = defineCommand<{ origin: Vec3 }>({
   apply(draft, args) {
     if (!args.origin.every(Number.isFinite)) return { error: "The origin must be a point." };
     draft.ucsOrigin = [args.origin[0], args.origin[1], args.origin[2]];
+    return undefined;
+  },
+});
+
+/** Replace the stock inventory [OUT-10]: boards and sheets on hand, the kerf, how sheets are cut. */
+export const setStock = defineCommand<{ stock: StockInventory; what?: string }>({
+  id: "model.setStock",
+  label: (a) => a.what ?? "Edit stock",
+  apply(draft, args) {
+    const s = args.stock;
+    const bad = [...s.boards, ...s.sheets].some(
+      (b) =>
+        !(b.length > 0) ||
+        !(b.thickness > 0) ||
+        ("width" in b && b.width !== undefined && !(b.width > 0)) ||
+        !(Number.isInteger(b.count) && b.count >= 0),
+    );
+    if (bad || !(s.kerf >= 0)) return { error: "Stock needs positive sizes and whole counts." };
+    draft.stock = structuredClone(s);
+    if (!draft.stock.sheetCuts) delete draft.stock.sheetCuts;
+    for (const b of draft.stock.boards) if (b.width === undefined) delete b.width;
     return undefined;
   },
 });

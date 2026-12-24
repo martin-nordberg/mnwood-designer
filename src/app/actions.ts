@@ -221,6 +221,11 @@ const DEFS: Def[] = [
     hint: "Hinges, pulls, slides, screws, tabletop fasteners, shelf pins, casters [HW-01]",
   },
   { id: "tools.roughList", label: "Rough lumber…" },
+  {
+    id: "tools.cutting",
+    label: "Stock and cutting diagrams…",
+    hint: "The boards and sheets on hand, and the parts laid out on them [OUT-10]",
+  },
   { id: "tools.palettes", label: "Paint palettes…" },
   {
     id: "tools.library",
@@ -427,6 +432,18 @@ export function createActions(session: Session): ActionRegistry {
           title: "Rough lumber",
           wide: true,
           body: () => RoughListView({ session }),
+          buttons: [{ label: "Close", value: "close", primary: true }],
+          dismissValue: "close",
+        }),
+      ),
+  });
+  registry.bind("tools.cutting", {
+    run: () =>
+      void import("../ui/dialogs/cutting.tsx").then(({ CuttingView }) =>
+        session.dialogs.ask({
+          title: "Stock and cutting diagrams",
+          wide: true,
+          body: () => CuttingView({ session }),
           buttons: [{ label: "Close", value: "close", primary: true }],
           dismissValue: "close",
         }),

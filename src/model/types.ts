@@ -407,6 +407,8 @@ export interface StockInventory {
   boards: { species: string; thickness: number; length: number; width?: number; count: number }[];
   sheets: { material: string; thickness: number; length: number; width: number; count: number }[];
   kerf: number;
+  /** How sheets are broken down: full-length rips first (the default) or crosscuts first. */
+  sheetCuts?: "rip" | "crosscut";
 }
 
 // ---- Model ----------------------------------------------------------------------------------

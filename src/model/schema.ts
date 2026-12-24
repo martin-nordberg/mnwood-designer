@@ -345,6 +345,7 @@ const modelObject = v.object({
       }),
     ),
     kerf: nonNeg,
+    sheetCuts: v.optional(v.picklist(["rip", "crosscut"])),
   }),
   parameters: v.optional(
     v.array(

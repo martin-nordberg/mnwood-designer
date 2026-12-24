@@ -513,3 +513,33 @@
 .align-ops label.disabled {
   opacity: 0.5;
 }
+
+/* Cutting diagrams [OUT-10] */
+.cutting .cd-stock-table td {
+  vertical-align: middle;
+}
+.cd-count {
+  width: 4.5rem;
+}
+.cd-stock-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0.5rem 0 1rem;
+}
+.cd-setting {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.cd-figure {
+  margin: 0.5rem 0;
+  padding: 0.25rem;
+  border-radius: 4px;
+  background: #fbf8f2;
+}
+.cd-figure svg {
+  max-width: 100%;
+  height: auto;
+}
