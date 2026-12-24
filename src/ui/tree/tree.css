@@ -132,7 +132,7 @@
 }
 
 /* Assemblies and drag and drop [ORG-01] */
-.tree-asm .tree-name {
+.tree-row.tree-asm .tree-name {
   font-weight: 600;
 }
 .tree-asm-icon {

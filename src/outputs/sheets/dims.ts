@@ -7,6 +7,7 @@
 
 import { Vector3 } from "three";
 import { autoDimensions, dimPoints, isStandardView, stackRows } from "../../dims/auto.ts";
+import { jointDimensions } from "../../dims/jointDims.ts";
 import { formatForSettings } from "../../model/format.ts";
 import type { Model, SheetView, StandardViewName, Vec2 } from "../../model/types.ts";
 import { viewBasis } from "../../render/views.ts";
@@ -52,10 +53,16 @@ export function paperDims(model: Model, v: SheetView): PaperDim[] {
   const src = dimModel(model, v);
   if (!src) return [];
   const view = v.source as StandardViewName;
-  const dims = autoDimensions(src.model, view, src.ids).filter(
+  // Detail views also dimension the part's joinery, from the whole model (the joints need
+  // the parts they join) in the part's own frame [OUT-03].
+  const local = scopeInstances(model, v.scope).local;
+  const part = [...src.ids][0];
+  const joinery = local && part ? jointDimensions(model, part, view) : [];
+  const dims = [...autoDimensions(src.model, view, src.ids), ...joinery].filter(
     (d) => !v.dimOverrides[d.key]?.deleted,
   );
-  const rows = stackRows(dims);
+  // Labels are about 0.5″ wide on paper: no two closer than that share a row.
+  const rows = stackRows(dims, inch(model, 0.5) / v.scale);
   const b = viewBasis(view);
   const e = viewExtent(model, v);
   const cx = (e[0] + e[2]) / 2;
@@ -96,7 +103,7 @@ export function paperDims(model: Model, v: SheetView): PaperDim[] {
         y: (la[1] + lb[1]) / 2 + up[1] * size * 0.45,
         angle,
       },
-      label: `${d.prefix ?? ""}${formatForSettings(d.value, model.settings)}`,
+      label: `${d.prefix ?? ""}${formatForSettings(d.value, model.settings, { joinery: d.kind === "joint" })}`,
     };
   });
 }

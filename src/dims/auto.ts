@@ -35,7 +35,8 @@ export type Drive =
 
 export interface AutoDim {
   key: string;
-  kind: "overall" | "size" | "gap";
+  /** "joint": joinery on a detail view, at joinery precision [OUT-03]. */
+  kind: "overall" | "size" | "gap" | "joint";
   /** The world axis measured, from `from` to `to` along it. */
   axis: Axis3;
   from: number;
@@ -233,9 +234,10 @@ export function dimPoints(dim: AutoDim, view: StandardViewName): [Vector3, Vecto
 
 /**
  * Stack dimensions in rows away from the geometry, shortest first, so none overlap on the same
- * baseline [DIM-13]. Returns the row of each dimension by key.
+ * baseline [DIM-13]. A short dimension counts as at least `minWidth` wide (its text, in model
+ * units), so neighbours' labels don't collide. Returns the row of each dimension by key.
  */
-export function stackRows(dims: readonly AutoDim[]): Map<string, number> {
+export function stackRows(dims: readonly AutoDim[], minWidth = 0): Map<string, number> {
   const rows = new Map<string, number>();
   const placed = new Map<string, [number, number][][]>();
   const order = [...dims].filter((x) => x.side !== 0).sort((a, b) => a.value - b.value);
@@ -243,7 +245,10 @@ export function stackRows(dims: readonly AutoDim[]): Map<string, number> {
     const line = `${dim.axis}:${dim.side}:${dim.acrossAxis}:${dim.across.toFixed(3)}`;
     const lanes = placed.get(line) ?? [];
     let row = 0;
-    const span: [number, number] = [Math.min(dim.from, dim.to), Math.max(dim.from, dim.to)];
+    const lo = Math.min(dim.from, dim.to);
+    const hi = Math.max(dim.from, dim.to);
+    const grow = Math.max(0, minWidth - (hi - lo)) / 2;
+    const span: [number, number] = [lo - grow, hi + grow];
     while (lanes[row]?.some(([a, b]) => span[0] < b - 1e-6 && span[1] > a + 1e-6)) row++;
     const lane = lanes[row] ?? [];
     lane.push(span);

@@ -83,13 +83,29 @@ describe("default sheet set [OUT-01, design §13.4]", () => {
       }
   });
 
-  test("details: three views of each unique part, four parts to a sheet", () => {
+  test("details: three views of each unique part, up to four to a sheet", () => {
     const m = bookcase();
     const sheets = defaultSheets(m);
     const parts = cutList(m).filter((r) => r.kind === "part").length;
     const details = sheets.filter((s) => s.id.startsWith("detail-"));
-    expect(details).toHaveLength(Math.ceil(parts / 4));
+    expect(details.length).toBeGreaterThanOrEqual(Math.ceil(parts / 4));
     expect(details.flatMap((s) => s.views)).toHaveLength(parts * 3);
+    for (const s of details) expect(s.views.length).toBeLessThanOrEqual(12);
+  });
+
+  test("a part with joinery gets room: 1:4 or larger, or a full-width row [OUT-03]", () => {
+    const m = bookcase();
+    const details = defaultSheets(m).filter((s) => s.id.startsWith("detail-"));
+    const jointed = new Set(
+      Object.values(m.joints).flatMap((j) =>
+        [j.host.inst, j.guest.inst].map((i) => m.instances[i]?.defId),
+      ),
+    );
+    // 1:4 or larger; or else a full-width half sheet or a whole one (a long part can't do
+    // better), shared with one other part at most.
+    for (const s of details)
+      for (const v of s.views)
+        if (jointed.has(v.scope) && v.scale < 1 / 4) expect(s.views.length).toBeLessThanOrEqual(6);
   });
 
   test("an empty model has no sheets", () => {

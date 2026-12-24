@@ -21,6 +21,7 @@ import type {
 } from "../../model/types.ts";
 import { viewBasis } from "../../render/views.ts";
 import { cutList } from "../cutlist.ts";
+import { paperDims } from "./dims.ts";
 import { defaultPaper, paperSize } from "./paper.ts";
 
 export type SheetSource = StandardViewName | "iso";
@@ -156,10 +157,13 @@ function threeViews(
   idPrefix: string,
   scope: string,
   area: [number, number, number, number],
-  options: { iso?: boolean; explodeIso?: number } = {},
+  options: { iso?: boolean; explodeIso?: number; dimRoom?: number } = {},
 ): SheetView[] {
   const units = model.settings.units;
-  const gap = inch(units, 0.9); // room for dimensions between views
+  const gap = inch(units, options.dimRoom ?? 0.9); // room for dimensions between views
+  // With extra room asked for, keep a third of a gap clear around the block too (dimensions stack
+  // outward from the views on every side).
+  const margin = options.dimRoom ? gap / 3 : 0;
   const ext = (source: SheetSource, explode?: number) =>
     viewExtent(model, { source, scope, explode });
   const [fw, fh] = sizeOf(ext("front"));
@@ -170,14 +174,15 @@ function threeViews(
   const s = fitScale(
     fw + rw * (1 + isoRoom),
     fh + th,
-    aw - gap * (options.iso ? 2 : 1),
-    ah - gap,
+    aw - gap * (options.iso ? 2 : 1) - 2 * margin,
+    ah - gap - 2 * margin,
     units,
   );
-  const blockW = (fw + rw) * s + gap;
-  const blockH = (fh + th) * s + gap;
-  const left = ax + Math.max(0, (aw - blockW - (options.iso ? rw * s * isoRoom + gap : 0)) / 2);
-  const bottom = ay + ah - Math.max(0, (ah - blockH) / 2);
+  const blockW = (fw + rw) * s + gap + 2 * margin;
+  const blockH = (fh + th) * s + gap + 2 * margin;
+  const left =
+    ax + margin + Math.max(0, (aw - blockW - (options.iso ? rw * s * isoRoom + gap : 0)) / 2);
+  const bottom = ay + ah - margin - Math.max(0, (ah - blockH) / 2);
   const view = (
     id: string,
     source: SheetSource,
@@ -245,31 +250,112 @@ export function defaultSheets(model: Model): Sheet[] {
     const def = model.instances[row.insts[0] ?? ""]?.defId;
     if (def && !defs.includes(def)) defs.push(def);
   }
-  for (let i = 0; i < defs.length; i += 4) {
-    const sheet: Sheet = {
-      ...base,
-      id: `detail-${i / 4 + 1}`,
-      name: `Details ${i / 4 + 1}`,
-      views: [],
-    };
-    const [ax, ay, aw, ah] = sheetRegions(sheet, units).area;
-    const group = defs.slice(i, i + 4);
-    const cols = group.length > 1 ? 2 : 1;
-    const rows = group.length > 2 ? 2 : 1;
-    group.forEach((def, k) => {
-      const cw = aw / cols;
-      const ch = ah / rows;
-      const cell: [number, number, number, number] = [
-        ax + (k % cols) * cw,
-        ay + Math.floor(k / cols) * ch,
-        cw,
-        ch,
-      ];
-      sheet.views.push(...threeViews(model, `${sheet.id}-${def}`, def, cell));
+  // A part with joinery gets the smallest cell (a quarter, a full-width half, or the whole
+  // sheet) that draws it at 1:4 (1:5 metric) or larger, so its joint dimensions stay legible.
+  const area0 = sheetRegions(base, units).area;
+  const [ax, ay, aw, ah] = area0;
+  const minScale = units === "in" ? 1 / 4 : 1 / 5;
+  const jointed = (def: DefId) =>
+    Object.values(model.joints).some(
+      (j) =>
+        model.instances[j.host.inst]?.defId === def || model.instances[j.guest.inst]?.defId === def,
+    );
+  // Joint dimensions stack more rows around a part: leave them more room.
+  const room = (def: DefId) => ({ dimRoom: jointed(def) ? 1.2 : 0.9 });
+  const cellScale = (def: DefId, cw: number, ch: number) =>
+    threeViews(model, "probe", def, [0, 0, cw, ch], room(def))[0]?.scale ?? 1;
+  const need = (def: DefId): 1 | 2 | 4 => {
+    if (!jointed(def) || cellScale(def, aw / 2, ah / 2) >= minScale - 1e-9) return 1;
+    if (cellScale(def, aw, ah / 2) >= minScale - 1e-9) return 2;
+    return cellScale(def, aw, ah) > cellScale(def, aw, ah / 2) + 1e-9 ? 4 : 2;
+  };
+  type Row = { half: boolean; defs: DefId[] };
+  const pages: Row[][] = [];
+  let page: Row[] = [];
+  const newPage = () => {
+    if (page.length) pages.push(page);
+    page = [];
+  };
+  for (const def of defs) {
+    const n = need(def);
+    const last = page[page.length - 1];
+    if (n === 1) {
+      if (last && !last.half && last.defs.length === 1) last.defs.push(def);
+      else {
+        if (page.length >= 2) newPage();
+        page.push({ half: false, defs: [def] });
+      }
+    } else if (n === 2) {
+      if (page.length >= 2) newPage();
+      page.push({ half: true, defs: [def] });
+    } else {
+      newPage();
+      page.push({ half: true, defs: [def] }, { half: true, defs: [] });
+      newPage();
+    }
+  }
+  newPage();
+  pages.forEach((rows, p) => {
+    const sheet: Sheet = { ...base, id: `detail-${p + 1}`, name: `Details ${p + 1}`, views: [] };
+    const whole = rows.length === 2 && rows[1]?.defs.length === 0;
+    const rowH = whole ? ah : ah / 2;
+    rows.forEach((row, r) => {
+      row.defs.forEach((def, k) => {
+        const cw = row.half ? aw : aw / 2;
+        const cell: [number, number, number, number] = [ax + k * cw, ay + r * rowH, cw, rowH];
+        const views = threeViews(model, `${sheet.id}-${def}`, def, cell, room(def));
+        sheet.views.push(...keepInside(model, views, cell));
+      });
     });
     sheets.push(sheet);
-  }
+  });
   return sheets;
+}
+
+/**
+ * Shift a block of views so the views and their dimensions lie inside `cell` (or centered on
+ * it, when they're bigger): dimensions stack outward by an amount only known once laid out.
+ */
+function keepInside(
+  model: Model,
+  views: SheetView[],
+  cell: [number, number, number, number],
+): SheetView[] {
+  const lo = [Infinity, Infinity];
+  const hi = [-Infinity, -Infinity];
+  const add = (x: number, y: number) => {
+    lo[0] = Math.min(lo[0] ?? 0, x);
+    lo[1] = Math.min(lo[1] ?? 0, y);
+    hi[0] = Math.max(hi[0] ?? 0, x);
+    hi[1] = Math.max(hi[1] ?? 0, y);
+  };
+  const text = inch(model.settings.units, 0.15);
+  for (const v of views) {
+    const e = viewExtent(model, v);
+    const w = ((e[2] - e[0]) * v.scale) / 2;
+    const h = ((e[3] - e[1]) * v.scale) / 2;
+    add(v.position[0] - w, v.position[1] - h);
+    add(v.position[0] + w, v.position[1] + h);
+    for (const d of paperDims(model, v)) {
+      for (const p of [d.la, d.lb]) add(p[0], p[1]);
+      add(d.text.x - text, d.text.y - text);
+      add(d.text.x + text, d.text.y + text);
+    }
+  }
+  const shift = (k: 0 | 1) => {
+    const start = cell[k];
+    const size = cell[k + 2] ?? 0;
+    const a = lo[k] ?? 0;
+    const b = hi[k] ?? 0;
+    if (b - a > size) return start + (size - (b - a)) / 2 - a;
+    if (a < start) return start - a;
+    if (b > start + size) return start + size - b;
+    return 0;
+  };
+  const dx = shift(0);
+  const dy = shift(1);
+  if (!dx && !dy) return views;
+  return views.map((v) => ({ ...v, position: [v.position[0] + dx, v.position[1] + dy] as Vec2 }));
 }
 
 /** The model's sheets: its own, or the default set until it has any [OUT-01]. */
