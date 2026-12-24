@@ -543,3 +543,14 @@
   max-width: 100%;
   height: auto;
 }
+
+/* Turned parts [PART-04] */
+.turning-square {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+}
+.turning-remove {
+  align-self: flex-start;
+}

@@ -12,7 +12,7 @@
  */
 
 import { Vector3 } from "three";
-import { bodySize, faceWorld, worldMatrix } from "../model/transforms.ts";
+import { bodySize, faceWorld, oneAcross, worldMatrix } from "../model/transforms.ts";
 import type { Axis, FaceName, InstId, Model } from "../model/types.ts";
 import { defineCommand } from "./command.ts";
 import { moveBy, setSize } from "./partCommands.ts";
@@ -113,8 +113,8 @@ export function planStretch(model: Model, inst: InstId, face: FaceName): Stretch
       plan.blocked = `${name} is joined on both sides but isn't square to the stretch, so it can't stretch with it.`;
       continue;
     }
-    if (def?.kind === "cylinder" && along.axis !== "L") {
-      plan.blocked = `${name} is a cylinder joined on both sides; it can't stretch across its diameter.`;
+    if (def && oneAcross(def.kind) && along.axis !== "L") {
+      plan.blocked = `${name} is round (or turned) and joined on both sides; it can't stretch across.`;
       continue;
     }
     plan.stretches.push({ inst: q, face: along.face });

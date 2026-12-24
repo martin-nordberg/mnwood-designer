@@ -8,7 +8,7 @@ import { Vector3 } from "three";
 import type { Command } from "../commands/command.ts";
 import { moveBy, rotateAbout, setSize } from "../commands/partCommands.ts";
 import { stretchFace } from "../commands/propagate.ts";
-import { bodySize, faceAxis, faceSign } from "../model/transforms.ts";
+import { bodySize, faceAxis, faceSign, oneAcross } from "../model/transforms.ts";
 import type { Axis, Model, Vec3 } from "../model/types.ts";
 import type { Guide } from "../snapping/snap.ts";
 import type { P2 } from "./boxSelect.ts";
@@ -141,13 +141,13 @@ export function stretchTo(
   const raw = size0 + delta;
   const value = Math.max(step > 0 ? step : 1e-3, step > 0 ? snapTo(raw, step) : raw);
   // Cylinder diameters resize alone; lengths and box sizes carry the parts joined at the face.
-  const round = def.kind === "cylinder" && axis !== "L";
+  const round = oneAcross(def.kind) && axis !== "L";
   return {
     command: round ? setSize : stretchFace,
     args: round
       ? { inst: g.spec.inst, axis, value, fixed: faceSign(g.spec.face) > 0 ? "-" : "+" }
       : { inst: g.spec.inst, face: g.spec.face, value },
-    what: def.kind === "cylinder" && axis !== "L" ? "Diameter" : AXIS_LABEL[axis],
+    what: round ? (def.kind === "turned" ? "Blank size" : "Diameter") : AXIS_LABEL[axis],
     value,
   };
 }

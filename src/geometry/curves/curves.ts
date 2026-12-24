@@ -215,3 +215,17 @@ export function convertSeg(seg: CurveSeg, from: P, kind: CurveSeg["kind"]): Curv
   if (kind === "arc") return { kind, via: via[Math.floor(via.length / 2)] ?? mid, to: seg.to };
   return { kind, via: via.length ? via : [mid], to: seg.to };
 }
+
+/** The curve with every point (ends and through-points) mapped by `f`. */
+export function mapCurve(curve: Curve2D, f: (p: Vec2) => Vec2): Curve2D {
+  return {
+    start: f(curve.start),
+    segs: curve.segs.map((s) =>
+      s.kind === "line"
+        ? { kind: "line", to: f(s.to) }
+        : s.kind === "arc"
+          ? { kind: "arc", via: f(s.via), to: f(s.to) }
+          : { kind: "fair", via: s.via.map(f), to: f(s.to) },
+    ),
+  };
+}

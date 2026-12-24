@@ -74,9 +74,11 @@ export function cutList(model: Model): CutRow[] {
     const def = first && model.definitions[first.defId];
     if (!first || !def) continue;
     const overall = overallSize(model, first.id);
-    // A cylinder's width and thickness are its diameter.
+    // A cylinder's width and thickness are its diameter; a turning's, its square blank.
     const [length, w, t] =
-      def.kind === "cylinder" ? [overall[0], bodySize(def)[1], bodySize(def)[2]] : overall;
+      def.kind === "cylinder" || def.kind === "turned"
+        ? [overall[0], bodySize(def)[1], bodySize(def)[2]]
+        : overall;
     const labels = [...new Set(insts.map((i) => model.instances[i]?.label).filter(Boolean))];
     parts.push({
       kind: "part",

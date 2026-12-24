@@ -6,7 +6,13 @@
  */
 
 import { Box3, Matrix3, Vector3 } from "three";
-import { faceCenterLocal, faceNormalLocal, worldBox, worldMatrix } from "../model/transforms.ts";
+import {
+  faceCenterLocal,
+  faceNormalLocal,
+  oneAcross,
+  worldBox,
+  worldMatrix,
+} from "../model/transforms.ts";
 import { FACE_NAMES, type FaceName, type InstId, type Model } from "../model/types.ts";
 import { type Projection, project } from "../render/projection.ts";
 import type { P2 } from "./boxSelect.ts";
@@ -74,7 +80,7 @@ export function handleSet(model: Model, insts: readonly InstId[]): HandleSet | u
       const nm = new Matrix3().getNormalMatrix(m);
       for (const face of FACE_NAMES) {
         // A cylinder's diameter has one handle per side, on W.
-        if (def.kind === "cylinder" && face[0] === "T") continue;
+        if (oneAcross(def.kind) && face[0] === "T") continue;
         stretch.push({
           kind: "stretch",
           inst: id,

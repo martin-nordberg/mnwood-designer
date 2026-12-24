@@ -18,7 +18,8 @@ import {
 
 /** The bench uses boards only. */
 function boxShape(def: PartDefinition): BoardShape {
-  if (def.kind === "cylinder") throw new Error("bench evaluator: boards only");
+  if (def.kind === "cylinder" || def.kind === "turned")
+    throw new Error("bench evaluator: boards only");
   return def.shape;
 }
 

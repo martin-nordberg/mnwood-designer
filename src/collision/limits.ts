@@ -13,6 +13,7 @@ import {
   bodySize,
   faceWorld,
   localBox,
+  oneAcross,
   resolvedPlacement,
   worldMatrix,
 } from "../model/transforms.ts";
@@ -346,7 +347,7 @@ export function sizeLimit(model: Model, inst: InstId, axis: "L" | "W" | "T"): nu
   const size = bodySize(def);
   const now = size[{ L: 0, W: 1, T: 2 }[axis]] ?? 0;
   const reach = Math.max(now * 4, model.settings.units === "in" ? 48 : 1200);
-  if (def.kind !== "cylinder" || axis === "L") {
+  if (!oneAcross(def.kind) || axis === "L") {
     // Carrying the parts joined at the face [PARAM-03].
     const free = stretchLimiter(model, inst, `${axis}+`)(reach);
     return free >= reach - 1e-9 ? undefined : now + free;

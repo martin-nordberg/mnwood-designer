@@ -8,6 +8,7 @@
 import type { Command } from "../commands/command.ts";
 import { moveBy, setSize } from "../commands/partCommands.ts";
 import { stretchFace } from "../commands/propagate.ts";
+import { oneAcross } from "../model/transforms.ts";
 import type { Model, Vec3 } from "../model/types.ts";
 import type { AutoDim } from "./auto.ts";
 
@@ -28,7 +29,7 @@ export function drivenCommand(model: Model, dim: AutoDim, value: number): Driven
     const def = inst && model.definitions[inst.defId];
     if (!def) return { ok: false, message: "That part no longer exists." };
     const axis = drive.face[0] as "L" | "W" | "T";
-    if (def.kind === "cylinder" && axis !== "L")
+    if (oneAcross(def.kind) && axis !== "L")
       return {
         ok: true,
         command: setSize,

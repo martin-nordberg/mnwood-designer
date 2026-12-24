@@ -422,7 +422,11 @@ export function evaluatePart(k: Kernel, inputs: EvalInputs): EvaluatedPart {
       return failed();
     }
     const mesh = k.toMesh(solid);
-    classifyBlankFaces(mesh, inputs.part.kind === "cylinder");
+    classifyBlankFaces(
+      mesh,
+      inputs.part.kind === "cylinder" ? "round" : inputs.part.kind === "turned" ? "curved" : "box",
+      size,
+    );
     const b = k.bounds(solid);
     return {
       mesh,
@@ -452,7 +456,16 @@ export function evaluatePart(k: Kernel, inputs: EvalInputs): EvaluatedPart {
 }
 
 /** Split blank triangles into named faces by their local normal. */
-function classifyBlankFaces(mesh: MeshData, cylinder: boolean): void {
+/**
+ * Name the blank's triangles by the box face they lie on. A cylinder's round side, and any
+ * triangle of a curved part (turned, profile) that isn't on the box, is surface.
+ */
+function classifyBlankFaces(
+  mesh: MeshData,
+  mode: "box" | "round" | "curved",
+  size: readonly number[],
+): void {
+  const cylinder = mode === "round";
   const { positions: p, indices: ix, tags } = mesh;
   for (let t = 0; t < tags.length; t++) {
     if (tags[t] !== TAG_BLANK) continue;
@@ -479,6 +492,16 @@ function classifyBlankFaces(mesh: MeshData, cylinder: boolean): void {
       continue;
     }
     const sign = (n[axis] as number) > 0 ? "+" : "-";
+    if (mode === "curved") {
+      const on = sign === "+" ? (size[axis] ?? 0) : 0;
+      const tol = 1e-4 * Math.max(1, ...size);
+      const flat = (abs[axis] as number) > 0.999;
+      const atFace = [a, b, c].every((v) => Math.abs((p[v + axis] as number) - on) < tol);
+      if (!flat || !atFace) {
+        tags[t] = TAG_SURFACE;
+        continue;
+      }
+    }
     tags[t] = faceTag(`${"LWT"[axis]}${sign}` as never);
   }
 }

@@ -7,6 +7,7 @@
 import { current, type Draft, isDraft } from "immer";
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { type HoleOp, holeProblem } from "../geometry/holes.ts";
+import { profileProblem } from "../geometry/parts/turned.ts";
 import { isConvexOutline } from "../geometry/shaping.ts";
 import { hardwareDims, hardwareItem, hardwareSize } from "../hardware/catalog.ts";
 import {
@@ -15,6 +16,7 @@ import {
   bodySize,
   matrixToPlacement,
   movedBase,
+  oneAcross,
   placementMatrix,
   resolvedPlacement,
   transformedPlacement,
@@ -34,6 +36,7 @@ import type {
   Quat,
   ShapingOp,
   ShapingOpId,
+  TurnedShape,
   Vec3,
 } from "../model/types.ts";
 import { type CommandError, defineCommand } from "./command.ts";
@@ -70,7 +73,7 @@ export interface SetSizeArgs {
 }
 
 function writeSize(def: Draft<PartDefinition>, axis: Axis, value: number): void {
-  if (def.kind === "cylinder") {
+  if (def.kind === "cylinder" || def.kind === "turned") {
     if (axis === "L") def.shape.length = value;
     else def.shape.diameter = value;
     return;
@@ -92,7 +95,7 @@ export const setSize = defineCommand<SetSizeArgs>({
     if (!(args.value > 0) || !Number.isFinite(args.value))
       return { error: "A size must be greater than zero." };
     const before = bodySize(def as PartDefinition);
-    const axes: Axis[] = def.kind === "cylinder" && args.axis !== "L" ? ["W", "T"] : [args.axis];
+    const axes: Axis[] = oneAcross(def.kind) && args.axis !== "L" ? ["W", "T"] : [args.axis];
     const fixed = args.fixed ?? "-";
     writeSize(def, args.axis, args.value);
     if (fixed === "-") return undefined;
@@ -381,7 +384,7 @@ export const addShaping = defineCommand<{ def: DefId; op: NewShapingOp; id?: Sha
     if (!def) return missing("part");
     const op = args.op;
     if (op.type === "taper") {
-      if (def.kind === "cylinder") return { error: "Tapers are for square parts." };
+      if (oneAcross(def.kind)) return { error: "Tapers are for square parts." };
       const same = def.shaping.find((s) => s.type === "taper" && s.startFrom === op.startFrom);
       if (same?.type === "taper") {
         for (const f of op.faces) if (!same.faces.includes(f)) same.faces.push(f);
@@ -398,7 +401,7 @@ export const addShaping = defineCommand<{ def: DefId; op: NewShapingOp; id?: Sha
       const i = def.shaping.findIndex((s) => s.type === "raisedPanel");
       if (i >= 0) def.shaping.splice(i, 1);
     } else if (op.type === "hole") {
-      if (def.kind === "cylinder" || def.kind === "hardware")
+      if (oneAcross(def.kind) || def.kind === "hardware")
         return { error: "Holes are for boards, panels and solids." };
       const problem = holeProblem(op, bodySize(def));
       if (problem) return { error: problem };
@@ -500,6 +503,7 @@ const KIND_NAMES: Record<PartDefinition["kind"], string> = {
   board: "Board",
   panel: "Panel",
   cylinder: "Dowel",
+  turned: "Turning",
   solid: "Tile",
   hardware: "Hardware",
 };
@@ -571,6 +575,31 @@ export const setHardwareSize = defineCommand<{ def: DefId; size: string }>({
     if (!item || !size) return { error: "That size isn't in the catalog." };
     const [length, width, thickness] = hardwareDims(item, size, draft.settings.units);
     Object.assign(def.shape, { size: size.id, length, width, thickness });
+    return undefined;
+  },
+});
+
+/** Change a turned part's profile or square sections (every linked copy) [PART-04]. */
+export const setTurning = defineCommand<{
+  def: DefId;
+  changes: Partial<Pick<TurnedShape, "profile" | "squares">>;
+}>({
+  id: "part.setTurning",
+  label: (a) => (a.changes.profile ? "Edit turning profile" : "Edit square sections"),
+  apply(draft, args) {
+    const def = draft.definitions[args.def];
+    if (def?.kind !== "turned") return missing("turned part");
+    const { profile, squares } = args.changes;
+    if (profile) {
+      const problem = profileProblem(profile);
+      if (problem) return { error: problem };
+      def.shape.profile = structuredClone(profile);
+    }
+    if (squares) {
+      if (squares.some((s) => !(s.from >= 0) || !(s.to > s.from)))
+        return { error: "A square section runs from one point to a farther one along the part." };
+      def.shape.squares = structuredClone(squares).sort((a, b) => a.from - b.from);
+    }
     return undefined;
   },
 });

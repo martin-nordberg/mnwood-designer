@@ -41,6 +41,8 @@ export interface Kernel {
   fromMesh(mesh: Pick<MeshData, "positions" | "indices">): Solid;
   /** Extrude polygons in the XY plane along +Z. */
   extrude(polygons: readonly Polygon2D[], height: number): Solid;
+  /** Revolve a profile in (x = radius, y = height) about the y axis, which becomes +Z. */
+  revolve(profile: Polygon2D, segments: number): Solid;
 
   union(solids: readonly Solid[]): Solid;
   subtract(from: Solid, cutters: readonly Solid[]): Solid;

@@ -5,6 +5,7 @@ import type { FaceName, PartDefinition } from "../../model/types.ts";
 import type { Arena } from "../kernel/arena.ts";
 import type { Kernel, Solid, Vec3 } from "../kernel/interface.ts";
 import { TAG_BLANK } from "../tags.ts";
+import { turnedPolygon } from "./turned.ts";
 
 /** Segments for a full circle of radius r: chord error ≤ `chordError`, clamped to 8–96 [SHAPE-10]. */
 export function segmentsFor(radius: number, chordError: number): number {
@@ -28,6 +29,16 @@ export function buildBlank(k: Kernel, a: Arena, def: PartDefinition, chordError:
     const r = def.shape.diameter / 2;
     const cyl = a.own(k.cylinder(r, l, segmentsFor(r, chordError)));
     blank = a.own(k.translate(a.own(k.transform(cyl, Z_TO_X)), [0, r, r]));
+  } else if (def.kind === "turned") {
+    // The profile revolved about L, then the square sections at full size [PART-04].
+    const r = def.shape.diameter / 2;
+    const spun = a.own(k.revolve(turnedPolygon(def.shape, chordError), segmentsFor(r, chordError)));
+    blank = a.own(k.translate(a.own(k.transform(spun, Z_TO_X)), [0, r, r]));
+    const squares = def.shape.squares
+      .map((s) => [Math.max(0, s.from), Math.min(l, s.to)] as const)
+      .filter(([from, to]) => to - from > 1e-9)
+      .map(([from, to]) => boxAt(k, a, [from, 0, 0], [to, w, t]));
+    if (squares.length) blank = a.own(k.union([blank, ...squares]));
   } else {
     blank = boxAt(k, a, [0, 0, 0], [l, w, t]);
     if (def.kind === "panel") {

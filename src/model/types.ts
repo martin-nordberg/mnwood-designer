@@ -80,9 +80,9 @@ export interface ModelSettings {
 
 // ---- Parts ----------------------------------------------------------------------------------
 
-export type PartKind = "board" | "panel" | "cylinder" | "solid" | "hardware";
-/** The kinds the Create tools draw; hardware comes from its catalog. */
-export type CreatableKind = Exclude<PartKind, "hardware">;
+export type PartKind = "board" | "panel" | "cylinder" | "turned" | "solid" | "hardware";
+/** The kinds the Create tools draw; hardware comes from its catalog, turned parts from Insert. */
+export type CreatableKind = Exclude<PartKind, "hardware" | "turned">;
 export type Grain = "L" | "W" | "none";
 
 export interface BoardShape {
@@ -101,6 +101,17 @@ export interface CylinderShape {
   length: number;
 }
 
+/**
+ * A turned part [PART-04]: a square blank `diameter` across, turned to `profile` except where
+ * square sections are left for joinery. The profile is the diameter along the length, both as
+ * fractions (x from 0 at L- to 1 at L+; y the turned diameter over the blank's), so it follows
+ * the part when it's resized. Square sections are measured from L- and stay put.
+ */
+export interface TurnedShape extends CylinderShape {
+  profile: Curve2D;
+  squares: { from: number; to: number }[];
+}
+
 /** Tile, glass, metal plate [PART-08]. */
 export type SolidShape = BoardShape;
 
@@ -117,6 +128,7 @@ export type PartShape =
   | { kind: "board"; shape: BoardShape }
   | { kind: "panel"; shape: PanelShape }
   | { kind: "cylinder"; shape: CylinderShape }
+  | { kind: "turned"; shape: TurnedShape }
   | { kind: "solid"; shape: SolidShape }
   | { kind: "hardware"; shape: HardwareShape };
 

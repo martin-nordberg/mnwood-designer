@@ -54,6 +54,15 @@ class ManifoldKernel implements Kernel {
     return asSolid(new this.M(m));
   }
 
+  revolve(profile: Polygon2D, segments: number): Solid {
+    const cs = new this.wasm.CrossSection([profile.map(([x, y]) => [x, y])]);
+    try {
+      return asSolid(this.M.revolve(cs, segments));
+    } finally {
+      cs.delete();
+    }
+  }
+
   extrude(polygons: readonly Polygon2D[], height: number): Solid {
     const cs = new this.wasm.CrossSection(polygons.map((p) => p.map(([x, y]) => [x, y])));
     try {

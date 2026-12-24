@@ -154,6 +154,16 @@ const definition = v.variant("kind", [
   v.object({ ...definitionBase, kind: v.literal("board"), shape: boardShape }),
   v.object({ ...definitionBase, kind: v.literal("panel"), shape: panelShape }),
   v.object({ ...definitionBase, kind: v.literal("cylinder"), shape: cylinderShape }),
+  v.object({
+    ...definitionBase,
+    kind: v.literal("turned"),
+    shape: v.object({
+      diameter: positive,
+      length: positive,
+      profile: curve2d,
+      squares: v.array(v.object({ from: nonNeg, to: positive })),
+    }),
+  }),
   v.object({ ...definitionBase, kind: v.literal("solid"), shape: boardShape }),
   v.object({
     ...definitionBase,

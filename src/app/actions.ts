@@ -9,9 +9,11 @@ import { deleteParts } from "../commands/clipboardCommands.ts";
 import { restoreDims } from "../commands/dimCommands.ts";
 import { makeUnique } from "../commands/linkCommands.ts";
 import { setSettings, setUcsOrigin } from "../commands/modelCommands.ts";
-import { updateInstances } from "../commands/partCommands.ts";
+import { createPart, updateInstances } from "../commands/partCommands.ts";
+import { defaultTurned } from "../geometry/parts/turned.ts";
 import { parentAsm } from "../model/assemblies.ts";
 import { newId } from "../model/ids.ts";
+import { modelBox } from "../model/transforms.ts";
 import type { CreatableKind, ItemRef } from "../model/types.ts";
 import { sheetsOf } from "../outputs/sheets/layout.ts";
 import { createClipboard, type PartsClipboard } from "./clipboard.ts";
@@ -148,6 +150,11 @@ const DEFS: Def[] = [
     hint: `Create a ${label.toLowerCase()}: pick the stock size, then drag in a view`,
   })),
   ...TOOLS.map(([tool, label, shortcut]) => ({ id: `tool.${tool}`, label, shortcut })),
+  {
+    id: "create.turned",
+    label: "Turned part",
+    hint: "A turned leg or spindle, with square sections for joinery [PART-04]",
+  },
   {
     id: "create.frameAndPanel",
     label: "Frame and panel…",
@@ -639,6 +646,32 @@ export function createActions(session: Session): ActionRegistry {
     session.selection.set(copies.map((id) => ({ kind: "inst" as const, id })));
   };
   registry.bind("sel.arrayLinear", { run: () => void runArray("linear"), enabled: hasSelection });
+  // Curved and turned parts [PART-04..06]: placed beside the model, standing, then shaped in
+  // the properties.
+  const insertShaped = (kind: "turned") => {
+    const cur = store.current();
+    const units = cur.settings.units;
+    const box = Object.keys(cur.instances).length ? modelBox(cur) : undefined;
+    const room = units === "in" ? 2 : 50;
+    const shape = defaultTurned(units);
+    const S = Math.SQRT1_2;
+    // Standing: L up, W back, T toward −X.
+    const x = (box ? box.max.x + room : cur.ucsOrigin[0]) + shape.diameter;
+    const ids = { def: newId(), inst: newId() };
+    const r = store.dispatch(createPart, {
+      kind,
+      shape,
+      placement: {
+        position: [x, box ? box.min.y : cur.ucsOrigin[1], cur.ucsOrigin[2]],
+        rotation: [0, -S, 0, S],
+        mirrored: false,
+      },
+      ids,
+    });
+    if (!r.ok) return void ui.notify(r.error, "error");
+    session.selection.set([{ kind: "inst", id: ids.inst }]);
+  };
+  registry.bind("create.turned", { run: () => insertShaped("turned") });
   // The frame-and-panel generator [JOIN-T22]: the new assembly ends up selected.
   registry.bind("create.frameAndPanel", {
     run: async () => {

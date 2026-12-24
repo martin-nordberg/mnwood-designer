@@ -42,6 +42,7 @@ import { JointParams } from "./JointProperties.tsx";
 import { faceLabel, JOINT_NAMES, KIND_NAMES } from "./labels.ts";
 import { materialKey, parseMaterialKey } from "./materials.ts";
 import { ShapingFields } from "./ShapingProperties.tsx";
+import { TurningFields } from "./TurningFields.tsx";
 
 const DEG = 180 / Math.PI;
 
@@ -311,15 +312,15 @@ export function PartProperties(props: { inst: InstId }) {
               <Section title="Size">
                 {lengthInput()}
                 <Show
-                  when={d().kind === "cylinder"}
+                  when={d().kind === "cylinder" || d().kind === "turned"}
                   fallback={[
                     sizeInput("W", "Width", "length"),
                     sizeInput("T", "Thickness", "thickness"),
                   ]}
                 >
-                  <Row label="Diameter">
+                  <Row label={d().kind === "turned" ? "Blank size" : "Diameter"}>
                     <MeasureInput
-                      label="Diameter"
+                      label={d().kind === "turned" ? "Blank size" : "Diameter"}
                       field="thickness"
                       value={size()[1]}
                       settings={s()}
@@ -339,6 +340,14 @@ export function PartProperties(props: { inst: InstId }) {
                   <RoughStockFields inst={props.inst} auto={rough()?.label} />
                 </Show>
               </Section>
+            </Show>
+            <Show
+              when={(() => {
+                const x = d();
+                return x.kind === "turned" ? x : undefined;
+              })()}
+            >
+              {(t) => <TurningFields inst={props.inst} def={t().id} shape={t().shape} />}
             </Show>
             <Section title="Position">
               {positionInput(0)}

@@ -107,9 +107,18 @@ export function transformedPlacement(p: Placement, world: Matrix4): Placement {
 
 // ---- Local frame ----------------------------------------------------------------------------
 
+/**
+ * W and T are one size, set together: a cylinder's diameter, a turned part's square blank
+ * [PART-04].
+ */
+export function oneAcross(kind: PartDefinition["kind"]): boolean {
+  return kind === "cylinder" || kind === "turned";
+}
+
 /** Local extents [L, W, T] of a part's body. */
 export function bodySize(def: PartDefinition): Vec3 {
-  if (def.kind === "cylinder") return [def.shape.length, def.shape.diameter, def.shape.diameter];
+  if (def.kind === "cylinder" || def.kind === "turned")
+    return [def.shape.length, def.shape.diameter, def.shape.diameter];
   return [def.shape.length, def.shape.width, def.shape.thickness];
 }
 

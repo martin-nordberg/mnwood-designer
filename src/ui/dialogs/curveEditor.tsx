@@ -19,7 +19,7 @@ import { formatForSettings } from "../../model/format.ts";
 import { parameterValues } from "../../model/parameters.ts";
 import { parseLength } from "../../model/parse.ts";
 import { bodySize } from "../../model/transforms.ts";
-import type { Curve2D, CurveSeg, InstId, ShapingOpId, Vec2 } from "../../model/types.ts";
+import type { Curve2D, CurveSeg, InstId, ShapingOpId, Units, Vec2 } from "../../model/types.ts";
 
 const VIEW_W = 560;
 const SEG_LABELS: Record<CurveSeg["kind"], string> = {
@@ -66,34 +66,72 @@ function addPoint(curve: Curve2D, s: number): Curve2D {
   return c;
 }
 
-export async function editArc(session: Session, inst: InstId, opId: ShapingOpId): Promise<boolean> {
+/** What the editor edits: a curve in an area, drawn with what it makes. */
+export interface CurveEditSpec {
+  title: string;
+  message: string;
+  /** The area the curve lives in, in its own units: x 0..width, y 0..height. */
+  width: number;
+  height: number;
+  /** y grows upward in the drawing (otherwise downward). */
+  yUp: boolean;
+  /** Stretch y so a long, thin area is drawn at least a third as tall as it is wide. */
+  exaggerate?: boolean;
+  curve: Curve2D;
+  /** The shaded area the curve makes: polygons in curve coordinates. */
+  fill(curve: Curve2D, chord: number): Vec2[][];
+  /** A line to draw for reference (the face the arc is cut from, the turning's axis). */
+  guide?: [Vec2, Vec2];
+  /** The last point is the first (a closed outline): it's not drawn, and moves with the first. */
+  closed?: boolean;
+  /** Labels for the point fields, and the arrow keys' direction for y. */
+  labels: [string, string];
+  /** Snap and keep a dragged point in bounds; `end` for the curve's ends. */
+  clamp(p: Vec2, end: boolean): Vec2;
+  /** Show the change on the part; an error keeps OK from taking it. */
+  preview(curve: Curve2D): { ok: true } | { ok: false; error: string };
+  /** Display a coordinate (curve units) as text, and read one back. */
+  format(v: number, axis: 0 | 1): string;
+  parse(text: string, axis: 0 | 1): { ok: true; value: number } | { ok: false; message: string };
+  units: Units;
+}
+
+/**
+ * Edit a curve in a dialog, previewing on the part. Resolves to the new curve when OK was
+ * pressed and it changed (the store's preview is committed), otherwise undefined.
+ */
+export async function editCurve(
+  session: Session,
+  spec: CurveEditSpec,
+): Promise<Curve2D | undefined> {
   const { store, dialogs } = session;
-  const m0 = store.current();
-  const def = m0.definitions[m0.instances[inst]?.defId ?? ""];
-  const op0 = def?.shaping.find((o) => o.id === opId);
-  if (!def || op0?.type !== "arc") return false;
-  const face = op0.face;
-  const [L, W] = bodySize(def);
-  const units = m0.settings.units;
+  const W = spec.height;
+  const L = spec.width;
+  const units = spec.units;
   const q = units === "in" ? 1 / 16 : 1;
-  const chord = units === "in" ? 0.01 : 0.25;
-  const fmt = (v: number) => formatForSettings(v, m0.settings);
-  const margin = Math.max(L, W) * 0.06;
+  const chord = Math.max(L, W) / 400;
+  // ys: how much taller y is drawn than x (1 unless exaggerated).
+  const ys = spec.exaggerate ? Math.max(1, L / 3 / Math.max(W, 1e-9)) : 1;
+  const margin = Math.max(L, W * ys) * 0.06;
   const scale = (VIEW_W - 2) / (L + 2 * margin);
-  const viewH = (W + 2 * margin) * scale;
-  // Curve (x along, y depth) → SVG: the face at the bottom for W-, at the top for W+.
+  const viewH = (W * ys + 2 * margin) * scale;
   const sx = (x: number) => (x + margin) * scale;
-  const sy = (y: number) => (face === "W-" ? W - y + margin : y + margin) * scale;
+  const sy = (y: number) => (spec.yUp ? (W - y) * ys + margin : y * ys + margin) * scale;
   const fromSvg = (px: number, py: number): Vec2 => {
     const x = px / scale - margin;
-    const yy = py / scale - margin;
-    return [x, face === "W-" ? W - yy : yy];
+    const yy = (py / scale - margin) / ys;
+    return [x, spec.yUp ? W - yy : yy];
   };
-
-  const curve0 = op0.curve;
-  const defId = def.id;
+  const curve0 = spec.curve;
   let latest = structuredClone(curve0) as Curve2D;
   let ok = true;
+  const lastIndex = (c: Curve2D) => curveHandles(c).length - 1;
+  /** Move a handle; on a closed outline the first and last move together. */
+  const move = (c: Curve2D, i: number, p: Vec2) => {
+    let next = moveHandle(c, i, p);
+    if (spec.closed && i === 0) next = moveHandle(next, lastIndex(next), p);
+    return next;
+  };
 
   function Body() {
     const [curve, setCurve] = createSignal<Curve2D>(structuredClone(curve0), {
@@ -107,19 +145,16 @@ export async function editArc(session: Session, inst: InstId, opId: ShapingOpId)
     const apply = (c: Curve2D) => {
       latest = c;
       setCurve(c);
-      const r = store.preview(updateShaping, { def: defId, op: opId, changes: { curve: c } });
+      const r = spec.preview(c);
       ok = r.ok;
       setProblem(r.ok ? undefined : r.error);
     };
 
     const snap = (p: Vec2, i: number, free: boolean): Vec2 => {
       if (free) return p;
-      let [x, y] = p.map((v) => Math.round(v / q) * q) as Vec2;
-      const end = i === 0 || i === curveHandles(latest).length - 1;
-      if (end && Math.abs(y) <= (units === "in" ? 0.125 : 3)) y = 0;
-      x = Math.min(Math.max(x, 0), L);
-      y = Math.min(Math.max(y, 0), W * 0.98);
-      return [x, y];
+      const rounded = p.map((v) => Math.round(v / q) * q) as Vec2;
+      const end = !spec.closed && (i === 0 || i === lastIndex(latest));
+      return spec.clamp(rounded, end);
     };
 
     let svg: SVGSVGElement | undefined;
@@ -152,11 +187,15 @@ export async function editArc(session: Session, inst: InstId, opId: ShapingOpId)
       apply(c);
     };
     const typed = (i: number, axis: 0 | 1, text: string) => {
-      const r = parseLength(text, units, parameterValues(store.current()));
+      const r = spec.parse(text, axis);
       if (!r.ok) return void setProblem(r.message);
       const p = [...(curveHandles(latest)[i] ?? [0, 0])] as Vec2;
       p[axis] = r.value;
-      apply(moveHandle(latest, i, p));
+      apply(move(latest, i, p));
+    };
+    const handles = () => {
+      const all = curveHandles(curve());
+      return spec.closed ? all.slice(0, -1) : all;
     };
 
     return (
@@ -166,13 +205,13 @@ export async function editArc(session: Session, inst: InstId, opId: ShapingOpId)
             svg = el;
           }}
           role="img"
-          aria-label="Curve on the part's face"
+          aria-label="Curve on the part"
           viewBox={`0 0 ${VIEW_W} ${viewH}`}
           width={VIEW_W}
           height={viewH}
           onPointerMove={(e) => {
             if (dragging === undefined) return;
-            apply(moveHandle(latest, dragging, snap(toLocal(e), dragging, e.altKey)));
+            apply(move(latest, dragging, snap(toLocal(e), dragging, e.altKey)));
           }}
           onPointerUp={() => {
             dragging = undefined;
@@ -183,26 +222,34 @@ export async function editArc(session: Session, inst: InstId, opId: ShapingOpId)
             x={sx(0)}
             y={Math.min(sy(0), sy(W))}
             width={L * scale}
-            height={W * scale}
+            height={W * ys * scale}
           />
-          <line class="curve-face" x1={sx(0)} x2={sx(L)} y1={sy(0)} y2={sy(0)} />
-          <polygon
-            class="curve-cut"
-            points={[
-              ...flattenCurve(curve(), chord),
-              [curveHandles(curve()).at(-1)?.[0] ?? 0, 0] as Vec2,
-              [curve().start[0], 0] as Vec2,
-            ]
-              .map((p) => `${sx(p[0])},${sy(p[1])}`)
-              .join(" ")}
-          />
+          <Show when={spec.guide}>
+            {(g) => (
+              <line
+                class="curve-face"
+                x1={sx(g()[0][0])}
+                x2={sx(g()[1][0])}
+                y1={sy(g()[0][1])}
+                y2={sy(g()[1][1])}
+              />
+            )}
+          </Show>
+          <For each={spec.fill(curve(), chord)}>
+            {(poly) => (
+              <polygon
+                class="curve-cut"
+                points={poly.map((p) => `${sx(p[0])},${sy(p[1])}`).join(" ")}
+              />
+            )}
+          </For>
           <polyline
             class="curve-path"
             points={flattenCurve(curve(), chord)
               .map((p) => `${sx(p[0])},${sy(p[1])}`)
               .join(" ")}
           />
-          <For each={curveHandles(curve())}>
+          <For each={handles()}>
             {(p, i) => (
               // biome-ignore lint/a11y/useSemanticElements: an SVG handle can't be a <button>
               <circle
@@ -214,15 +261,15 @@ export async function editArc(session: Session, inst: InstId, opId: ShapingOpId)
                   const d: Record<string, Vec2> = {
                     ArrowLeft: [-step, 0],
                     ArrowRight: [step, 0],
-                    ArrowUp: [0, face === "W-" ? -step : step],
-                    ArrowDown: [0, face === "W-" ? step : -step],
+                    ArrowUp: [0, spec.yUp ? step : -step],
+                    ArrowDown: [0, spec.yUp ? -step : step],
                   };
                   const by = d[e.key];
                   setSelected(i());
                   if (by) {
                     e.preventDefault();
                     const p0 = curveHandles(latest)[i()] ?? [0, 0];
-                    apply(moveHandle(latest, i(), [p0[0] + by[0], Math.max(0, p0[1] + by[1])]));
+                    apply(move(latest, i(), [p0[0] + by[0], Math.max(0, p0[1] + by[1])]));
                   } else if (e.key === "Delete" || e.key === "Backspace") removePoint(i());
                 }}
                 aria-label={`Point ${i() + 1}`}
@@ -237,7 +284,7 @@ export async function editArc(session: Session, inst: InstId, opId: ShapingOpId)
                 }}
                 onPointerMove={(e) => {
                   if (dragging !== i()) return;
-                  apply(moveHandle(latest, i(), snap(toLocal(e), i(), e.altKey)));
+                  apply(move(latest, i(), snap(toLocal(e), i(), e.altKey)));
                 }}
                 onPointerUp={() => {
                   dragging = undefined;
@@ -272,29 +319,31 @@ export async function editArc(session: Session, inst: InstId, opId: ShapingOpId)
             </div>
           )}
         </For>
-        <Show when={selected()}>
-          {(i) => {
+        {/* Point 1 is index 0: test for undefined, not truthiness. */}
+        <Show when={selected() !== undefined ? { at: selected() as number } : undefined}>
+          {(sel) => {
+            const i = () => sel().at;
             const p = () => curveHandles(curve())[i()] ?? [0, 0];
             return (
               <div class="curve-point">
                 <span>Point {i() + 1}</span>
                 <label>
-                  Along
+                  {spec.labels[0]}
                   <input
                     type="text"
                     class="prop-text"
-                    aria-label="Along the length"
-                    value={fmt(p()[0])}
+                    aria-label={spec.labels[0]}
+                    value={spec.format(p()[0], 0)}
                     onChange={(e) => typed(i(), 0, e.currentTarget.value)}
                   />
                 </label>
                 <label>
-                  Depth
+                  {spec.labels[1]}
                   <input
                     type="text"
                     class="prop-text"
-                    aria-label="Depth into the part"
-                    value={fmt(p()[1])}
+                    aria-label={spec.labels[1]}
+                    value={spec.format(p()[1], 1)}
                     onChange={(e) => typed(i(), 1, e.currentTarget.value)}
                   />
                 </label>
@@ -325,9 +374,8 @@ export async function editArc(session: Session, inst: InstId, opId: ShapingOpId)
 
   store.beginPreview();
   const answer = await dialogs.ask({
-    title: "Edit curve",
-    message:
-      "Drag the points (Alt: no snapping), or select one and type where it goes. The part shows the change as you go.",
+    title: spec.title,
+    message: spec.message,
     wide: true,
     body: () => <Body />,
     buttons: [
@@ -336,11 +384,68 @@ export async function editArc(session: Session, inst: InstId, opId: ShapingOpId)
     ],
     dismissValue: "cancel",
   });
-  const changed = JSON.stringify(latest) !== JSON.stringify(op0.curve);
+  const changed = JSON.stringify(latest) !== JSON.stringify(curve0);
   if (answer === "ok" && ok && changed) {
     store.commit();
-    return true;
+    return latest;
   }
   store.cancel();
-  return false;
+  return undefined;
+}
+
+/** A length field's text and back, in the model's units. */
+function lengthIo(session: Session) {
+  const m = session.store.current();
+  return {
+    format: (v: number) => formatForSettings(v, m.settings),
+    parse: (text: string) => {
+      const r = parseLength(text, m.settings.units, parameterValues(session.store.current()));
+      return r.ok
+        ? { ok: true as const, value: r.value }
+        : { ok: false as const, message: r.message };
+    },
+  };
+}
+
+/** The arc cut from an edge face [SHAPE-07]. */
+export async function editArc(session: Session, inst: InstId, opId: ShapingOpId): Promise<boolean> {
+  const { store } = session;
+  const m0 = store.current();
+  const def = m0.definitions[m0.instances[inst]?.defId ?? ""];
+  const op0 = def?.shaping.find((o) => o.id === opId);
+  if (!def || op0?.type !== "arc") return false;
+  const [L, W] = bodySize(def);
+  const units = m0.settings.units;
+  const io = lengthIo(session);
+  const r = await editCurve(session, {
+    title: "Edit curve",
+    message:
+      "Drag the points (Alt: no snapping), or select one and type where it goes. The part shows the change as you go.",
+    width: L,
+    height: W,
+    // The face at the bottom for W-, at the top for W+.
+    yUp: op0.face === "W-",
+    curve: op0.curve,
+    guide: [
+      [0, 0],
+      [L, 0],
+    ],
+    fill: (c, chord) => [
+      [
+        ...flattenCurve(c, chord),
+        [curveHandles(c).at(-1)?.[0] ?? 0, 0] as Vec2,
+        [c.start[0], 0] as Vec2,
+      ],
+    ],
+    labels: ["Along the length", "Depth into the part"],
+    clamp: ([x, y], end) => {
+      const y0 = end && Math.abs(y) <= (units === "in" ? 0.125 : 3) ? 0 : y;
+      return [Math.min(Math.max(x, 0), L), Math.min(Math.max(y0, 0), W * 0.98)];
+    },
+    preview: (curve) => store.preview(updateShaping, { def: def.id, op: opId, changes: { curve } }),
+    format: (v) => io.format(v),
+    parse: (t) => io.parse(t),
+    units,
+  });
+  return r !== undefined;
 }

@@ -153,7 +153,7 @@ export function roughList(model: Model): RoughList {
       boardFeet: bf,
       volume: vol * r.qty,
       note: nominal.fits
-        ? r.round
+        ? r.round || def.kind === "turned"
           ? "Square turning blank"
           : undefined
         : "Thicker than the largest nominal size: laminate or buy as a timber",
