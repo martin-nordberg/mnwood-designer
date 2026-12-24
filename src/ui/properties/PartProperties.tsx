@@ -22,6 +22,7 @@ import { nominalThickness, species } from "../../data/index.ts";
 import { extensions } from "../../joints/contributions.ts";
 import { bodySize, resolvedPlacement } from "../../model/transforms.ts";
 import type { Axis, Grain, InstId, Vec3 } from "../../model/types.ts";
+import { nominalLabel } from "../../outputs/roughlist.ts";
 import { MeasureInput } from "../measure/MeasureInput.tsx";
 import { FinishField } from "./FinishField.tsx";
 import {
@@ -100,7 +101,7 @@ export function PartProperties(props: { inst: InstId }) {
     );
   const rough = () => {
     const d = def();
-    if (d?.material.kind !== "species" || d.kind !== "board") return undefined;
+    if (d?.material.kind !== "species" || d.kind === "solid") return undefined;
     return nominalThickness(size()[2], s().allowances.thickness, s().units, s().nominalThicknesses);
   };
 
@@ -282,15 +283,8 @@ export function PartProperties(props: { inst: InstId }) {
                   />
                 </Row>
               </Show>
-              <Show when={rough()}>
-                {(r) => (
-                  <Row
-                    label="Rough stock"
-                    hint="Smallest nominal thickness with the thickness allowance [OUT-12]"
-                  >
-                    <span class="prop-readonly">{r().label}</span>
-                  </Row>
-                )}
+              <Show when={d().material.kind === "species" && d().kind !== "solid"}>
+                <RoughStockFields inst={props.inst} auto={rough()?.label} />
               </Show>
             </Section>
             <Section title="Position">
@@ -479,5 +473,91 @@ export function PartProperties(props: { inst: InstId }) {
         );
       }}
     </Show>
+  );
+}
+
+/** The part's rough stock [PART-14]: a nominal thickness and allowances, else the model's. */
+function RoughStockFields(props: { inst: InstId; auto: string | undefined }) {
+  const { store } = useContext(SessionContext);
+  const edit = useEdit();
+  const m = () => store.model();
+  const s = () => m().settings;
+  const def = () => {
+    const i = m().instances[props.inst];
+    return i ? m().definitions[i.defId] : undefined;
+  };
+  const own = () => def()?.roughStock;
+  const set = (ch: { nominal?: number | null; length?: number; width?: number }) => {
+    const d = def();
+    if (!d) return;
+    const next = structuredClone(own() ?? {});
+    if (ch.nominal === null) delete next.nominal;
+    else if (ch.nominal !== undefined) next.nominal = ch.nominal;
+    if (ch.length !== undefined || ch.width !== undefined)
+      next.allowance = {
+        ...next.allowance,
+        ...(ch.length !== undefined ? { length: ch.length } : {}),
+        ...(ch.width !== undefined ? { width: ch.width } : {}),
+      };
+    const empty = next.nominal === undefined && !next.allowance;
+    edit.run(updateDefinitions, {
+      defs: [d.id],
+      changes: { roughStock: empty ? undefined : next },
+    });
+  };
+  return (
+    <>
+      <Row label="Rough stock" hint="Nominal thickness for the rough lumber list [OUT-12, R-5]">
+        <Choice
+          label="Rough thickness"
+          value={own()?.nominal ? String(own()?.nominal) : "auto"}
+          options={[
+            { value: "auto", label: `Auto (${props.auto ?? "thicker than nominal"})` },
+            ...s().nominalThicknesses.map((n) => ({
+              value: String(n),
+              label: nominalLabel(n, s().units),
+            })),
+          ]}
+          onChange={(v) => set({ nominal: v === "auto" ? null : Number(v) })}
+        />
+      </Row>
+      <Row label="Length allowance">
+        <MeasureInput
+          label="Rough length allowance"
+          field="thickness"
+          value={own()?.allowance?.length ?? s().allowances.length}
+          min={0}
+          slider={false}
+          settings={s()}
+          onCommit={(length) => set({ length })}
+        />
+      </Row>
+      <Row label="Width allowance">
+        <MeasureInput
+          label="Rough width allowance"
+          field="thickness"
+          value={own()?.allowance?.width ?? s().allowances.width}
+          min={0}
+          slider={false}
+          settings={s()}
+          onCommit={(width) => set({ width })}
+        />
+      </Row>
+      <Show when={own()}>
+        <Row label="">
+          <button
+            type="button"
+            class="link"
+            onClick={() => {
+              const d = def();
+              if (d)
+                edit.run(updateDefinitions, { defs: [d.id], changes: { roughStock: undefined } });
+            }}
+          >
+            Use the model's rough-stock settings
+          </button>
+        </Row>
+      </Show>
+    </>
   );
 }

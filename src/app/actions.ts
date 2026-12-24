@@ -160,6 +160,7 @@ const DEFS: Def[] = [
     hint: "Sketch mode: parts may pass through each other; overlaps are still flagged",
   },
   { id: "tools.cutList", label: "Cut list…" },
+  { id: "tools.roughList", label: "Rough lumber…" },
   { id: "tools.palettes", label: "Paint palettes…" },
   { id: "tools.drawings", label: "Drawings…" },
   { id: "tools.checkModel", label: "Check model" },
@@ -304,6 +305,18 @@ export function createActions(session: Session): ActionRegistry {
   registry.bind("view.grain", {
     run: () => ui.setGrainArrows(!ui.grainArrows()),
     checked: ui.grainArrows,
+  });
+  registry.bind("tools.roughList", {
+    run: () =>
+      void import("../ui/dialogs/roughList.tsx").then(({ RoughListView }) =>
+        session.dialogs.ask({
+          title: "Rough lumber",
+          wide: true,
+          body: () => RoughListView({ session }),
+          buttons: [{ label: "Close", value: "close", primary: true }],
+          dismissValue: "close",
+        }),
+      ),
   });
   registry.bind("tools.cutList", {
     // Loaded on demand, like Preferences.

@@ -343,3 +343,11 @@
     color: #000;
   }
 }
+.rough-heading {
+  margin: 0.9rem 0 0.35rem;
+  font-size: 0.85rem;
+}
+.cutlist-table .rough-total td {
+  font-weight: 600;
+  border-top: 1px solid var(--c-navy-600);
+}

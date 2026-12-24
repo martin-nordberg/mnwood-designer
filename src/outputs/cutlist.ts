@@ -147,7 +147,7 @@ export function cutList(model: Model): CutRow[] {
 }
 
 /** One CSV field, quoted when needed (RFC 4180). */
-function field(v: string | number): string {
+export function csvField(v: string | number): string {
   const s = String(v);
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
@@ -187,7 +187,7 @@ export function cutListCsv(rows: readonly CutRow[], fmt: (v: number) => string):
       dec(r.width),
       r.round ? "" : dec(r.thickness),
     ]
-      .map(field)
+      .map(csvField)
       .join(","),
   );
   return `\uFEFF${[head.join(","), ...lines].join("\r\n")}\r\n`;

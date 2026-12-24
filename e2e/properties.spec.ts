@@ -26,7 +26,10 @@ test("a part shows size, position, material, linked copies and accordions [PROP-
   await expect(p.getByRole("textbox", { name: "Length", exact: true })).toHaveValue("27 1/4");
   await expect(p.getByRole("textbox", { name: "Thickness", exact: true })).toHaveValue("1 3/4");
   await expect(p.getByText("2 of 4")).toBeVisible();
-  await expect(p.getByText("8/4")).toBeVisible(); // 1 3/4 + 1/4 allowance → 8/4 rough [R-5]
+  // 1 3/4 + 1/4 allowance → 8/4 rough [R-5]
+  await expect(
+    p.getByRole("combobox", { name: "Rough thickness" }).locator("option:checked"),
+  ).toHaveText("Auto (8/4)");
   await expect(p.getByRole("button", { name: /Joints/ })).toBeVisible();
   await expect(p.getByRole("button", { name: /Shaping/ })).toBeVisible();
   // The mirrored leg's local origin is at x = 20 (its max-x corner); position is from the UCS origin.

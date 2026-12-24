@@ -51,7 +51,7 @@ function CutTable(props: { rows: CutRow[]; fmt: (v: number) => string }) {
   );
 }
 
-async function saveCsv(name: string, text: string): Promise<"saved" | "cancelled"> {
+export async function saveCsv(name: string, text: string): Promise<"saved" | "cancelled"> {
   const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
   if ("showSaveFilePicker" in window) {
     try {

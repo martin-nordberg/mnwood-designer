@@ -100,6 +100,7 @@ export const MENUS: MenuDef[] = [
       "tools.resetOrigin",
       "-",
       "tools.cutList",
+      "tools.roughList",
       "tools.drawings",
       "tools.palettes",
       "tools.checkModel",
