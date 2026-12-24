@@ -16,6 +16,7 @@ import {
 import type { JointFamily, JointTypeId, ParamValue, Units } from "../model/types.ts";
 import type { Contact } from "./contact.ts";
 import { dovetailDefaults } from "./dovetail.ts";
+import { hardwareDefaults } from "./hardware.ts";
 import { splinedMiterDefaults } from "./miter.ts";
 import { biscuitDefaults, boxJointDefaults, lapDefaults } from "./more.ts";
 import { contactDirs } from "./registry.ts";
@@ -126,6 +127,31 @@ export const JOINT_PARAMS: Record<JointTypeId, ParamSpec[]> = {
     { key: "grooveWidth", label: "Groove width", kind: "length", tool: "straightBits" },
     { key: "grooveDepth", label: "Groove depth (stub tenon)", kind: "length" },
     { key: "back", label: "Sticked on the back", kind: "bool" },
+  ],
+  pocketScrew: [
+    { key: "count", label: "Screws", kind: "count" },
+    { key: "screwLength", label: "Screw length", kind: "length" },
+    { key: "onTop", label: "Pockets on the T+ face", kind: "bool" },
+  ],
+  knockDown: [
+    { key: "count", label: "Bolts", kind: "count" },
+    { key: "boltDiameter", label: "Bolt diameter", kind: "length" },
+    { key: "crossDowelDiameter", label: "Cross dowel diameter", kind: "length" },
+    { key: "crossDowelAt", label: "Cross dowel from the end", kind: "length" },
+  ],
+  bedBolt: [
+    { key: "count", label: "Bolts", kind: "count" },
+    { key: "boltDiameter", label: "Bolt diameter", kind: "length" },
+    { key: "nutAt", label: "Nut from the end", kind: "length" },
+    { key: "counterbore", label: "Counterbore diameter", kind: "length" },
+    { key: "inside", label: "Nut mortise from the T+ face", kind: "bool" },
+  ],
+  camLock: [
+    { key: "count", label: "Cams", kind: "count" },
+    { key: "camDiameter", label: "Cam diameter", kind: "length" },
+    { key: "camDepth", label: "Cam depth", kind: "length" },
+    { key: "camAt", label: "Cam from the end", kind: "length" },
+    { key: "onTop", label: "Cams on the T+ face", kind: "bool" },
   ],
   tongueGroove: [
     { key: "thickness", label: "Tongue thickness", kind: "length", tool: "straightBits" },
@@ -368,6 +394,11 @@ export function defaults(type: JointTypeId, ctx: JointCtx): ParamValues {
         keySlope: 8,
       };
     }
+    case "pocketScrew":
+    case "knockDown":
+    case "bedBolt":
+    case "camLock":
+      return hardwareDefaults(type, c, units);
   }
 }
 

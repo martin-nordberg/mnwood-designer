@@ -80,7 +80,9 @@ export interface ModelSettings {
 
 // ---- Parts ----------------------------------------------------------------------------------
 
-export type PartKind = "board" | "panel" | "cylinder" | "solid";
+export type PartKind = "board" | "panel" | "cylinder" | "solid" | "hardware";
+/** The kinds the Create tools draw; hardware comes from its catalog. */
+export type CreatableKind = Exclude<PartKind, "hardware">;
 export type Grain = "L" | "W" | "none";
 
 export interface BoardShape {
@@ -102,11 +104,21 @@ export interface CylinderShape {
 /** Tile, glass, metal plate [PART-08]. */
 export type SolidShape = BoardShape;
 
+/**
+ * Generic hardware [HW-01]: a catalog item in one of its sizes, built from simple solids. The
+ * L × W × T is the item's box, for placing and snapping.
+ */
+export interface HardwareShape extends BoardShape {
+  item: string;
+  size: string;
+}
+
 export type PartShape =
   | { kind: "board"; shape: BoardShape }
   | { kind: "panel"; shape: PanelShape }
   | { kind: "cylinder"; shape: CylinderShape }
-  | { kind: "solid"; shape: SolidShape };
+  | { kind: "solid"; shape: SolidShape }
+  | { kind: "hardware"; shape: HardwareShape };
 
 export type Finish =
   | { kind: "natural" }
@@ -269,6 +281,10 @@ export const JOINT_TYPE_LIST = [
   "drawbore",
   "tuskTenon",
   "copeStick",
+  "pocketScrew",
+  "knockDown",
+  "bedBolt",
+  "camLock",
 ] as const;
 export type JointTypeId = (typeof JOINT_TYPE_LIST)[number];
 

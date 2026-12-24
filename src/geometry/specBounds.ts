@@ -97,6 +97,21 @@ export function specBounds(s: SolidSpec, nominal = false): Bounds3 {
     }
     case "prism":
       return prismBounds(s.outline, s.matrix, s.length);
+    case "rod": {
+      // The ends' boxes, grown by the radius: a little generous for a slanted rod.
+      const out = empty();
+      for (const p of [s.from, s.to]) {
+        add(
+          out,
+          p.map((v) => v - s.radius),
+        );
+        add(
+          out,
+          p.map((v) => v + s.radius),
+        );
+      }
+      return out;
+    }
     case "union": {
       const out = empty();
       for (const p of s.parts) {

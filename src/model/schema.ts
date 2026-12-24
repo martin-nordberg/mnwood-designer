@@ -139,6 +139,17 @@ const definition = v.variant("kind", [
   v.object({ ...definitionBase, kind: v.literal("panel"), shape: panelShape }),
   v.object({ ...definitionBase, kind: v.literal("cylinder"), shape: cylinderShape }),
   v.object({ ...definitionBase, kind: v.literal("solid"), shape: boardShape }),
+  v.object({
+    ...definitionBase,
+    kind: v.literal("hardware"),
+    shape: v.object({
+      length: positive,
+      width: positive,
+      thickness: positive,
+      item: v.string(),
+      size: v.string(),
+    }),
+  }),
 ]);
 
 const placement = v.object({ position: vec3, rotation: quat, mirrored: v.boolean() });

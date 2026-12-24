@@ -8,6 +8,8 @@
  * (§5.7): linked copies with the same joinery get the same key and share one mesh.
  */
 
+import { Matrix4, Quaternion, Vector3 } from "three";
+import { hardwareSolids } from "../hardware/catalog.ts";
 import { bodySize } from "../model/transforms.ts";
 import type {
   EdgeName,
@@ -62,6 +64,8 @@ export type SolidSpec =
   | { kind: "box"; min: Vec3; max: Vec3 }
   | { kind: "cylinder"; radius: number; length: number; origin: Vec3; axis: "L" | "W" | "T" }
   | { kind: "union"; parts: SolidSpec[] }
+  /** A round bar from `from` to `to` at any angle (a pocket hole). */
+  | { kind: "rod"; from: Vec3; to: Vec3; radius: number }
   /** An outline in the XY plane extruded `length` along +Z, then placed by `matrix`. */
   | { kind: "prism"; outline: Vec2[]; matrix: number[]; length: number }
   /** Keep the side of `spec` that `normal` points to, `offset` along it from the origin. */
@@ -224,6 +228,14 @@ export function buildSpec(
       return a.own(k.union(spec.parts.map((p) => buildSpec(k, a, p, chordError))));
     case "prism":
       return a.own(k.transform(a.own(k.extrude([spec.outline], spec.length)), spec.matrix));
+    case "rod": {
+      const d = new Vector3(...spec.to).sub(new Vector3(...spec.from));
+      const len = d.length();
+      const c = a.own(k.cylinder(spec.radius, len, segmentsFor(spec.radius, chordError)));
+      const q = new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), d.normalize());
+      const m = new Matrix4().compose(new Vector3(...spec.from), q, new Vector3(1, 1, 1));
+      return a.own(k.transform(c, m.elements));
+    }
     case "trim":
       return a.own(k.trimByPlane(buildSpec(k, a, spec.spec, chordError), spec.normal, spec.offset));
   }
@@ -244,12 +256,23 @@ export function evaluatePart(k: Kernel, inputs: EvalInputs): EvaluatedPart {
   return withArena(k, (a) => {
     let solid: Solid;
     try {
-      solid = buildBlank(
-        k,
-        a,
-        { kind: inputs.part.kind, shape: inputs.part.shape } as PartDefinition,
-        inputs.chordError,
-      );
+      const part = { kind: inputs.part.kind, shape: inputs.part.shape } as PartDefinition;
+      solid =
+        part.kind === "hardware"
+          ? // Hardware: its catalog solids, in its box [HW-01].
+            a.own(
+              k.tag(
+                a.own(
+                  k.union(
+                    hardwareSolids(part.shape.item, ...size).map((s) =>
+                      buildSpec(k, a, s, inputs.chordError),
+                    ),
+                  ),
+                ),
+                TAG_BLANK,
+              ),
+            )
+          : buildBlank(k, a, part, inputs.chordError);
     } catch (e) {
       errors.push({ feature: "blank", message: String(e) });
       return failed();

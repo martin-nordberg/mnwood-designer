@@ -12,7 +12,7 @@ import { setSettings, setUcsOrigin } from "../commands/modelCommands.ts";
 import { updateInstances } from "../commands/partCommands.ts";
 import { parentAsm } from "../model/assemblies.ts";
 import { newId } from "../model/ids.ts";
-import type { ItemRef, PartKind } from "../model/types.ts";
+import type { CreatableKind, ItemRef } from "../model/types.ts";
 import { sheetsOf } from "../outputs/sheets/layout.ts";
 import { createClipboard, type PartsClipboard } from "./clipboard.ts";
 import type { Session } from "./session.ts";
@@ -66,7 +66,7 @@ const VIEW_KEYS: Record<ViewName, string> = {
   bottom: "U",
   iso: "I",
 };
-const KINDS: [PartKind, string][] = [
+const KINDS: [CreatableKind, string][] = [
   ["board", "Board"],
   ["panel", "Sheet panel"],
   ["cylinder", "Cylinder"],
@@ -204,6 +204,12 @@ const DEFS: Def[] = [
     hint: "Sketch mode: parts may pass through each other; overlaps are still flagged",
   },
   { id: "tools.cutList", label: "Cut list…" },
+  { id: "tools.hardwareList", label: "Hardware list…" },
+  {
+    id: "create.hardware",
+    label: "Hardware…",
+    hint: "Hinges, pulls, slides, screws, tabletop fasteners, shelf pins, casters [HW-01]",
+  },
   { id: "tools.roughList", label: "Rough lumber…" },
   { id: "tools.palettes", label: "Paint palettes…" },
   {
@@ -417,6 +423,25 @@ export function createActions(session: Session): ActionRegistry {
           dismissValue: "close",
         }),
       ),
+  });
+  registry.bind("tools.hardwareList", {
+    run: () =>
+      void import("../ui/dialogs/hardware.tsx").then(({ HardwareListView }) =>
+        session.dialogs.ask({
+          title: "Hardware list",
+          wide: true,
+          body: () => HardwareListView({ session }),
+          buttons: [{ label: "Close", value: "close", primary: true }],
+          dismissValue: "close",
+        }),
+      ),
+  });
+  registry.bind("create.hardware", {
+    run: async () => {
+      const { runInsertHardware } = await import("../ui/dialogs/hardware.tsx");
+      const inst = await runInsertHardware(session);
+      if (inst) session.selection.set([{ kind: "inst", id: inst }]);
+    },
   });
   registry.bind("tools.drawings", {
     run: () =>

@@ -7,6 +7,7 @@
 import type { Draft } from "immer";
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { isConvexOutline } from "../geometry/shaping.ts";
+import { hardwareDims, hardwareItem, hardwareSize } from "../hardware/catalog.ts";
 import {
   AXIS_INDEX,
   affineToMatrix,
@@ -482,6 +483,7 @@ const KIND_NAMES: Record<PartDefinition["kind"], string> = {
   panel: "Panel",
   cylinder: "Dowel",
   solid: "Tile",
+  hardware: "Hardware",
 };
 
 /** "Board 3": the next unused number for a base name [PART-10]. */
@@ -509,7 +511,11 @@ export const createPart = defineCommand<NewPart & { ids?: { def: DefId; inst: In
           : { ...draft.settings.defaultMaterial });
     const grain =
       args.grain ??
-      (args.kind === "solid" || (args.kind === "panel" && material.id === "mdf") ? "none" : "L");
+      (args.kind === "solid" ||
+      args.kind === "hardware" ||
+      (args.kind === "panel" && material.id === "mdf")
+        ? "none"
+        : "L");
     draft.definitions[defId] = {
       id: defId,
       kind: args.kind,
@@ -527,9 +533,26 @@ export const createPart = defineCommand<NewPart & { ids?: { def: DefId; inst: In
       placement: structuredClone(args.placement),
       visible: true,
       locked: false,
-      inCutList: true,
+      // Hardware goes in the hardware list instead [HW-03].
+      inCutList: args.kind !== "hardware",
     };
     draft.rootItems.push({ kind: "inst", id: instId });
+    return undefined;
+  },
+});
+
+/** Change a hardware part to another of its item's sizes (every linked copy) [HW-01]. */
+export const setHardwareSize = defineCommand<{ def: DefId; size: string }>({
+  id: "hardware.size",
+  label: () => "Change hardware size",
+  apply(draft, args) {
+    const def = draft.definitions[args.def];
+    if (def?.kind !== "hardware") return missing("hardware");
+    const item = hardwareItem(def.shape.item);
+    const size = item && hardwareSize(item, args.size);
+    if (!item || !size) return { error: "That size isn't in the catalog." };
+    const [length, width, thickness] = hardwareDims(item, size, draft.settings.units);
+    Object.assign(def.shape, { size: size.id, length, width, thickness });
     return undefined;
   },
 });

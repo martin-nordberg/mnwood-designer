@@ -18,12 +18,14 @@ import {
   type FrameBuild,
   type FramePlane,
   type FrameSolid,
+  type HardwareNeed,
   isRound,
 } from "./build.ts";
 import { boxUnder, type Contact, frameBox } from "./contact.ts";
 import { jointState } from "./state.ts";
 import "./types.ts"; // registers the Phase 1 builders
 import "./more.ts"; // and the Phase 3 ones
+import "./hardware.ts"; // and the hardware joints
 
 const AXIS = ["L", "W", "T"] as const;
 const r9 = (x: number) => Math.round(x * 1e9) / 1e9 + 0;
@@ -49,6 +51,15 @@ function toLocal(s: FrameSolid, c: Contact, role: "host" | "guest"): SolidSpec {
     const a = new Vector3(...s.from).applyMatrix4(m);
     const b = new Vector3(...s.to).applyMatrix4(m);
     const d = b.clone().sub(a);
+    // At an angle (a pocket hole): a rod; along an axis: a plain cylinder.
+    const along = Math.max(Math.abs(d.x), Math.abs(d.y), Math.abs(d.z));
+    if (along < d.length() * (1 - 1e-9))
+      return {
+        kind: "rod",
+        from: a.toArray().map(r9) as unknown as Vec3,
+        to: b.toArray().map(r9) as unknown as Vec3,
+        radius: s.radius,
+      };
     const k = [Math.abs(d.x), Math.abs(d.y), Math.abs(d.z)].indexOf(
       Math.max(Math.abs(d.x), Math.abs(d.y), Math.abs(d.z)),
     ) as 0 | 1 | 2;
@@ -335,5 +346,30 @@ export function derivedItems(model: Model, joints?: readonly string[]): DerivedL
   const across = (d: DerivedLine) => (isRound(d) ? d.diameter : d.width);
   return [...lines.values()].sort(
     (a, b) => a.kind.localeCompare(b.kind) || across(a) - across(b) || a.length - b.length,
+  );
+}
+
+/** A fastener from hardware joints, with how many [HW-02, HW-03]. */
+export interface HardwareLine extends HardwareNeed {
+  count: number;
+  joints: string[];
+}
+
+/** The fasteners every hardware joint calls for, alike ones counted together. */
+export function jointHardware(model: Model): HardwareLine[] {
+  const lines = new Map<string, HardwareLine>();
+  for (const b of builtJoints(model))
+    for (const h of b.build.hardware ?? []) {
+      const key = JSON.stringify([h.name, h.diameter ?? 0, h.length ?? 0]);
+      const line = lines.get(key) ?? { ...h, count: 0, joints: [] };
+      line.count++;
+      if (!line.joints.includes(b.joint.id)) line.joints.push(b.joint.id);
+      lines.set(key, line);
+    }
+  return [...lines.values()].sort(
+    (a, b) =>
+      a.name.localeCompare(b.name) ||
+      (a.diameter ?? 0) - (b.diameter ?? 0) ||
+      (a.length ?? 0) - (b.length ?? 0),
   );
 }

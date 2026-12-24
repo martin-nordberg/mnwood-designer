@@ -18,8 +18,18 @@ export type FrameSolid =
   | { kind: "box"; min: Vec3; max: Vec3; planes?: FramePlane[] }
   /** A cylinder along n, from n0 to n1, centered at (u, v). */
   | { kind: "cylinder"; u: number; v: number; radius: number; n0: number; n1: number }
-  /** A cylinder from one point to another along a frame axis (a peg hole across a tenon). */
+  /** A cylinder from one point to another (a peg hole across a tenon, a pocket hole). */
   | { kind: "rod"; from: Vec3; to: Vec3; radius: number };
+
+/**
+ * Fasteners a hardware joint calls for, listed in the hardware list [HW-02, HW-03]: one entry
+ * per piece. Lengths and diameters are in model units.
+ */
+export interface HardwareNeed {
+  name: string;
+  length?: number;
+  diameter?: number;
+}
 
 /** Loose items a joint calls for, listed in the cut list [JOIN-13]. */
 export type DerivedItem =
@@ -55,6 +65,7 @@ export interface FrameBuild {
    * the part's length (a miter at an angle); otherwise it's read from the additions.
    */
   reach?: { host?: number; guest?: number };
+  hardware?: HardwareNeed[];
 }
 
 export const emptyBuild = (): FrameBuild => ({

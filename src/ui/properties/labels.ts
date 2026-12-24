@@ -22,6 +22,10 @@ export const JOINT_NAMES: Record<JointTypeId, string> = {
   boxJoint: "Box joint",
   tongueGroove: "Tongue and groove",
   copeStick: "Cope and stick",
+  pocketScrew: "Pocket screws",
+  knockDown: "Knock-down fastener",
+  bedBolt: "Bed bolt",
+  camLock: "Cam lock",
   slidingDovetail: "Sliding dovetail",
   biscuit: "Biscuit joint",
   lockingRabbet: "Locking rabbet",
@@ -34,6 +38,7 @@ export const KIND_NAMES: Record<PartKind, string> = {
   panel: "Sheet panel",
   cylinder: "Cylinder",
   solid: "Tile or glass",
+  hardware: "Hardware",
 };
 
 const FACE_WORDS: Record<FaceName, string> = {

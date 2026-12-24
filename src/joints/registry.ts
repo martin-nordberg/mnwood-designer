@@ -154,6 +154,48 @@ const MORE_TYPES = {
     validPlacement: endInFace("A bridle"),
   },
   boxJoint: { ...dovetailType("boxJoint", "Box joint"), label: "Box joint" },
+  pocketScrew: {
+    id: "pocketScrew",
+    label: "Pocket screws",
+    category: "hardware",
+    roles: {
+      host: "the part screwed into",
+      guest: "the part with the pockets, its end or edge on the host",
+    },
+    validPlacement(c, m) {
+      if (c.guestFace[0] === "T") return no("Pocket screws join an end or edge to the host.");
+      if (!guestInsideHost(c, eps(m.settings.units)))
+        return no("The guest's end must lie within the host's face.");
+      return ok;
+    },
+  },
+  knockDown: {
+    id: "knockDown",
+    label: "Knock-down fastener",
+    category: "hardware",
+    roles: {
+      host: "the part bolted through",
+      guest: "the part with the cross dowel, its end on the host",
+    },
+    validPlacement: endInFace("A knock-down fastener"),
+  },
+  bedBolt: {
+    id: "bedBolt",
+    label: "Bed bolt",
+    category: "hardware",
+    roles: { host: "the post", guest: "the rail, its end on the post" },
+    validPlacement: endInFace("A bed bolt"),
+  },
+  camLock: {
+    id: "camLock",
+    label: "Cam lock",
+    category: "hardware",
+    roles: {
+      host: "the side (the bolt's part)",
+      guest: "the shelf or rail with the cams, its end on the host",
+    },
+    validPlacement: endInFace("A cam lock"),
+  },
   copeStick: {
     id: "copeStick",
     label: "Cope and stick",

@@ -11,11 +11,11 @@ import {
   solidThicknesses,
 } from "../data/index.ts";
 import type {
+  CreatableKind,
   EdgeOpType,
   InstId,
   JointTypeId,
   MaterialRef,
-  PartKind,
   Units,
 } from "../model/types.ts";
 import type { SelItem } from "./selection.ts";
@@ -38,7 +38,7 @@ export type ViewName = "front" | "back" | "left" | "right" | "top" | "bottom" | 
 export type ShapeType = EdgeOpType | "taper" | "arc" | "raisedPanel";
 
 export interface CreateSpec {
-  kind: PartKind;
+  kind: CreatableKind;
   /** Thickness for boards, panels and solids; diameter for cylinders. */
   size: number;
   /** Panels use a sheet material, solids a non-wood material, boards and cylinders a species. */
@@ -132,7 +132,7 @@ export interface Notice {
 
 /** The stock sizes offered for a part kind [SEL-02, SEL-03]. */
 export function stockSizes(
-  kind: PartKind,
+  kind: CreatableKind,
   units: Units,
   material?: MaterialRef,
 ): { label?: string; value: number }[] {
@@ -150,7 +150,7 @@ export function stockSizes(
   }
 }
 
-export function defaultCreateSpec(kind: PartKind, units: Units): CreateSpec {
+export function defaultCreateSpec(kind: CreatableKind, units: Units): CreateSpec {
   const inch = units === "in";
   switch (kind) {
     case "board":

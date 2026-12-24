@@ -22,7 +22,7 @@ import { EASE_SIZES, nominalThickness, species } from "../../data/index.ts";
 import { extensions } from "../../joints/contributions.ts";
 import { formatForSettings } from "../../model/format.ts";
 import { bodySize, resolvedPlacement } from "../../model/transforms.ts";
-import type { Axis, Grain, InstId, Vec3 } from "../../model/types.ts";
+import type { Axis, CreatableKind, Grain, InstId, Vec3 } from "../../model/types.ts";
 import { nominalLabel } from "../../outputs/roughlist.ts";
 import { MeasureInput } from "../measure/MeasureInput.tsx";
 import { createPartLabels } from "../partLabels.ts";
@@ -37,6 +37,7 @@ import {
   TextField,
   useEdit,
 } from "./fields.tsx";
+import { HardwareFields } from "./HardwareFields.tsx";
 import { JointParams } from "./JointProperties.tsx";
 import { faceLabel, JOINT_NAMES, KIND_NAMES } from "./labels.ts";
 import { materialKey, parseMaterialKey } from "./materials.ts";
@@ -194,8 +195,8 @@ export function PartProperties(props: { inst: InstId }) {
         settings={s()}
         limit={sizeMax(axis)}
         quickPicks={
-          field === "thickness" && def()
-            ? stockSizes(def()?.kind ?? "board", s().units, def()?.material)
+          field === "thickness" && def() && def()?.kind !== "hardware"
+            ? stockSizes((def()?.kind ?? "board") as CreatableKind, s().units, def()?.material)
             : undefined
         }
         onPreview={(value) =>
@@ -298,35 +299,47 @@ export function PartProperties(props: { inst: InstId }) {
                 )}
               </Show>
             </Section>
-            <Section title="Size">
-              {lengthInput()}
-              <Show
-                when={d().kind === "cylinder"}
-                fallback={[
-                  sizeInput("W", "Width", "length"),
-                  sizeInput("T", "Thickness", "thickness"),
-                ]}
-              >
-                <Row label="Diameter">
-                  <MeasureInput
-                    label="Diameter"
-                    field="thickness"
-                    value={size()[1]}
-                    settings={s()}
-                    limit={sizeMax("W")}
-                    quickPicks={stockSizes("cylinder", s().units)}
-                    onPreview={(value) =>
-                      edit.preview(setSize, { inst: props.inst, axis: "W", value })
-                    }
-                    onCommit={(value) => edit.run(setSize, { inst: props.inst, axis: "W", value })}
-                    onCancel={() => edit.cancel()}
-                  />
-                </Row>
-              </Show>
-              <Show when={d().material.kind === "species" && d().kind !== "solid"}>
-                <RoughStockFields inst={props.inst} auto={rough()?.label} />
-              </Show>
-            </Section>
+            <Show
+              when={(() => {
+                const x = d();
+                return x.kind === "hardware" ? x : undefined;
+              })()}
+            >
+              {(hw) => <HardwareFields inst={props.inst} def={hw().id} shape={hw().shape} />}
+            </Show>
+            <Show when={d().kind !== "hardware"}>
+              <Section title="Size">
+                {lengthInput()}
+                <Show
+                  when={d().kind === "cylinder"}
+                  fallback={[
+                    sizeInput("W", "Width", "length"),
+                    sizeInput("T", "Thickness", "thickness"),
+                  ]}
+                >
+                  <Row label="Diameter">
+                    <MeasureInput
+                      label="Diameter"
+                      field="thickness"
+                      value={size()[1]}
+                      settings={s()}
+                      limit={sizeMax("W")}
+                      quickPicks={stockSizes("cylinder", s().units)}
+                      onPreview={(value) =>
+                        edit.preview(setSize, { inst: props.inst, axis: "W", value })
+                      }
+                      onCommit={(value) =>
+                        edit.run(setSize, { inst: props.inst, axis: "W", value })
+                      }
+                      onCancel={() => edit.cancel()}
+                    />
+                  </Row>
+                </Show>
+                <Show when={d().material.kind === "species" && d().kind !== "solid"}>
+                  <RoughStockFields inst={props.inst} auto={rough()?.label} />
+                </Show>
+              </Section>
+            </Show>
             <Section title="Position">
               {positionInput(0)}
               {positionInput(1)}

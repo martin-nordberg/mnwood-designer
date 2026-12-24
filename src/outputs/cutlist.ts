@@ -55,7 +55,7 @@ export function cutList(model: Model): CutRow[] {
   for (const inst of Object.values(model.instances)) {
     if (!inst.inCutList) continue;
     const def = model.definitions[inst.defId];
-    if (!def || def.kind === "solid") continue;
+    if (!def || def.kind === "solid" || def.kind === "hardware") continue;
     let key: string;
     try {
       key = evaluationKey(evalInputs(model, inst.id, jointContributions).inputs);

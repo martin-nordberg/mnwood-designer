@@ -26,8 +26,13 @@ export interface CheckResult {
   ms: number;
 }
 
-/** Parts allowed to overlap each other [COLL-08]. */
+/**
+ * Parts allowed to overlap each other [COLL-08]. Hardware always is: a screw or a pull's post
+ * runs into the wood, and its hole isn't modeled.
+ */
 export function allowedPair(model: Model, a: InstId, b: InstId): boolean {
+  const kind = (id: InstId) => model.definitions[model.instances[id]?.defId ?? ""]?.kind;
+  if (kind(a) === "hardware" || kind(b) === "hardware") return true;
   return !!(
     model.instances[a]?.allowOverlapWith?.includes(b) ||
     model.instances[b]?.allowOverlapWith?.includes(a)
