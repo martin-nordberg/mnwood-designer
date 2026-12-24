@@ -164,6 +164,11 @@ const DEFS: Def[] = [
     hint: "Linked copies of the selection around an axis [DUP-06]",
   },
   {
+    id: "sel.align",
+    label: "Align and distribute…",
+    hint: "Make faces flush, line up centers, or space parts evenly [SEL-19]",
+  },
+  {
     id: "sel.group",
     label: "Group into assembly",
     shortcut: "Ctrl+G",
@@ -626,6 +631,13 @@ export function createActions(session: Session): ActionRegistry {
     },
   });
   registry.bind("sel.arrayPolar", { run: () => void runArray("polar"), enabled: hasSelection });
+  registry.bind("sel.align", {
+    run: async () => {
+      const { runAlignDialog } = await import("../ui/dialogs/align.tsx");
+      await runAlignDialog(session, selected());
+    },
+    enabled: () => selected().length >= 2,
+  });
   // Assemblies [ORG-01].
   const selectedRefs = (): ItemRef[] =>
     session.selection

@@ -10,6 +10,7 @@ const PART_ITEMS = [
   "edit.duplicate",
   "sel.arrayLinear",
   "sel.arrayPolar",
+  "sel.align",
   "edit.delete",
   "-",
   "sel.group",

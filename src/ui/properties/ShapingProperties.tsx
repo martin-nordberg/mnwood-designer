@@ -4,6 +4,7 @@ import { For, Show, useContext } from "solid-js";
 import { SessionContext } from "../../app/session.ts";
 import { removeShaping, updateShaping } from "../../commands/partCommands.ts";
 import { type ToolCategory, toolSizes } from "../../data/index.ts";
+import { AXIS_NAMES, faceAxes } from "../../geometry/holes.ts";
 import { edgeFrame, edgeOpSize } from "../../geometry/shaping.ts";
 import { formatForSettings } from "../../model/format.ts";
 import { bodySize } from "../../model/transforms.ts";
@@ -23,6 +24,7 @@ const SHAPING_NAMES = {
   arc: "Arc",
   raisedPanel: "Raised panel",
   outline: "Outline",
+  hole: "Hole",
 } as const;
 const SEG_NAMES = { line: "Straight", arc: "3-point arc", fair: "Fair curve" } as const;
 export const shapingName = (type: keyof typeof SHAPING_NAMES) => SHAPING_NAMES[type];
@@ -53,6 +55,10 @@ export function ShapingFields(props: { inst: InstId; op: ShapingOpId }) {
   const arcOp = () => {
     const o = op();
     return o?.type === "arc" ? o : undefined;
+  };
+  const holeOp = () => {
+    const o = op();
+    return o?.type === "hole" ? o : undefined;
   };
   const taperOp = () => {
     const o = op();
@@ -221,6 +227,140 @@ export function ShapingFields(props: { inst: InstId; op: ShapingOpId }) {
                 </For>
               </>
             )}
+          </Show>
+          <Show when={holeOp()}>
+            {(hole) => {
+              const axes = () => faceAxes(hole().face);
+              const axisName = (k: "u" | "v") => AXIS_NAMES[axes()[k]];
+              /** The face's longer direction: where a new row of holes runs. */
+              const longer = (): "u" | "v" => {
+                const def = m().definitions[defId()];
+                const size = def ? bodySize(def) : [1, 1, 1];
+                return (size[axes().u] ?? 0) >= (size[axes().v] ?? 0) ? "u" : "v";
+              };
+              const len = (label: string, value: number, commit: (v: number) => void, min = 0) => (
+                <Row label={label}>
+                  <MeasureInput
+                    label={`Hole ${label.toLowerCase()}`}
+                    field="thickness"
+                    slider={false}
+                    min={min}
+                    value={value}
+                    settings={s()}
+                    onCommit={commit}
+                  />
+                </Row>
+              );
+              return (
+                <>
+                  <Row label="Face">
+                    <span class="prop-readonly">{hole().face}</span>
+                  </Row>
+                  <Row label="Shape">
+                    <select
+                      class="prop-select"
+                      aria-label="Hole shape"
+                      onChange={(e) => {
+                        const shape = e.currentTarget.value as "round" | "rect";
+                        const d = hole().size[0];
+                        update({ shape, size: [d, d] });
+                      }}
+                    >
+                      <option value="round" selected={hole().shape === "round"}>
+                        Round
+                      </option>
+                      <option value="rect" selected={hole().shape === "rect"}>
+                        Rectangular
+                      </option>
+                    </select>
+                  </Row>
+                  {len(`From ${axisName("u").toLowerCase()} edge`, hole().at[0], (u) =>
+                    update({ at: [u, hole().at[1]] }),
+                  )}
+                  {len(`From ${axisName("v").toLowerCase()} edge`, hole().at[1], (v) =>
+                    update({ at: [hole().at[0], v] }),
+                  )}
+                  <Show
+                    when={hole().shape === "rect"}
+                    fallback={len("Diameter", hole().size[0], (d) => update({ size: [d, d] }))}
+                  >
+                    {len(`Along ${axisName("u").toLowerCase()}`, hole().size[0], (w) =>
+                      update({ size: [w, hole().size[1]] }),
+                    )}
+                    {len(`Along ${axisName("v").toLowerCase()}`, hole().size[1], (h) =>
+                      update({ size: [hole().size[0], h] }),
+                    )}
+                  </Show>
+                  <Row label="Through">
+                    <Check
+                      label="Through"
+                      checked={hole().depth === null}
+                      onChange={(through) => {
+                        const def = m().definitions[defId()];
+                        const t = def ? (bodySize(def)[axes().n] ?? 1) : 1;
+                        update({ depth: through ? null : Math.round(t * 50) / 100 });
+                      }}
+                    />
+                  </Row>
+                  <Show when={hole().depth !== null}>
+                    {len("Depth", hole().depth ?? 0, (depth) => update({ depth }))}
+                  </Show>
+                  <Row label="Holes in a row">
+                    <input
+                      class="prop-input"
+                      type="number"
+                      min="1"
+                      max="200"
+                      step="1"
+                      aria-label="Holes in a row"
+                      value={hole().repeat?.count ?? 1}
+                      onChange={(e) => {
+                        const count = Math.round(Number(e.currentTarget.value));
+                        if (!(count >= 1)) return;
+                        const r = hole().repeat;
+                        update({
+                          repeat:
+                            count === 1
+                              ? undefined
+                              : {
+                                  count,
+                                  spacing: r?.spacing || (s().units === "in" ? 1.25 : 32),
+                                  along: r?.along ?? longer(),
+                                },
+                        });
+                      }}
+                    />
+                  </Row>
+                  <Show when={hole().repeat}>
+                    {(r) => (
+                      <>
+                        {len("Spacing", r().spacing, (spacing) =>
+                          update({ repeat: { ...r(), spacing } }),
+                        )}
+                        <Row label="Row along">
+                          <select
+                            class="prop-select"
+                            aria-label="Row along"
+                            onChange={(e) =>
+                              update({
+                                repeat: { ...r(), along: e.currentTarget.value as "u" | "v" },
+                              })
+                            }
+                          >
+                            <option value="u" selected={r().along === "u"}>
+                              {axisName("u")}
+                            </option>
+                            <option value="v" selected={r().along === "v"}>
+                              {axisName("v")}
+                            </option>
+                          </select>
+                        </Row>
+                      </>
+                    )}
+                  </Show>
+                </>
+              );
+            }}
           </Show>
           <Show when={arcOp()}>
             {(arc) => (

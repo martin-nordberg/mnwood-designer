@@ -24,6 +24,7 @@ import type {
 } from "../model/types.ts";
 import { hashKey } from "./canonical.ts";
 import { featureEdges } from "./edges.ts";
+import { holeSpecs } from "./holes.ts";
 import { type Arena, withArena } from "./kernel/arena.ts";
 import type { Kernel, MeshData, Solid } from "./kernel/interface.ts";
 import { buildBlank, segmentsFor } from "./parts/blank.ts";
@@ -317,6 +318,17 @@ export function evaluatePart(k: Kernel, inputs: EvalInputs): EvaluatedPart {
           const tag = nextTag();
           const c = a.own(k.extrude([outline], size[2] + 2 * SHAPING_SKIN));
           shapers.push(a.own(k.tag(a.own(k.translate(c, [0, 0, -SHAPING_SKIN])), tag)));
+          tagTable.push({ kind: "shaping", index });
+        } catch (e) {
+          errors.push({ feature: `shaping ${index}`, message: String(e) });
+        }
+        return;
+      }
+      if (op.type === "hole") {
+        try {
+          const tag = nextTag();
+          for (const spec of holeSpecs(op, size))
+            shapers.push(a.own(k.tag(buildSpec(k, a, spec, inputs.chordError), tag)));
           tagTable.push({ kind: "shaping", index });
         } catch (e) {
           errors.push({ feature: `shaping ${index}`, message: String(e) });

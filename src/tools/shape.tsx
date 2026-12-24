@@ -7,6 +7,7 @@
 
 import { Vector3 } from "three";
 import { addShaping, type NewShapingOp } from "../commands/partCommands.ts";
+import { defaultHole, toFaceCoords } from "../geometry/holes.ts";
 import { newId } from "../model/ids.ts";
 import { bodySize, worldMatrix } from "../model/transforms.ts";
 import type { ArcFace, InstId, Model, TaperFace } from "../model/types.ts";
@@ -22,6 +23,7 @@ const NAMES = {
   taper: "Taper",
   arc: "Arc",
   raisedPanel: "Raised panel",
+  hole: "Hole",
 } as const;
 
 /** An arc a tenth of the length in from each end, rising a quarter of the width [SHAPE-07]. */
@@ -89,13 +91,15 @@ export function shapeTool(ctx: ToolContext): Tool {
         return "Arc: click the edge face to cut the arc from (an apron's bottom edge); Esc leaves";
       if (t === "raisedPanel")
         return "Raised panel: click the face of a panel to raise; Esc leaves";
+      if (t === "hole")
+        return "Hole: click where on a face to bore it; set its size, depth and a row in the properties; Esc leaves";
       return t === "taper"
         ? "Taper: click the face to taper; Shift-click more faces of the part; Esc leaves"
         : `${NAMES[t]}: click an edge of a part; again on more edges to add them; Esc leaves`;
     },
     onHover(p) {
       const t = ui.shapeType();
-      if (t === "taper" || t === "arc" || t === "raisedPanel") {
+      if (t === "taper" || t === "arc" || t === "raisedPanel" || t === "hole") {
         const h = p.hit();
         ui.setHover(h?.face ? { kind: "face", inst: h.instId, face: h.face } : undefined);
       } else {
@@ -124,6 +128,29 @@ export function shapeTool(ctx: ToolContext): Tool {
           face: h.face,
           style: "bevel",
           params: { bevel: { auto: true }, edge: { auto: true }, shoulder: { auto: true } },
+        });
+        return;
+      }
+      if (type === "hole") {
+        const h = p.hit();
+        if (!h?.face || !editable(h.instId)) return;
+        const m = store.current();
+        const inst = m.instances[h.instId];
+        if (!inst) return;
+        // The clicked point in the part's frame, on the step grid.
+        const local = h.point.clone().applyMatrix4(worldMatrix(m, h.instId).invert());
+        const step = m.settings.sliderStep || 1 / 16;
+        const [u, v] = toFaceCoords(h.face, local.toArray()).map(
+          (x) => Math.round(x / step) * step,
+        ) as [number, number];
+        const d = defaultHole(m.settings.units);
+        add(h.instId, {
+          type: "hole",
+          face: h.face,
+          shape: "round",
+          at: [u, v],
+          size: [d.diameter, d.diameter],
+          depth: d.depth,
         });
         return;
       }

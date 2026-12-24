@@ -305,9 +305,11 @@ export function PartsTree() {
                           ? op.face
                           : op.type === "outline"
                             ? `${op.points.length} sides`
-                            : op.edges.length === 1
-                              ? op.edges[0]
-                              : `${op.edges.length} edges`}
+                            : op.type === "hole"
+                              ? `${op.face}${op.repeat && op.repeat.count > 1 ? ` ×${op.repeat.count}` : ""}`
+                              : op.edges.length === 1
+                                ? op.edges[0]
+                                : `${op.edges.length} edges`}
                     </span>
                   </button>
                 </li>

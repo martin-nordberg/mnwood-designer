@@ -203,6 +203,22 @@ export type ShapingOp =
        */
       type: "outline";
       points: Vec2[];
+    }
+  | {
+      id: ShapingOpId;
+      /**
+       * A hole or cutout that isn't joinery [PART-15], bored into `face`: round (`size[0]` the
+       * diameter) or rectangular (`size` across u and v), centered at `at` in the face's (u, v)
+       * (see geometry/holes.ts), `depth` deep or through (null). `repeat` makes a row of them:
+       * shelf-pin holes. A notch is a rectangle that runs off an edge.
+       */
+      type: "hole";
+      face: FaceName;
+      shape: "round" | "rect";
+      at: Vec2;
+      size: Vec2;
+      depth: number | null;
+      repeat?: { count: number; spacing: number; along: "u" | "v" };
     };
 
 interface DefinitionBase {

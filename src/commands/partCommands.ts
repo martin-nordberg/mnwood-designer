@@ -4,8 +4,9 @@
  * the group's base so the pattern holds.
  */
 
-import type { Draft } from "immer";
+import { current, type Draft, isDraft } from "immer";
 import { Matrix4, Quaternion, Vector3 } from "three";
+import { type HoleOp, holeProblem } from "../geometry/holes.ts";
 import { isConvexOutline } from "../geometry/shaping.ts";
 import { hardwareDims, hardwareItem, hardwareSize } from "../hardware/catalog.ts";
 import {
@@ -329,7 +330,8 @@ type ShapingChanges = Partial<
   Partial<Omit<Extract<ShapingOp, { type: "taper" }>, "id" | "type">> &
   Partial<Omit<Extract<ShapingOp, { type: "arc" }>, "id" | "type">> &
   Partial<Omit<Extract<ShapingOp, { type: "raisedPanel" }>, "id" | "type" | "params">> &
-  Partial<Omit<Extract<ShapingOp, { type: "outline" }>, "id" | "type">> & {
+  Partial<Omit<Extract<ShapingOp, { type: "outline" }>, "id" | "type">> &
+  Partial<Omit<Extract<ShapingOp, { type: "hole" }>, "id" | "type" | "face">> & {
     params?: Record<string, ParamValue>;
   };
 
@@ -341,9 +343,20 @@ export const updateShaping = defineCommand<{
   id: "shaping.update",
   label: () => "Edit shaping",
   apply(draft, args) {
-    const op = draft.definitions[args.def]?.shaping.find((s) => s.id === args.op);
-    if (!op) return missing("shaping operation");
+    const def = draft.definitions[args.def];
+    const op = def?.shaping.find((s) => s.id === args.op);
+    if (!def || !op) return missing("shaping operation");
+    if (op.type === "hole") {
+      const next = {
+        ...structuredClone(isDraft(op) ? current(op) : op),
+        ...structuredClone(args.changes),
+      } as HoleOp;
+      const problem = holeProblem(next, bodySize(def));
+      if (problem) return { error: problem };
+      if ("repeat" in args.changes && !args.changes.repeat) delete (op as Partial<HoleOp>).repeat;
+    }
     Object.assign(op, structuredClone(args.changes));
+    if (op.type === "hole" && !op.repeat) delete (op as Partial<HoleOp>).repeat;
     return undefined;
   },
 });
@@ -384,6 +397,11 @@ export const addShaping = defineCommand<{ def: DefId; op: NewShapingOp; id?: Sha
       // One raised field per part: a new one replaces the old.
       const i = def.shaping.findIndex((s) => s.type === "raisedPanel");
       if (i >= 0) def.shaping.splice(i, 1);
+    } else if (op.type === "hole") {
+      if (def.kind === "cylinder" || def.kind === "hardware")
+        return { error: "Holes are for boards, panels and solids." };
+      const problem = holeProblem(op, bodySize(def));
+      if (problem) return { error: problem };
     } else if (op.type === "outline") {
       if (def.kind !== "board" && def.kind !== "panel" && def.kind !== "solid")
         return { error: "Outlines are cut from boards, panels and solids." };

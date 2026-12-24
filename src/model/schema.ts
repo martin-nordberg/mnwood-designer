@@ -95,6 +95,22 @@ const shapingOp = v.variant("type", [
   }),
   v.object({
     id,
+    type: v.literal("hole"),
+    face,
+    shape: v.picklist(["round", "rect"]),
+    at: vec2,
+    size: v.tuple([positive, nonNeg]),
+    depth: v.nullable(positive),
+    repeat: v.optional(
+      v.object({
+        count: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(200)),
+        spacing: nonNeg,
+        along: v.picklist(["u", "v"]),
+      }),
+    ),
+  }),
+  v.object({
+    id,
     type: v.literal("outline"),
     points: v.pipe(v.array(v.tuple([num, num])), v.minLength(3), v.maxLength(64)),
   }),

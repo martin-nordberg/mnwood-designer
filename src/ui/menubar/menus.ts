@@ -41,6 +41,7 @@ export const MENUS: MenuDef[] = [
       "edit.duplicate",
       "sel.arrayLinear",
       "sel.arrayPolar",
+      "sel.align",
       "edit.delete",
       "-",
       "edit.sketchMode",

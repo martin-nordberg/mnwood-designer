@@ -35,7 +35,7 @@ export type ToolId =
 
 export type ViewName = "front" | "back" | "left" | "right" | "top" | "bottom" | "iso";
 
-export type ShapeType = EdgeOpType | "taper" | "arc" | "raisedPanel";
+export type ShapeType = EdgeOpType | "taper" | "arc" | "raisedPanel" | "hole";
 
 export interface CreateSpec {
   kind: CreatableKind;

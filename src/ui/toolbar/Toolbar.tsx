@@ -239,6 +239,7 @@ function ShapeTypePicker() {
       <option value="taper">Taper</option>
       <option value="arc">Arc from an edge</option>
       <option value="raisedPanel">Raised panel</option>
+      <option value="hole">Hole or cutout</option>
     </select>
   );
 }

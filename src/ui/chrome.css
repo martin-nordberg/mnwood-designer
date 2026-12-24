@@ -497,3 +497,19 @@
   border-color: var(--c-accent);
   color: var(--c-navy-900);
 }
+
+/* Align and distribute [SEL-19] */
+.align-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 20rem;
+}
+.align-ops {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.align-ops label.disabled {
+  opacity: 0.5;
+}
