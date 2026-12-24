@@ -6,9 +6,11 @@
 
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
-import type { Model, Sheet, SheetView } from "../../model/types.ts";
+import { formatForSettings } from "../../model/format.ts";
+import type { Model, Sheet, SheetAnnotation, SheetView, Vec2 } from "../../model/types.ts";
 import type { ViewLines } from "../../outputs/drawing/hlr.ts";
 import { partsTableRows, titleBlockRows } from "../../outputs/sheets/blocks.ts";
+import { manualValue, paperDims } from "../../outputs/sheets/dims.ts";
 import { detailCaption, sheetRegions, viewExtent } from "../../outputs/sheets/layout.ts";
 
 /** Paper → screen helpers: line weights and text sizes in paper units. */
@@ -51,6 +53,10 @@ export function SheetSvg(props: {
   lines: (v: SheetView) => ViewLines | undefined;
   selectedView?: string;
   onViewPointerDown?: (v: SheetView, e: PointerEvent) => void;
+  /** The selected dimension ("view|key") or annotation id. */
+  selectedItem?: string;
+  onDimPointerDown?: (v: SheetView, key: string, e: PointerEvent) => void;
+  onAnnotationPointerDown?: (a: SheetAnnotation, part: "body" | "leader", e: PointerEvent) => void;
   /** Extra content in paper units (dimensions, notes). */
   children?: JSX.Element;
   class?: string;
@@ -151,6 +157,39 @@ export function SheetSvg(props: {
             </g>
           );
         }}
+      </For>
+      <For each={props.sheet.views}>
+        {(v) => (
+          <g class="sheet-dims" data-dims={v.id}>
+            <For each={paperDims(props.model, v)}>
+              {(d) => (
+                <DimGraphic
+                  a={d.a}
+                  b={d.b}
+                  la={d.la}
+                  lb={d.lb}
+                  text={d.text}
+                  label={d.label}
+                  units={units()}
+                  selected={props.selectedItem === `${v.id}|${d.key}`}
+                  data={d.key}
+                  onPointerDown={(e) => props.onDimPointerDown?.(v, d.key, e)}
+                />
+              )}
+            </For>
+          </g>
+        )}
+      </For>
+      <For each={props.sheet.annotations ?? []}>
+        {(n) => (
+          <Annotation
+            n={n}
+            model={props.model}
+            sheet={props.sheet}
+            selected={props.selectedItem === n.id}
+            onPointerDown={(part, e) => props.onAnnotationPointerDown?.(n, part, e)}
+          />
+        )}
       </For>
       {props.children}
       <TitleBlock {...props} />
@@ -273,5 +312,172 @@ function PartsTable(props: { model: Model; box: [number, number, number, number]
         </text>
       </Show>
     </g>
+  );
+}
+
+/** A dimension in drafting style: extension lines, a line with arrowheads, readable text. */
+export function DimGraphic(props: {
+  a: Vec2;
+  b: Vec2;
+  la: Vec2;
+  lb: Vec2;
+  text: { x: number; y: number; angle: number };
+  label: string;
+  units: Model["settings"]["units"];
+  selected?: boolean;
+  data?: string;
+  onPointerDown?: (e: PointerEvent) => void;
+}) {
+  const st = () => paperStyle(props.units);
+  const k = () => (props.units === "mm" ? 25.4 : 1);
+  const ext = (from: Vec2, to: Vec2) => {
+    const dx = to[0] - from[0];
+    const dy = to[1] - from[1];
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-9) return "";
+    const gap = 0.04 * k();
+    const over = 0.06 * k();
+    const ux = dx / len;
+    const uy = dy / len;
+    return `M${from[0] + ux * gap} ${from[1] + uy * gap}L${to[0] + ux * over} ${to[1] + uy * over}`;
+  };
+  const arrow = (tip: Vec2, from: Vec2) => {
+    const dx = tip[0] - from[0];
+    const dy = tip[1] - from[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    const l = 0.09 * k();
+    const w = 0.03 * k();
+    return `M${tip[0]} ${tip[1]}L${tip[0] - ux * l - uy * w} ${tip[1] - uy * l + ux * w}L${tip[0] - ux * l + uy * w} ${tip[1] - uy * l - ux * w}Z`;
+  };
+  return (
+    <g
+      class={["sheet-dim", { selected: props.selected ?? false }]}
+      data-dim={props.data}
+      onPointerDown={(e) => props.onPointerDown?.(e)}
+    >
+      <path
+        d={`${ext(props.a, props.la)}${ext(props.b, props.lb)}`}
+        stroke="#000"
+        stroke-width={st().hidden}
+        fill="none"
+      />
+      <path
+        d={`M${props.la[0]} ${props.la[1]}L${props.lb[0]} ${props.lb[1]}`}
+        stroke="#000"
+        stroke-width={st().hidden}
+      />
+      <path
+        class="dim-arrow"
+        d={`${arrow(props.la, props.lb)}${arrow(props.lb, props.la)}`}
+        fill="#000"
+        stroke="none"
+      />
+      <text
+        x={props.text.x}
+        y={props.text.y}
+        font-size={String(st().text)}
+        font-family="sans-serif"
+        text-anchor="middle"
+        transform={`rotate(${props.text.angle} ${props.text.x} ${props.text.y})`}
+      >
+        {props.label}
+      </text>
+    </g>
+  );
+}
+
+/** A manual dimension or a note [DIM-11, DIM-12]. */
+function Annotation(props: {
+  n: SheetAnnotation;
+  model: Model;
+  sheet: Sheet;
+  selected: boolean;
+  onPointerDown: (part: "body" | "leader", e: PointerEvent) => void;
+}) {
+  const units = () => props.model.settings.units;
+  const st = () => paperStyle(units());
+  return (
+    <Show
+      when={props.n.kind === "dim" ? props.n : undefined}
+      fallback={(() => {
+        const n = props.n as Extract<SheetAnnotation, { kind: "note" }>;
+        const lines = () => n.text.split("\n");
+        return (
+          <g
+            class={["sheet-note", { selected: props.selected }]}
+            data-note={n.id}
+            font-family="sans-serif"
+            font-size={String(st().text)}
+          >
+            <Show when={n.leader}>
+              {(tip) => (
+                <g onPointerDown={(e) => props.onPointerDown("leader", e)} class="note-leader">
+                  <path
+                    d={`M${n.at[0]} ${n.at[1] - st().text * 0.35}L${tip()[0]} ${tip()[1]}`}
+                    stroke="#000"
+                    stroke-width={st().hidden}
+                  />
+                  <circle cx={tip()[0]} cy={tip()[1]} r={st().text * 0.22} fill="#000" />
+                </g>
+              )}
+            </Show>
+            <text x={n.at[0]} y={n.at[1]} onPointerDown={(e) => props.onPointerDown("body", e)}>
+              <For each={lines()}>
+                {(line, i) => (
+                  <tspan x={n.at[0]} dy={i() === 0 ? "0" : String(st().text * 1.3)}>
+                    {line || " "}
+                  </tspan>
+                )}
+              </For>
+            </text>
+          </g>
+        );
+      })()}
+    >
+      {(d) => {
+        const view = () => props.sheet.views.find((v) => v.id === d().view);
+        const geo = () => {
+          const v = view();
+          const o = v?.position ?? [0, 0];
+          const a: Vec2 = [o[0] + d().a[0], o[1] + d().a[1]];
+          const b: Vec2 = [o[0] + d().b[0], o[1] + d().b[1]];
+          const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+          const n: Vec2 = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
+          const la: Vec2 = [a[0] + n[0] * d().offset, a[1] + n[1] * d().offset];
+          const lb: Vec2 = [b[0] + n[0] * d().offset, b[1] + n[1] * d().offset];
+          let angle = (Math.atan2(lb[1] - la[1], lb[0] - la[0]) * 180) / Math.PI;
+          if (angle > 90.001) angle -= 180;
+          if (angle <= -90.001) angle += 180;
+          const r = (angle * Math.PI) / 180;
+          const s = st().text * 0.45;
+          return {
+            a,
+            b,
+            la,
+            lb,
+            text: {
+              x: (la[0] + lb[0]) / 2 + Math.sin(r) * s,
+              y: (la[1] + lb[1]) / 2 - Math.cos(r) * s,
+              angle,
+            },
+            label: formatForSettings(
+              manualValue(d().a, d().b, v?.scale ?? 1),
+              props.model.settings,
+            ),
+          };
+        };
+        return (
+          <DimGraphic
+            {...geo()}
+            units={units()}
+            selected={props.selected}
+            data={d().id}
+            onPointerDown={(e) => props.onPointerDown("body", e)}
+          />
+        );
+      }}
+    </Show>
   );
 }

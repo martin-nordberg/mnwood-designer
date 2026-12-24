@@ -4,7 +4,7 @@
  */
 
 import type { Draft } from "immer";
-import type { Model, Sheet, SheetView } from "../model/types.ts";
+import type { Model, Sheet, SheetAnnotation, SheetView } from "../model/types.ts";
 import { defaultSheets } from "../outputs/sheets/layout.ts";
 import { type CommandError, defineCommand } from "./command.ts";
 
@@ -101,6 +101,57 @@ export const removeView = defineCommand<{ sheet: string; view: string }>({
     const i = s?.views.findIndex((x) => x.id === view) ?? -1;
     if (!s || i < 0) return noView;
     s.views.splice(i, 1);
+    return undefined;
+  },
+});
+
+export const addAnnotation = defineCommand<{ sheet: string; annotation: SheetAnnotation }>({
+  id: "sheet.addAnnotation",
+  label: (a) => (a.annotation.kind === "dim" ? "Add dimension" : "Add note"),
+  apply(draft, { sheet, annotation }) {
+    const s = own(draft).find((x) => x.id === sheet);
+    if (!s) return noSheet;
+    s.annotations ??= [];
+    s.annotations.push(structuredClone(annotation));
+    return undefined;
+  },
+});
+
+export const updateAnnotation = defineCommand<{
+  sheet: string;
+  id: string;
+  changes: Partial<{
+    a: [number, number];
+    b: [number, number];
+    offset: number;
+    at: [number, number];
+    text: string;
+    leader: [number, number] | undefined;
+  }>;
+}>({
+  id: "sheet.updateAnnotation",
+  label: () => "Edit annotation",
+  apply(draft, { sheet, id, changes }) {
+    const n = own(draft)
+      .find((x) => x.id === sheet)
+      ?.annotations?.find((x) => x.id === id);
+    if (!n) return { error: "The annotation no longer exists." };
+    for (const [k, val] of Object.entries(changes)) {
+      if (val === undefined) delete (n as unknown as Record<string, unknown>)[k];
+      else (n as unknown as Record<string, unknown>)[k] = structuredClone(val);
+    }
+    return undefined;
+  },
+});
+
+export const removeAnnotation = defineCommand<{ sheet: string; id: string }>({
+  id: "sheet.removeAnnotation",
+  label: () => "Delete annotation",
+  apply(draft, { sheet, id }) {
+    const s = own(draft).find((x) => x.id === sheet);
+    const i = s?.annotations?.findIndex((x) => x.id === id) ?? -1;
+    if (!s?.annotations || i < 0) return { error: "The annotation no longer exists." };
+    s.annotations.splice(i, 1);
     return undefined;
   },
 });

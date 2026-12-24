@@ -56,3 +56,68 @@ test("drawings: default sheets with line work, title block and parts table; edit
   await expect.poll(() => sheets(page)).toBeNull();
   await expect(dlg.getByRole("button", { name: /^1\. Overall/ })).toBeVisible();
 });
+
+test("drawings: auto dimensions, manual dimensions and notes [DIM-11, DIM-12]", async ({
+  page,
+}) => {
+  await page.goto("/?e2e&demo=table");
+  // biome-ignore lint/suspicious/noExplicitAny: test hook
+  await page.waitForFunction(() => ((window as any).__mnwd?.scene?.objects.size ?? 0) > 0);
+  await page.getByRole("menuitem", { name: "Tools" }).click();
+  await page.getByRole("menuitem", { name: "Drawings…" }).click();
+  const dlg = page.getByRole("dialog", { name: "Drawings" });
+  const svg = dlg.locator("svg.sheet-svg");
+  await expect
+    .poll(
+      async () => (await svg.locator("path.visible-lines").first().getAttribute("d"))?.length ?? 0,
+    )
+    .toBeGreaterThan(50);
+  const frontDims = svg.locator('[data-dims="overall-front"] .sheet-dim');
+  const count = await frontDims.count();
+  expect(count).toBeGreaterThan(2);
+  await expect(svg.locator('[data-dims="overall-iso"] .sheet-dim')).toHaveCount(0);
+
+  // Delete an auto dimension, then restore them.
+  await frontDims.first().locator("text").click();
+  await page.keyboard.press("Delete");
+  await expect(frontDims).toHaveCount(count - 1);
+  await svg
+    .locator('[data-view="overall-front"] .sheet-view-hit')
+    .click({ position: { x: 5, y: 5 } });
+  await dlg.getByRole("button", { name: "Restore auto dimensions" }).click();
+  await expect(frontDims).toHaveCount(count);
+
+  // A note, with text and a leader.
+  await dlg.getByRole("button", { name: "Note", exact: true }).click();
+  const area = await svg.boundingBox();
+  if (!area) throw new Error("no sheet");
+  await page.mouse.click(area.x + area.width * 0.12, area.y + area.height * 0.9);
+  await expect(svg.locator(".sheet-note")).toHaveCount(1);
+  await dlg.getByRole("textbox", { name: "Note text" }).fill("Ease all edges");
+  await dlg.getByRole("textbox", { name: "Note text" }).press("Tab");
+  await expect(svg.locator(".sheet-note text")).toHaveText("Ease all edges");
+  await dlg.getByRole("checkbox", { name: "Leader" }).check();
+  await expect(svg.locator(".note-leader")).toHaveCount(1);
+
+  // A manual dimension across the front view's box: two clicks, snapped to line ends.
+  await dlg.getByRole("button", { name: "Dimension", exact: true }).click();
+  const fb = await svg.locator('[data-view="overall-front"] .sheet-view-hit').boundingBox();
+  if (!fb) throw new Error("no front view");
+  await page.mouse.click(fb.x + 3, fb.y + fb.height - 3);
+  await expect(dlg.getByText("Click the second point in the same view.")).toBeVisible();
+  await page.mouse.click(fb.x + fb.width - 3, fb.y + 3);
+  const manual = svg.locator(".sheet-dim[data-dim^=d]");
+  await expect(manual).toHaveCount(1);
+  // The table is 20 wide at the legs (the front view's width without the top's overhang).
+  const label = await manual.locator("text").textContent();
+  expect(label).toMatch(/^\d/);
+  const stored = await page.evaluate(
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    () =>
+      (window as any).__mnwd.session.store.model().sheets[0].annotations.map((a: any) => a.kind),
+  );
+  expect(stored).toEqual(["note", "dim"]);
+  await page.screenshot({
+    path: "/tmp/claude-1000/s/984061359251/scratchpad/shots/drawings-dims.png",
+  });
+});

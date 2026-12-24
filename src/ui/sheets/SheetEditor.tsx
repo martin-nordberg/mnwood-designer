@@ -4,18 +4,22 @@
  * Every change is one undo step; the first one stores the default sheet set in the model.
  */
 
-import { createMemo, createSignal, For, Show, untrack, useContext } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, Show, untrack, useContext } from "solid-js";
 import { SessionContext } from "../../app/session.ts";
 import {
+  addAnnotation,
   addSheet,
   addView,
+  removeAnnotation,
   removeSheet,
   removeView,
   resetSheets,
+  updateAnnotation,
   updateSheet,
   updateView,
 } from "../../commands/sheetCommands.ts";
-import type { Sheet, SheetView, Vec2 } from "../../model/types.ts";
+import type { Sheet, SheetAnnotation, SheetView, Vec2 } from "../../model/types.ts";
+import { paperDims } from "../../outputs/sheets/dims.ts";
 import {
   fitScale,
   type SheetSource,
@@ -28,7 +32,7 @@ import {
 import { defaultPaper, PAPERS } from "../../outputs/sheets/paper.ts";
 import { useEdit } from "../properties/fields.tsx";
 import { createLineWork } from "./lineWork.ts";
-import { SheetSvg } from "./SheetSvg.tsx";
+import { SheetSvg, viewTransform } from "./SheetSvg.tsx";
 
 const SOURCES: { value: SheetSource; label: string }[] = [
   { value: "front", label: "Front" },
@@ -74,6 +78,8 @@ export function SheetEditor() {
 
   // Drag a view on the paper: screen pixels → paper units through the SVG's matrix.
   const startDrag = (v: SheetView, e: PointerEvent) => {
+    if (tool() !== "select") return;
+    setItem(undefined);
     const s = sheet();
     const svgEl = (e.currentTarget as SVGElement | null)?.ownerSVGElement;
     if (!s || !svgEl || e.button !== 0) return;
@@ -122,6 +128,188 @@ export function SheetEditor() {
     });
     setSheetId(id);
   };
+  // ---- Dimensions and notes [DIM-11, DIM-12] ----------------------------------------------
+  const [tool, setTool] = createSignal<"select" | "dim" | "note">("select");
+  const [item, setItem] = createSignal<string>();
+  const [pending, setPending] = createSignal<{ view: string; a: Vec2 }>();
+  const inch = (x: number) => (units() === "mm" ? x * 25.4 : x);
+  const annotation = (): SheetAnnotation | undefined =>
+    sheet()?.annotations?.find((a) => a.id === item());
+
+  /** Paper coordinates of a pointer event, through the sheet SVG's screen matrix. */
+  const paperPoint = (e: PointerEvent): Vec2 | undefined => {
+    const svg = (e.target as Element | null)?.closest("svg");
+    const ctm = svg?.getScreenCTM()?.inverse();
+    if (!ctm) return undefined;
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm);
+    return [p.x, p.y];
+  };
+
+  /** Drag in paper units: each move previews; release commits the last change as one step. */
+  const drag = (e: PointerEvent, onMove: (d: Vec2) => (() => void) | undefined) => {
+    const p0 = paperPoint(e);
+    if (!p0 || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const svg = (e.target as Element).closest("svg");
+    let commit: (() => void) | undefined;
+    const move = (ev: PointerEvent) => {
+      const ctm = svg?.getScreenCTM()?.inverse();
+      if (!ctm) return;
+      const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(ctm);
+      commit = onMove([p.x - p0[0], p.y - p0[1]]);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      commit?.();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  const onDim = (v: SheetView, key: string, e: PointerEvent) => {
+    const s = sheet();
+    if (!s || tool() !== "select") return;
+    setViewId(v.id);
+    setItem(`${v.id}|${key}`);
+    const d = paperDims(model(), v).find((x) => x.key === key);
+    if (!d) return;
+    // Moves along the dimension's normal: away from or toward the geometry.
+    let n: Vec2 = [-(d.b[1] - d.a[1]), d.b[0] - d.a[0]];
+    const off: Vec2 = [d.la[0] - d.a[0], d.la[1] - d.a[1]];
+    if (Math.hypot(...off) > 1e-9) n = off;
+    const nl = Math.hypot(...n) || 1;
+    const start = v.dimOverrides[key]?.offset?.[0] ?? 0;
+    drag(e, ([dx, dy]) => {
+      const t = start + (dx * n[0] + dy * n[1]) / nl;
+      const args = {
+        sheet: s.id,
+        view: v.id,
+        changes: { dimOverrides: { ...v.dimOverrides, [key]: { offset: [t, 0] as Vec2 } } },
+      };
+      edit.preview(updateView, args);
+      return () => edit.run(updateView, args);
+    });
+  };
+
+  const onAnnotation = (a: SheetAnnotation, part: "body" | "leader", e: PointerEvent) => {
+    const s = sheet();
+    if (!s || tool() !== "select") return;
+    setItem(a.id);
+    drag(e, ([dx, dy]) => {
+      let changes: Parameters<typeof updateAnnotation.apply>[1]["changes"];
+      if (a.kind === "note")
+        changes =
+          part === "leader" && a.leader
+            ? { leader: [a.leader[0] + dx, a.leader[1] + dy] }
+            : { at: [a.at[0] + dx, a.at[1] + dy] };
+      else {
+        const len = Math.hypot(a.b[0] - a.a[0], a.b[1] - a.a[1]) || 1;
+        const n: Vec2 = [-(a.b[1] - a.a[1]) / len, (a.b[0] - a.a[0]) / len];
+        changes = { offset: a.offset + dx * n[0] + dy * n[1] };
+      }
+      const args = { sheet: s.id, id: a.id, changes };
+      edit.preview(updateAnnotation, args);
+      return () => edit.run(updateAnnotation, args);
+    });
+  };
+
+  /** Snap a paper point to the nearest end of a line in a view, within 0.1″. */
+  const snap = (v: SheetView, p: Vec2): Vec2 => {
+    const l = lines(model(), v);
+    const t = viewTransform(model(), v);
+    let best: Vec2 = p;
+    let bestD = inch(0.1);
+    for (const pl of l?.lines ?? [])
+      for (let i = 0; i + 1 < pl.points.length; i += 2) {
+        const q = t.toPaper(pl.points[i] ?? 0, pl.points[i + 1] ?? 0);
+        const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (d < bestD) {
+          bestD = d;
+          best = q;
+        }
+      }
+    return best;
+  };
+
+  /** Placing: a dimension takes two points in one view; a note one point anywhere. */
+  const onPaper = (e: PointerEvent) => {
+    const s = sheet();
+    const p = paperPoint(e);
+    if (!s || !p || tool() === "select" || e.button !== 0) return;
+    e.preventDefault();
+    if (tool() === "note") {
+      const id = newId("n");
+      edit.run(addAnnotation, {
+        sheet: s.id,
+        annotation: { id, kind: "note", at: p, text: "Note" },
+      });
+      setItem(id);
+      setTool("select");
+      return;
+    }
+    const pad = inch(0.1);
+    const v = s.views.find((x) => {
+      const [bx, by, bw, bh] = viewTransform(model(), x).box;
+      return p[0] >= bx - pad && p[0] <= bx + bw + pad && p[1] >= by - pad && p[1] <= by + bh + pad;
+    });
+    if (!v) return;
+    const q = snap(v, p);
+    const rel: Vec2 = [q[0] - v.position[0], q[1] - v.position[1]];
+    const first = pending();
+    if (!first || first.view !== v.id) {
+      setPending({ view: v.id, a: rel });
+      return;
+    }
+    if (Math.hypot(rel[0] - first.a[0], rel[1] - first.a[1]) < 1e-6) return;
+    const id = newId("d");
+    edit.run(addAnnotation, {
+      sheet: s.id,
+      annotation: { id, kind: "dim", view: v.id, a: first.a, b: rel, offset: inch(0.3) },
+    });
+    setPending(undefined);
+    setItem(id);
+    setTool("select");
+  };
+
+  const deleteItem = () => {
+    const s = sheet();
+    const it = item();
+    if (!s || !it) return;
+    if (it.includes("|")) {
+      const [vid, key] = it.split("|") as [string, string];
+      const v = s.views.find((x) => x.id === vid);
+      if (v)
+        edit.run(updateView, {
+          sheet: s.id,
+          view: vid,
+          changes: { dimOverrides: { ...v.dimOverrides, [key]: { deleted: true } } },
+        });
+    } else edit.run(removeAnnotation, { sheet: s.id, id: it });
+    setItem(undefined);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (
+      (e.key === "Delete" || e.key === "Backspace") &&
+      item() &&
+      !(e.target instanceof HTMLInputElement) &&
+      !(e.target instanceof HTMLTextAreaElement)
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+      deleteItem();
+    } else if (e.key === "Escape" && tool() !== "select") {
+      e.preventDefault();
+      e.stopPropagation();
+      setTool("select");
+      setPending(undefined);
+    }
+  };
+
+  window.addEventListener("keydown", onKey, true);
+  onCleanup(() => window.removeEventListener("keydown", onKey, true));
+
   const addNewView = () => {
     const s = sheet();
     if (!s) return;
@@ -211,7 +399,7 @@ export function SheetEditor() {
           fallback={<p class="prop-empty">No sheets: add parts to the model first.</p>}
         >
           {(s) => (
-            <div class="sheet-frame">
+            <div class={["sheet-frame", { placing: tool() !== "select" }]} onPointerDown={onPaper}>
               <SheetSvg
                 model={model()}
                 sheet={s()}
@@ -220,6 +408,9 @@ export function SheetEditor() {
                 lines={(v) => lines(model(), v)}
                 selectedView={viewId()}
                 onViewPointerDown={startDrag}
+                selectedItem={item()}
+                onDimPointerDown={onDim}
+                onAnnotationPointerDown={onAnnotation}
               />
             </div>
           )}
@@ -306,6 +497,90 @@ export function SheetEditor() {
                   </label>
                 )}
               </For>
+              <h3>Annotate</h3>
+              <div class="sheet-tools" role="toolbar" aria-label="Annotate">
+                <button
+                  type="button"
+                  aria-pressed={tool() === "dim" ? "true" : "false"}
+                  onClick={() => {
+                    setTool(tool() === "dim" ? "select" : "dim");
+                    setPending(undefined);
+                  }}
+                >
+                  Dimension
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={tool() === "note" ? "true" : "false"}
+                  onClick={() => setTool(tool() === "note" ? "select" : "note")}
+                >
+                  Note
+                </button>
+              </div>
+              <p class="paint-note" aria-live="polite">
+                {tool() === "dim"
+                  ? pending()
+                    ? "Click the second point in the same view."
+                    : "Click the first point in a view; it snaps to line ends."
+                  : tool() === "note"
+                    ? "Click where the note goes."
+                    : item()
+                      ? "Drag to move it; Delete removes it."
+                      : "Click a dimension or note to select it."}
+              </p>
+              <Show
+                when={
+                  annotation()?.kind === "note"
+                    ? (annotation() as Extract<SheetAnnotation, { kind: "note" }>)
+                    : undefined
+                }
+              >
+                {(n) => (
+                  <div class="sheet-view-props">
+                    <textarea
+                      aria-label="Note text"
+                      rows={3}
+                      ref={(el) => {
+                        el.value = untrack(() => n().text);
+                      }}
+                      onChange={(e) => {
+                        const s2 = sheet();
+                        if (s2)
+                          edit.run(updateAnnotation, {
+                            sheet: s2.id,
+                            id: n().id,
+                            changes: { text: e.currentTarget.value },
+                          });
+                      }}
+                    />
+                    <label class="prop-check">
+                      <input
+                        type="checkbox"
+                        checked={!!n().leader}
+                        onChange={(e) => {
+                          const s2 = sheet();
+                          if (s2)
+                            edit.run(updateAnnotation, {
+                              sheet: s2.id,
+                              id: n().id,
+                              changes: {
+                                leader: e.currentTarget.checked
+                                  ? [n().at[0] - inch(0.6), n().at[1] - inch(0.5)]
+                                  : undefined,
+                              },
+                            });
+                        }}
+                      />
+                      Leader
+                    </label>
+                  </div>
+                )}
+              </Show>
+              <Show when={item()}>
+                <button type="button" class="danger" onClick={deleteItem}>
+                  Delete {item()?.includes("|") ? "dimension" : "annotation"}
+                </button>
+              </Show>
               <h3>Views</h3>
               <button type="button" onClick={addNewView}>
                 Add view
@@ -371,6 +646,22 @@ export function SheetEditor() {
                       />
                       Hidden lines (dashed)
                     </label>
+                    <button
+                      type="button"
+                      disabled={!Object.keys(v().dimOverrides).length}
+                      title="Bring back deleted dimensions and their automatic placement"
+                      onClick={() => {
+                        const s2 = sheet();
+                        if (s2)
+                          edit.run(updateView, {
+                            sheet: s2.id,
+                            view: v().id,
+                            changes: { dimOverrides: {} },
+                          });
+                      }}
+                    >
+                      Restore auto dimensions
+                    </button>
                     <button
                       type="button"
                       class="danger"

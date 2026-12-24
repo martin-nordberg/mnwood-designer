@@ -267,6 +267,15 @@ export interface SheetView {
   hideHidden?: boolean;
 }
 
+/**
+ * Annotations placed on a sheet [DIM-11, DIM-12]: a manual dimension between two points of a
+ * view (relative to the view's position, so it moves with it), or a note with an optional
+ * leader (paper coordinates).
+ */
+export type SheetAnnotation =
+  | { id: string; kind: "dim"; view: string; a: Vec2; b: Vec2; offset: number }
+  | { id: string; kind: "note"; at: Vec2; text: string; leader?: Vec2 };
+
 export interface Sheet {
   id: string;
   name: string;
@@ -276,6 +285,7 @@ export interface Sheet {
   views: SheetView[];
   /** Show the parts table [OUT-02]. */
   partsTable?: boolean;
+  annotations?: SheetAnnotation[];
 }
 
 export interface PaintColor {

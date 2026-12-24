@@ -101,3 +101,39 @@
   gap: 0.3rem;
   margin-top: 0.5rem;
 }
+.sheet-frame.placing,
+.sheet-frame.placing .sheet-view {
+  cursor: crosshair;
+}
+.sheet-dim,
+.sheet-note {
+  cursor: pointer;
+}
+.sheet-dim.selected path:not(.dim-arrow),
+.sheet-note.selected path {
+  stroke: rgb(30 110 220);
+}
+.sheet-dim.selected .dim-arrow,
+.sheet-note.selected circle {
+  fill: rgb(30 110 220);
+}
+.sheet-dim.selected text,
+.sheet-note.selected text {
+  fill: rgb(30 110 220);
+}
+.sheet-tools {
+  display: flex;
+  gap: 0.3rem;
+}
+.sheet-tools button[aria-pressed="true"] {
+  background: var(--c-blue-600, #2b6cb0);
+  color: #fff;
+}
+.sheet-props textarea {
+  width: 100%;
+  background: var(--c-navy-900);
+  color: var(--c-gray-200);
+  border: 1px solid var(--c-navy-600);
+  border-radius: 4px;
+  font: inherit;
+}

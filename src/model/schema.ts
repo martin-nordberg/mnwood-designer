@@ -241,6 +241,27 @@ const modelObject = v.object({
           }),
         ),
         partsTable: v.optional(v.boolean()),
+        annotations: v.optional(
+          v.array(
+            v.variant("kind", [
+              v.object({
+                id,
+                kind: v.literal("dim"),
+                view: v.string(),
+                a: vec2,
+                b: vec2,
+                offset: num,
+              }),
+              v.object({
+                id,
+                kind: v.literal("note"),
+                at: vec2,
+                text: v.pipe(v.string(), v.maxLength(2000)),
+                leader: v.optional(vec2),
+              }),
+            ]),
+          ),
+        ),
       }),
     ),
   ),
