@@ -130,3 +130,28 @@
   color: var(--c-gray-400);
   font-size: 0.78rem;
 }
+
+/* Assemblies and drag and drop [ORG-01] */
+.tree-asm .tree-name {
+  font-weight: 600;
+}
+.tree-asm-icon {
+  color: var(--c-gray-400);
+  margin-right: 0.3rem;
+}
+.tree-row.drop-before {
+  box-shadow: inset 0 2px 0 var(--c-accent);
+}
+.tree-row.drop-after {
+  box-shadow: inset 0 -2px 0 var(--c-accent);
+}
+.tree-row.drop-into {
+  outline: 2px solid var(--c-accent);
+  outline-offset: -2px;
+}
+.tree {
+  min-height: 3rem;
+}
+.tree.drop-root {
+  box-shadow: inset 0 -2px 0 var(--c-accent);
+}

@@ -4,12 +4,15 @@
  */
 
 import { type Accessor, createSignal } from "solid-js";
+import { createAssembly, dissolveAssembly } from "../commands/assemblyCommands.ts";
 import { deleteParts } from "../commands/clipboardCommands.ts";
 import { restoreDims } from "../commands/dimCommands.ts";
 import { makeUnique } from "../commands/linkCommands.ts";
 import { setSettings, setUcsOrigin } from "../commands/modelCommands.ts";
 import { updateInstances } from "../commands/partCommands.ts";
-import type { PartKind } from "../model/types.ts";
+import { parentAsm } from "../model/assemblies.ts";
+import { newId } from "../model/ids.ts";
+import type { ItemRef, PartKind } from "../model/types.ts";
 import { sheetsOf } from "../outputs/sheets/layout.ts";
 import { createClipboard, type PartsClipboard } from "./clipboard.ts";
 import type { Session } from "./session.ts";
@@ -140,6 +143,23 @@ const DEFS: Def[] = [
     hint: `Create a ${label.toLowerCase()}: pick the stock size, then drag in a view`,
   })),
   ...TOOLS.map(([tool, label, shortcut]) => ({ id: `tool.${tool}`, label, shortcut })),
+  {
+    id: "sel.group",
+    label: "Group into assembly",
+    shortcut: "Ctrl+G",
+    hint: "Put the selected parts and assemblies in a new assembly [ORG-01]",
+  },
+  {
+    id: "sel.ungroup",
+    label: "Ungroup",
+    shortcut: "Ctrl+Shift+G",
+    hint: "Dissolve the selected assembly; its parts stay where they are",
+  },
+  {
+    id: "sel.selectAssembly",
+    label: "Select assembly",
+    hint: "Select the assembly holding the selection (again for the next one up)",
+  },
   { id: "sel.hide", label: "Hide", hint: "Hide the selected parts" },
   { id: "sel.isolate", label: "Isolate", hint: "Show only the selected parts" },
   {
@@ -482,6 +502,52 @@ export function createActions(session: Session): ActionRegistry {
     enabled: hasSelection,
   });
   registry.bind("sel.isolate", { run: () => ui.setIsolated(selected()), enabled: hasSelection });
+  // Assemblies [ORG-01].
+  const selectedRefs = (): ItemRef[] =>
+    session.selection
+      .items()
+      .flatMap((s) => (s.kind === "inst" || s.kind === "asm" ? [{ kind: s.kind, id: s.id }] : []));
+  registry.bind("sel.group", {
+    run: () => {
+      const used = new Set(Object.values(store.current().assemblies).map((a) => a.name));
+      let n = 1;
+      while (used.has(`Assembly ${n}`)) n++;
+      const id = newId();
+      const r = store.dispatch(createAssembly, {
+        items: selectedRefs(),
+        name: `Assembly ${n}`,
+        id,
+      });
+      if (!r.ok) ui.notify(r.error, "error");
+      else session.selection.set([{ kind: "asm", id }]);
+    },
+    enabled: () => selectedRefs().length > 0,
+  });
+  const selectedAsms = () =>
+    session.selection.items().flatMap((s) => (s.kind === "asm" ? [s.id] : []));
+  registry.bind("sel.ungroup", {
+    run: () => {
+      const m = store.current();
+      const children = selectedAsms().flatMap((a) => m.assemblies[a]?.children ?? []);
+      const r = store.group("Ungroup", (dispatch) =>
+        selectedAsms().every((asm) => dispatch(dissolveAssembly, { asm }).ok),
+      );
+      if (!r.ok) ui.notify(r.error, "error");
+      else session.selection.set(children.map((c) => ({ kind: c.kind, id: c.id })));
+    },
+    enabled: () => selectedAsms().length > 0,
+  });
+  const holder = () => {
+    const first = selectedRefs()[0];
+    return first ? parentAsm(store.model(), first) : undefined;
+  };
+  registry.bind("sel.selectAssembly", {
+    run: () => {
+      const a = holder();
+      if (a) session.selection.set([{ kind: "asm", id: a }]);
+    },
+    enabled: () => !!holder(),
+  });
   registry.bind("sel.lock", {
     run: () => {
       const m = store.current();

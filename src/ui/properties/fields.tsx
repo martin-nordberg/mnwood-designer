@@ -87,6 +87,7 @@ export function TextField(props: {
   multiline?: boolean;
   /** Offered as completions (a datalist). */
   suggestions?: readonly string[];
+  placeholder?: string;
   onCommit: (v: string) => void;
 }) {
   const [draft, setDraft] = createSignal(() => props.value);
@@ -111,6 +112,7 @@ export function TextField(props: {
             class="prop-text"
             type="text"
             list={props.suggestions ? listId : undefined}
+            placeholder={props.placeholder}
             aria-label={props.label}
             value={draft()}
             onInput={(e) => setDraft(e.currentTarget.value)}

@@ -6,6 +6,7 @@
 
 import { current, type Draft, isDraft } from "immer";
 import { Matrix4, Vector3 } from "three";
+import { coveredAssemblies, detachRef, sameRef } from "../model/assemblies.ts";
 import {
   affineToMatrix,
   matrixToAffine,
@@ -15,6 +16,7 @@ import {
 } from "../model/transforms.ts";
 import type {
   Affine,
+  AsmId,
   InstId,
   ItemRef,
   LinkGroup,
@@ -97,7 +99,18 @@ export interface DuplicateArgs {
   label?: string;
 }
 
-/** Make linked copies of `insts` under a world transform. */
+/** "Door" → "Door 2"; "Door 2" → "Door 3": a name no assembly has yet. */
+export function nextAssemblyName(model: Model, name: string): string {
+  const used = new Set(Object.values(model.assemblies).map((a) => a.name));
+  const base = name.replace(/\s+\d+$/, "");
+  for (let n = 2; ; n++) if (!used.has(`${base} ${n}`)) return `${base} ${n}`;
+}
+
+/**
+ * Make linked copies of `insts` under a world transform. An assembly all of whose parts are
+ * copied comes back as a new assembly of the copies, beside the first: a linked assembly
+ * [DUP-11]. (Joints are offered afterwards, where the copies still touch [DUP-08].)
+ */
 export const duplicateLinked = defineCommand<DuplicateArgs>({
   id: "part.duplicate",
   label: (a) =>
@@ -111,6 +124,8 @@ export const duplicateLinked = defineCommand<DuplicateArgs>({
       const inst = model.instances[id];
       if (!inst) return { error: "The part no longer exists." };
     }
+    const covered = coveredAssemblies(model, args.insts);
+    const copies = new Map<InstId, InstId>();
     for (const id of args.insts) {
       const inst = draft.instances[id] as Draft<PartInstance>;
       // Put the source in a group of its own if it has none.
@@ -129,6 +144,7 @@ export const duplicateLinked = defineCommand<DuplicateArgs>({
       if (!group) continue;
       const op = w.clone().multiply(affineToMatrix(inst.link.op));
       const copyId = args.ids?.[id] ?? ctx.newId();
+      copies.set(id, copyId);
       const copy: PartInstance = {
         ...(plain(inst) as PartInstance),
         id: copyId,
@@ -148,6 +164,35 @@ export const duplicateLinked = defineCommand<DuplicateArgs>({
         kind: "inst",
         id: copyId,
       });
+    }
+    const cloneAsm = (aid: AsmId): AsmId => {
+      const src = model.assemblies[aid];
+      const nid = ctx.newId();
+      const copyIds = new Set(copies.values());
+      const children: ItemRef[] = (src?.children ?? []).flatMap((r): ItemRef[] => {
+        if (r.kind === "asm") return [{ kind: "asm", id: cloneAsm(r.id) }];
+        if (copyIds.has(r.id)) return [];
+        const c = copies.get(r.id);
+        if (!c) return [];
+        detachRef(model, { kind: "inst", id: c });
+        return [{ kind: "inst", id: c }];
+      });
+      draft.assemblies[nid] = {
+        ...(src ? plain(src) : { name: "Assembly" }),
+        id: nid,
+        name: nextAssemblyName(model, src?.name ?? "Assembly"),
+        children,
+      };
+      return nid;
+    };
+    for (const aid of covered) {
+      const nid = cloneAsm(aid);
+      const ref: ItemRef = { kind: "asm", id: aid };
+      const list = (Object.values(draft.assemblies).find((a) =>
+        a.children.some((r) => sameRef(r, ref)),
+      )?.children ?? draft.rootItems) as Draft<ItemRef>[];
+      const at = list.findIndex((r) => sameRef(r, ref));
+      list.splice(at + 1, 0, { kind: "asm", id: nid });
     }
     return undefined;
   },

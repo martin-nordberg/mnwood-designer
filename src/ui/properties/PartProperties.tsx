@@ -25,6 +25,7 @@ import { bodySize, resolvedPlacement } from "../../model/transforms.ts";
 import type { Axis, Grain, InstId, Vec3 } from "../../model/types.ts";
 import { nominalLabel } from "../../outputs/roughlist.ts";
 import { MeasureInput } from "../measure/MeasureInput.tsx";
+import { createPartLabels } from "../partLabels.ts";
 import { FinishField } from "./FinishField.tsx";
 import {
   Accordion,
@@ -92,6 +93,8 @@ export function PartProperties(props: { inst: InstId }) {
     const e = new Euler().setFromQuaternion(new Quaternion(...p.rotation), "XYZ");
     return [e.x, e.y, e.z].map((r) => Math.round(r * DEG * 1000) / 1000);
   };
+  const labels = createPartLabels(m);
+  const autoLabel = () => labels().get(props.inst) ?? "";
   const linked = () => {
     const i = inst();
     if (!i?.link) return undefined;
@@ -253,6 +256,22 @@ export function PartProperties(props: { inst: InstId }) {
                   suggestions={SUGGESTED_NAMES}
                   onCommit={(name) =>
                     edit.run(updateInstances, { insts: [props.inst], changes: { name } })
+                  }
+                />
+              </Row>
+              <Row
+                label="Label"
+                hint="The part's letter in the cut list, drawings and tree; leave empty for the automatic one [ORG-04]"
+              >
+                <TextField
+                  label="Part label"
+                  value={i().label ?? ""}
+                  placeholder={autoLabel()}
+                  onCommit={(label) =>
+                    edit.run(updateInstances, {
+                      insts: [props.inst],
+                      changes: { label: label.trim() || undefined },
+                    })
                   }
                 />
               </Row>

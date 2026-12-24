@@ -1,7 +1,8 @@
 /**
  * Exploded view (design §10.7, R-6) [VIEW-06]: each part moves away from its assembly's center,
  * level by level: offset = Σ over its levels of k · (center(item) − center(parent)), where k is
- * the explode factor (0–1.5). Render-only: the model doesn't change.
+ * the explode factor (0–1.5). An assembly's own `explode.factor` scales how far its children
+ * spread (0 keeps it together, as a drawer that stays assembled) [PROP-06]. Render-only.
  */
 
 import { Vector3 } from "three";
@@ -32,20 +33,20 @@ export function explodeOffsets(model: Model, k: number): Map<InstId, Vec3> {
     }
     return c;
   };
-  const visit = (items: ItemRef[], parentCenter: Vector3, acc: Vector3) => {
+  const visit = (items: ItemRef[], parentCenter: Vector3, acc: Vector3, kk: number) => {
     for (const item of items) {
       const c = center(item);
-      const offset = acc.clone().addScaledVector(c.clone().sub(parentCenter), k);
+      const offset = acc.clone().addScaledVector(c.clone().sub(parentCenter), kk);
       if (item.kind === "inst") {
         if (model.instances[item.id]) out.set(item.id, offset.toArray() as Vec3);
       } else {
         const asm = model.assemblies[item.id];
-        if (asm) visit(asm.children, c, offset);
+        if (asm) visit(asm.children, c, offset, k * (asm.explode?.factor ?? 1));
       }
     }
   };
   const all = Object.keys(model.instances);
   const root = all.length ? modelBox(model, all).getCenter(new Vector3()) : new Vector3();
-  visit(model.rootItems, root, new Vector3());
+  visit(model.rootItems, root, new Vector3(), k);
   return out;
 }

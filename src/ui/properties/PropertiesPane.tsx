@@ -2,6 +2,7 @@
 
 import { Match, Switch, useContext } from "solid-js";
 import { SessionContext } from "../../app/session.ts";
+import { AssemblyProperties } from "./AssemblyProperties.tsx";
 import { Section } from "./fields.tsx";
 import { JointProperties } from "./JointProperties.tsx";
 import { ModelProperties } from "./ModelProperties.tsx";
@@ -16,6 +17,9 @@ export function PropertiesPane() {
   const instances = () => selection.instances();
   return (
     <Switch fallback={<ModelProperties />}>
+      <Match when={one()?.kind === "asm" ? one() : undefined}>
+        {(s) => <AssemblyProperties asm={(s() as { id: string }).id} />}
+      </Match>
       <Match when={instances().length > 1 ? instances() : undefined}>
         {(ids) => <MultiProperties insts={ids()} />}
       </Match>

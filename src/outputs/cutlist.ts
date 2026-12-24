@@ -195,3 +195,15 @@ export function cutListCsv(rows: readonly CutRow[], fmt: (v: number) => string):
   );
   return `\uFEFF${[head.join(","), ...lines].join("\r\n")}\r\n`;
 }
+
+/**
+ * Each part's label, the same everywhere: tree, properties, drawings and lists [ORG-04]. A part's
+ * own label wins; otherwise its cut-list row's (A, B, C…).
+ */
+export function partLabels(model: Model): Map<InstId, string> {
+  const out = new Map<InstId, string>();
+  for (const row of cutList(model))
+    if (row.kind === "part")
+      for (const i of row.insts) out.set(i, model.instances[i]?.label || row.label);
+  return out;
+}

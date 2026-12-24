@@ -1,15 +1,20 @@
 /**
- * The parts tree [UI-01, SEL-22, VIEW-10, DUP-10]: parts in model order (assemblies arrive in
- * Phase 3), each with its joints and shaping ops. Click selects, Shift/Ctrl-click toggles,
- * double-click renames. Each part has visibility, lock and isolate toggles.
+ * The parts tree [UI-01, SEL-22, VIEW-10, DUP-10, ORG-01, ORG-04]: assemblies and parts in model
+ * order, each part with its label, joints and shaping ops. Click selects, Shift/Ctrl-click
+ * toggles, double-click renames. Drag rows to regroup: onto an assembly's middle to put them in
+ * it, above or below a row to put them beside it. Parts and assemblies have visibility, lock and
+ * isolate toggles.
  */
 
 import { createMemo, createSignal, For, Show, useContext } from "solid-js";
 import type { SelItem } from "../../app/selection.ts";
 import { SessionContext } from "../../app/session.ts";
+import { moveItems, updateAssembly } from "../../commands/assemblyCommands.ts";
 import { updateInstances } from "../../commands/partCommands.ts";
-import type { InstId, PartInstance } from "../../model/types.ts";
+import { containerOf, instancesUnder, refKey, sameRef, treeOrder } from "../../model/assemblies.ts";
+import type { AsmId, Assembly, InstId, ItemRef, PartInstance } from "../../model/types.ts";
 import { Icon } from "../icons.tsx";
+import { createPartLabels } from "../partLabels.ts";
 import { useEdit } from "../properties/fields.tsx";
 import { JOINT_NAMES } from "../properties/labels.ts";
 import { shapingName } from "../properties/ShapingProperties.tsx";
@@ -18,9 +23,8 @@ export function PartsTree() {
   const { store, selection, ui } = useContext(SessionContext);
   const edit = useEdit();
   const m = () => store.model();
-  const parts = createMemo(() =>
-    m().rootItems.flatMap((r) => (r.kind === "inst" ? (m().instances[r.id] ?? []) : [])),
-  );
+  const parts = createMemo(() => treeOrder(m()).flatMap((id) => m().instances[id] ?? []));
+  const labels = createPartLabels(m);
   /** Group sizes and each part's place in its link group: "2 of 4" [DUP-10]. */
   const linkInfo = createMemo(() => {
     const groups = new Map<string, InstId[]>();
@@ -36,7 +40,76 @@ export function PartsTree() {
     () => new Set(selection.instances().flatMap((id) => linkInfo().get(id)?.groupId ?? [])),
   );
   const [expanded, setExpanded] = createSignal<ReadonlySet<InstId>>(new Set());
-  const [renaming, setRenaming] = createSignal<InstId | undefined>(undefined);
+  /** Assemblies start open; this holds the closed ones. */
+  const [closed, setClosed] = createSignal<ReadonlySet<AsmId>>(new Set());
+  const [renaming, setRenaming] = createSignal<string | undefined>(undefined);
+
+  // ---- Drag and drop to regroup [ORG-01] ---------------------------------------------------
+  type Drop = { target: ItemRef | null; mode: "before" | "after" | "into" };
+  const [drop, setDrop] = createSignal<Drop | undefined>(undefined);
+  let dragging: ItemRef[] = [];
+  const selectedRefs = (): ItemRef[] =>
+    selection
+      .items()
+      .flatMap((s) => (s.kind === "inst" || s.kind === "asm" ? [{ kind: s.kind, id: s.id }] : []));
+  const dragStart = (ref: ItemRef, e: DragEvent) => {
+    const sel = selectedRefs();
+    dragging = sel.some((r) => sameRef(r, ref)) ? sel : [ref];
+    e.dataTransfer?.setData("text/plain", dragging.map(refKey).join(" "));
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+  };
+  const dragOver = (ref: ItemRef, e: DragEvent) => {
+    if (!dragging.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const f = (e.clientY - r.top) / r.height;
+    const mode =
+      ref.kind === "asm"
+        ? f < 0.25
+          ? "before"
+          : f > 0.75
+            ? "after"
+            : "into"
+        : f < 0.5
+          ? "before"
+          : "after";
+    setDrop({ target: ref, mode });
+  };
+  const dropHere = (e: DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const d = drop();
+    const items = dragging;
+    dragging = [];
+    setDrop(undefined);
+    if (!d || !items.length) return;
+    if (!d.target) return edit.run(moveItems, { items, into: null });
+    if (d.mode === "into") return edit.run(moveItems, { items, into: d.target.id });
+    const c = containerOf(m(), d.target);
+    const into = c?.asm ?? null;
+    if (d.mode === "before") return edit.run(moveItems, { items, into, before: d.target });
+    const list = c?.items ?? [];
+    const i = list.findIndex((r) => sameRef(r, d.target as ItemRef));
+    const next = list.slice(i + 1).find((r) => !items.some((x) => sameRef(x, r)));
+    edit.run(moveItems, next ? { items, into, before: next } : { items, into });
+  };
+  const dragEnd = () => {
+    dragging = [];
+    setDrop(undefined);
+  };
+  const dropClass = (ref: ItemRef) => {
+    const d = drop();
+    if (!d?.target || !sameRef(d.target, ref)) return {};
+    return { [`drop-${d.mode}`]: true };
+  };
+  const dragProps = (ref: ItemRef) => ({
+    draggable: "true" as const,
+    onDragStart: (e: DragEvent) => dragStart(ref, e),
+    onDragOver: (e: DragEvent) => dragOver(ref, e),
+    onDrop: dropHere,
+    onDragEnd: dragEnd,
+  });
 
   const pick = (item: SelItem, e: MouseEvent) => {
     if (e.shiftKey || e.ctrlKey || e.metaKey) selection.toggle(item);
@@ -65,12 +138,15 @@ export function PartsTree() {
     const sibling = () => !selected() && !!link() && selectedGroups().has(link()?.groupId ?? "");
     const open = () => expanded().has(p().id);
     const hidden = () => !p().visible || (!!ui.isolated() && !ui.isolated()?.has(p().id));
+    const ref: ItemRef = { kind: "inst", id: props.part.id };
     return (
       <li>
         <div
+          {...dragProps(ref)}
           class={[
             "tree-row",
             { selected: selected(), sibling: sibling(), hidden: hidden(), locked: p().locked },
+            dropClass(ref),
           ]}
           onPointerEnter={() => ui.setHover({ kind: "inst", id: p().id })}
           onPointerLeave={() => ui.setHover(undefined)}
@@ -110,7 +186,13 @@ export function PartsTree() {
                 }}
                 title={p().locked ? `${p().name} (locked)` : p().name}
               >
-                {p().label ? <span class="tree-label">{p().label}</span> : null}
+                <Show when={p().label || labels().get(p().id)}>
+                  {(l) => (
+                    <span class="tree-label" aria-hidden="true">
+                      {l()}
+                    </span>
+                  )}
+                </Show>
                 {p().name}
               </button>
             }
@@ -233,6 +315,152 @@ export function PartsTree() {
     );
   };
 
+  const AsmRow = (props: { asm: Assembly }) => {
+    const a = () => props.asm;
+    const ref: ItemRef = { kind: "asm", id: props.asm.id };
+    const insts = () => instancesUnder(m(), ref).flatMap((id) => m().instances[id] ?? []);
+    const allVisible = () => insts().every((i) => i.visible);
+    const allLocked = () => insts().length > 0 && insts().every((i) => i.locked);
+    const open = () => !closed().has(a().id);
+    const selected = () => selection.has(ref);
+    const isolatedHere = () => {
+      const iso = ui.isolated();
+      return (
+        !!iso &&
+        insts().length > 0 &&
+        insts().every((i) => iso.has(i.id)) &&
+        iso.size === insts().length
+      );
+    };
+    const ids = () => insts().map((i) => i.id);
+    return (
+      <li>
+        <div
+          {...dragProps(ref)}
+          class={[
+            "tree-row",
+            "tree-asm",
+            { selected: selected(), hidden: !allVisible() },
+            dropClass(ref),
+          ]}
+        >
+          <button
+            type="button"
+            class="tree-caret"
+            tabindex="-1"
+            aria-label={open() ? "Collapse" : "Expand"}
+            aria-expanded={open() ? "true" : "false"}
+            onClick={() =>
+              setClosed((cur) => {
+                const next = new Set(cur);
+                next.has(a().id) ? next.delete(a().id) : next.add(a().id);
+                return next;
+              })
+            }
+          >
+            {open() ? "▾" : "▸"}
+          </button>
+          <Show
+            when={renaming() === a().id}
+            fallback={
+              <button
+                type="button"
+                class="tree-name"
+                aria-pressed={selected() ? "true" : "false"}
+                onClick={(e) => pick(ref, e)}
+                onDblClick={() => setRenaming(a().id)}
+                onKeyDown={(e) => {
+                  if (e.key === "F2") setRenaming(a().id);
+                }}
+                title={`${a().name}: ${insts().length} parts`}
+              >
+                <span class="tree-asm-icon" aria-hidden="true">
+                  ▣
+                </span>
+                {a().name}
+              </button>
+            }
+          >
+            <input
+              class="tree-rename"
+              aria-label="Rename assembly"
+              value={a().name}
+              ref={(el) => queueMicrotask(() => el.select())}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+                if (e.key === "Escape") {
+                  e.currentTarget.value = a().name;
+                  e.currentTarget.blur();
+                }
+              }}
+              onBlur={(e) => {
+                const name = e.currentTarget.value.trim();
+                setRenaming(undefined);
+                if (name && name !== a().name)
+                  edit.run(updateAssembly, { asm: a().id, changes: { name } });
+              }}
+            />
+          </Show>
+          <span class="tree-badge" title="Parts in this assembly">
+            {insts().length}
+          </span>
+          <button
+            type="button"
+            class={["tree-toggle", { off: !allVisible() }]}
+            aria-label={allVisible() ? `Hide ${a().name}` : `Show ${a().name}`}
+            title={allVisible() ? "Hide" : "Show"}
+            aria-pressed={allVisible() ? "true" : "false"}
+            onClick={() =>
+              edit.run(updateInstances, { insts: ids(), changes: { visible: !allVisible() } })
+            }
+          >
+            <Icon name={allVisible() ? "eye" : "eyeOff"} />
+          </button>
+          <button
+            type="button"
+            class={["tree-toggle", { on: allLocked() }]}
+            aria-label={allLocked() ? `Unlock ${a().name}` : `Lock ${a().name}`}
+            title={allLocked() ? "Unlock" : "Lock against edits"}
+            aria-pressed={allLocked() ? "true" : "false"}
+            onClick={() =>
+              edit.run(updateInstances, { insts: ids(), changes: { locked: !allLocked() } })
+            }
+          >
+            <Icon name={allLocked() ? "lock" : "unlock"} />
+          </button>
+          <button
+            type="button"
+            class={["tree-toggle", { on: isolatedHere() }]}
+            aria-label={`Isolate ${a().name}`}
+            title="Show only this assembly"
+            aria-pressed={isolatedHere() ? "true" : "false"}
+            onClick={() => ui.setIsolated(isolatedHere() ? undefined : ids())}
+          >
+            <Icon name="isolate" />
+          </button>
+        </div>
+        <Show when={open()}>
+          <ul class="tree-children" aria-label={`${a().name} parts`}>
+            <For each={a().children}>{(r) => <Item item={r} />}</For>
+          </ul>
+        </Show>
+      </li>
+    );
+  };
+
+  const Item = (props: { item: ItemRef }) => (
+    <Show
+      when={props.item.kind === "asm" ? m().assemblies[props.item.id] : undefined}
+      fallback={
+        <Show when={props.item.kind === "inst" ? m().instances[props.item.id] : undefined}>
+          {(p) => <Row part={p()} />}
+        </Show>
+      }
+    >
+      {(asm) => <AsmRow asm={asm()} />}
+    </Show>
+  );
+
   return (
     <div class="parts-tree">
       <div class="tree-head">
@@ -255,8 +483,17 @@ export function PartsTree() {
           </p>
         }
       >
-        <ul class="tree" aria-label="Parts">
-          <For each={parts()}>{(part) => <Row part={part} />}</For>
+        <ul
+          class={["tree", { "drop-root": drop()?.target === null }]}
+          aria-label="Parts"
+          onDragOver={(e) => {
+            if (!dragging.length) return;
+            e.preventDefault();
+            setDrop({ target: null, mode: "into" });
+          }}
+          onDrop={dropHere}
+        >
+          <For each={m().rootItems}>{(r) => <Item item={r} />}</For>
         </ul>
       </Show>
     </div>

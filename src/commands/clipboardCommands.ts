@@ -6,9 +6,11 @@
 
 import type { Draft } from "immer";
 import { Matrix4 } from "three";
+import { assembliesUnder, coveredAssemblies, pruneEmptyAssemblies } from "../model/assemblies.ts";
 import { affineToMatrix, resolvedPlacement } from "../model/transforms.ts";
 import type {
   Affine,
+  Assembly,
   InstId,
   ItemRef,
   Joint,
@@ -22,6 +24,7 @@ import type {
   Vec3,
 } from "../model/types.ts";
 import { defineCommand } from "./command.ts";
+import { nextAssemblyName } from "./linkCommands.ts";
 import { nextName } from "./partCommands.ts";
 
 export const CLIP_FORMAT = "emmenwood-parts";
@@ -35,6 +38,8 @@ export interface ClipParts {
   linkGroups: LinkGroup[];
   joints: Joint[];
   jointFamilies: JointFamily[];
+  /** Assemblies all of whose parts were copied, nested ones included [ORG-01]. */
+  assemblies?: Assembly[];
 }
 
 /** The parts and everything they need, ready for the clipboard. */
@@ -62,6 +67,7 @@ export function copyParts(model: Model, insts: readonly InstId[]): ClipParts | u
     (j) => ids.has(j.host.inst) && ids.has(j.guest.inst),
   );
   const families = new Set(joints.map((j) => j.familyId));
+  const asms = coveredAssemblies(model, ids).flatMap((a) => [a, ...assembliesUnder(model, a)]);
   return {
     format: CLIP_FORMAT,
     version: 1,
@@ -71,6 +77,9 @@ export function copyParts(model: Model, insts: readonly InstId[]): ClipParts | u
     linkGroups: [...groups].map((g) => structuredClone(model.linkGroups[g] as LinkGroup)),
     joints: structuredClone(joints),
     jointFamilies: [...families].map((f) => structuredClone(model.jointFamilies[f] as JointFamily)),
+    ...(asms.length
+      ? { assemblies: asms.map((a) => structuredClone(model.assemblies[a] as Assembly)) }
+      : {}),
   };
 }
 
@@ -94,6 +103,7 @@ export function clipIds(c: ClipParts): string[] {
     ...c.linkGroups.map((g) => g.id),
     ...c.joints.map((j) => j.id),
     ...c.jointFamilies.map((f) => f.id),
+    ...(c.assemblies ?? []).map((a) => a.id),
   ];
 }
 
@@ -200,8 +210,27 @@ export const pasteParts = defineCommand<PasteArgs>({
         ?.map(id)
         .filter((o) => draft.instances[o] || clip.instances.some((c) => id(c.id) === o));
       draft.instances[inst.id] = inst as Draft<PartInstance>;
-      draft.rootItems.push({ kind: "inst", id: inst.id });
     }
+    // Assemblies come back with their structure; everything else goes to the top level.
+    const asms = clip.assemblies ?? [];
+    const inClip = (r: ItemRef) =>
+      r.kind === "inst"
+        ? clip.instances.some((i) => i.id === r.id)
+        : asms.some((a) => a.id === r.id);
+    const nested = new Set(asms.flatMap((a) => a.children.map((r) => `${r.kind}:${r.id}`)));
+    for (const a of asms)
+      draft.assemblies[id(a.id)] = {
+        ...structuredClone(a),
+        id: id(a.id),
+        name: Object.values(draft.assemblies).some((x) => x.name === a.name)
+          ? nextAssemblyName(draft as Model, a.name)
+          : a.name,
+        children: a.children.filter(inClip).map((r) => ({ kind: r.kind, id: id(r.id) }) as ItemRef),
+      };
+    for (const src of clip.instances)
+      if (!nested.has(`inst:${src.id}`)) draft.rootItems.push({ kind: "inst", id: id(src.id) });
+    for (const a of asms)
+      if (!nested.has(`asm:${a.id}`)) draft.rootItems.push({ kind: "asm", id: id(a.id) });
     for (const fam of clip.jointFamilies) {
       draft.jointFamilies[id(fam.id)] = {
         ...structuredClone(fam),
@@ -246,6 +275,7 @@ export const deleteParts = defineCommand<{ insts: InstId[] }>({
       items.filter((r) => r.kind !== "inst" || !gone.has(r.id));
     draft.rootItems = keep(draft.rootItems);
     for (const a of Object.values(draft.assemblies)) a.children = keep(a.children);
+    pruneEmptyAssemblies(draft as Model);
     for (const [dimId, d] of Object.entries(draft.dimensions.manual))
       if (gone.has(d.a.inst) || gone.has(d.b.inst)) delete draft.dimensions.manual[dimId];
     // Link groups: none left → gone; one left → it becomes an ordinary part where it stands.
