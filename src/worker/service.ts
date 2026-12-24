@@ -43,6 +43,8 @@ export interface ViewRequest {
   scope?: InstId[];
   /** Explode factor for exploded-view drawings [OUT-05]. */
   explode?: number;
+  /** Draw each part in its own frame (detail views) [OUT-03]. */
+  local?: boolean;
 }
 
 export interface EvalResponse {
@@ -94,7 +96,7 @@ export class GeometryService {
     for (const id of ids) {
       const p = this.partOf(id);
       if (!p) continue;
-      const m = worldMatrix(model, id);
+      const m = req.local ? new Matrix4() : worldMatrix(model, id);
       const o = offsets?.get(id);
       if (o) m.premultiply(new Matrix4().makeTranslation(o[0], o[1], o[2]));
       parts.push({ mesh: p.part.mesh, edges: p.part.edges, matrix: m.elements });

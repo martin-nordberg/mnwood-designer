@@ -261,6 +261,10 @@ export interface SheetView {
   position: Vec2;
   scope: "model" | AsmId | DefId;
   dimOverrides: Record<DimKey, DimOverride>;
+  /** An exploded view, at this factor [OUT-05]. */
+  explode?: number;
+  /** Hide the hidden lines (they're dashed by default). */
+  hideHidden?: boolean;
 }
 
 export interface Sheet {
@@ -270,6 +274,8 @@ export interface Sheet {
   orientation: "portrait" | "landscape";
   titleBlock: Record<string, string>;
   views: SheetView[];
+  /** Show the parts table [OUT-02]. */
+  partsTable?: boolean;
 }
 
 export interface PaintColor {

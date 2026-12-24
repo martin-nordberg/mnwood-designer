@@ -161,6 +161,7 @@ const DEFS: Def[] = [
   },
   { id: "tools.cutList", label: "Cut list…" },
   { id: "tools.palettes", label: "Paint palettes…" },
+  { id: "tools.drawings", label: "Drawings…" },
   { id: "tools.checkModel", label: "Check model" },
   { id: "help.shortcuts", label: "Shortcuts and pen reference" },
   { id: "help.about", label: "About Emmenwood Designer" },
@@ -312,6 +313,18 @@ export function createActions(session: Session): ActionRegistry {
           title: "Cut list",
           wide: true,
           body: () => CutListView({ session }),
+          buttons: [{ label: "Close", value: "close", primary: true }],
+          dismissValue: "close",
+        }),
+      ),
+  });
+  registry.bind("tools.drawings", {
+    run: () =>
+      void import("../ui/sheets/SheetEditor.tsx").then(({ SheetEditor }) =>
+        session.dialogs.ask({
+          title: "Drawings",
+          wide: true,
+          body: () => SheetEditor(),
           buttons: [{ label: "Close", value: "close", primary: true }],
           dismissValue: "close",
         }),
