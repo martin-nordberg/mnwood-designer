@@ -287,8 +287,8 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 ## 8. Viewport and visualization (VIEW)
 
 - **VIEW-01** [M][A] **Orthographic projection is the default**, with a toggle to perspective.
-- **VIEW-02** [M][A] **Standard views**: Front, Back, Left, Right, Top, Bottom, Isometric, picked per viewport from its view drop-down (one click away), from the View menu, or by single-key shortcut (INPUT-09). The view cube (VIEW-03) picks the faces it shows. Also **Zoom to fit** and **Zoom to selection**. Changing views animates briefly so you stay oriented. (Revised after v1.0.0: the toolbar's view buttons duplicated these and were removed.)
-- **VIEW-03** [S][D] View cube showing orientation, where clicking a face selects that view.
+- **VIEW-02** [M][A] **Standard views**: Front, Back, Left, Right, Top, Bottom, Isometric, picked per viewport from its view cube (VIEW-03), from the View menu, or by single-key shortcut (INPUT-09). Also **Zoom to fit** and **Zoom to selection**. Changing views animates briefly so you stay oriented. (Revised after v1.0.0: the toolbar's view buttons, and then each viewport's view drop-down, duplicated these and were removed. The cube's orientation tells an orbited view from Iso.)
+- **VIEW-03** [S][D] View cube showing orientation, where clicking a face selects that view. Right-clicking it (pen: press and hold; keyboard: Shift+F10 or the menu key on a face) opens a menu, styled as the viewport's context menu, of every standard view, Iso, and the saved views (VIEW-08), for that viewport. Every viewport shows its cube, whatever its size.
 - **VIEW-04** [M][D] A **ground grid** in model units, plus axis indicators at the UCS origin.
 - **VIEW-05** [M][C][A] **Opacity**, both model-wide (concept) and **per part** (overriding the model value).
 - **VIEW-06** [M][A] **Exploded view**: parts move apart along their joint axes, with an adjustable amount. *(Your top viewing priority.)*

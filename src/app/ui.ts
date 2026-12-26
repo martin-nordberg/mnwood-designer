@@ -136,7 +136,13 @@ export interface ContextMenuState {
   y: number;
   /** What was under the pointer; undefined for empty space. */
   target?: SelItem;
+  /** Items of its own instead of the part or empty-space actions (the view cube's menu). */
+  items?: ContextItem[];
 }
+
+/** A context-menu entry that isn't a registered action: a separator, heading or command. */
+export type ContextItem =
+  "-" | { heading: string } | { label: string; shortcut?: string; run: () => void };
 
 export interface Notice {
   id: number;

@@ -18,6 +18,20 @@ const state = (page: Page) =>
     };
   });
 
+/** Right-click the first view cube and pick `item` from its menu. */
+async function viewMenu(page: Page, item: string) {
+  await page
+    .locator(".view-cube")
+    .first()
+    .locator(".view-cube-face")
+    .last()
+    .click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Context menu" })
+    .getByRole("menuitem", { name: new RegExp(`^${item}( |$)`) })
+    .click();
+}
+
 test("save a view, change everything, bring it back; draw it on a sheet [VIEW-08]", async ({
   page,
 }) => {
@@ -26,8 +40,7 @@ test("save a view, change everything, bring it back; draw it on a sheet [VIEW-08
   // One iso view, the top hidden, exploded, X-ray.
   await page.getByRole("menuitem", { name: "View", exact: true }).click();
   await page.getByRole("menuitemcheckbox", { name: /One view/ }).click();
-  const picker = page.locator(".viewport-frame select").first();
-  await picker.selectOption("iso");
+  await viewMenu(page, "Iso");
   await page.locator(".parts-tree").getByRole("button", { name: "Hide Top" }).click();
   await page.keyboard.press("e");
   await page.keyboard.press("x");
@@ -49,12 +62,19 @@ test("save a view, change everything, bring it back; draw it on a sheet [VIEW-08
   await page.keyboard.press("e");
   await page.keyboard.press("x");
   await page.locator(".parts-tree").getByRole("button", { name: "Show Top" }).click();
-  await picker.selectOption("front");
+  await viewMenu(page, "Front");
   await expect.poll(async () => (await state(page)).kind).toBe("front");
   expect(await state(page)).toMatchObject({ explode: 0, xray: false, topVisible: true });
 
-  // Back again, from the view picker.
-  await picker.selectOption({ label: "Exploded iso" });
+  // Back again, from the view cube's menu, which lists it under its heading.
+  await page
+    .locator(".view-cube")
+    .first()
+    .locator(".view-cube-face")
+    .last()
+    .click({ button: "right" });
+  await expect(page.locator(".context-menu .menu-heading")).toHaveText("Saved views");
+  await page.getByRole("menuitem", { name: "Exploded iso" }).click();
   await expect.poll(async () => (await state(page)).kind).toBe("iso");
   const back = await state(page);
   expect(back).toMatchObject({ explode: saved.explode, xray: true, topVisible: false });

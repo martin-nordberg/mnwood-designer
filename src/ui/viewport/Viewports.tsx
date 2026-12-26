@@ -16,16 +16,17 @@ import {
   MeshBasicMaterial,
   Vector3,
 } from "three";
+import { VIEW_KEYS } from "../../app/actions.ts";
 import { collisionWatcher } from "../../app/collisions.ts";
 import { ActionsContext } from "../../app/context.ts";
 import { restoreView } from "../../app/savedViews.ts";
 import { selKey } from "../../app/selection.ts";
 import { SessionContext } from "../../app/session.ts";
+import type { ContextItem } from "../../app/ui.ts";
 import { attachNavigation, type NavHost } from "../../input/navigation.ts";
 import { PIE_ITEMS, pieSector } from "../../input/pie.ts";
 import { explodeOffsets } from "../../model/explode.ts";
 import { modelBox, worldBox } from "../../model/transforms.ts";
-import type { ViewId } from "../../model/types.ts";
 import { Highlights } from "../../render/highlight.ts";
 import { type PartHit, Picker } from "../../render/picking.ts";
 import { type Projection, sameProjection, snapshot } from "../../render/projection.ts";
@@ -41,7 +42,7 @@ import { registerOverlay, ViewportOverlay } from "../overlay/overlays.tsx";
 import { InlineEntry } from "./InlineEntry.tsx";
 import { ViewCube } from "./ViewCube.tsx";
 
-const VIEW_LABELS: Record<ViewKind, string> = {
+const VIEW_LABELS: Record<Exclude<ViewKind, "free">, string> = {
   front: "Front",
   back: "Back",
   left: "Left",
@@ -49,7 +50,6 @@ const VIEW_LABELS: Record<ViewKind, string> = {
   top: "Top",
   bottom: "Bottom",
   iso: "Iso",
-  free: "Orbit",
 };
 const PICKABLE: Exclude<ViewKind, "free">[] = [
   "front",
@@ -470,6 +470,32 @@ export function Viewports() {
     },
   );
 
+  /** Switch viewport `id` to a standard view or iso, and make it the active one. */
+  const pickView = (id: number, kind: Exclude<ViewKind, "free">) => {
+    const vp = viewportServices()?.renderer.getViewports()[id];
+    if (vp) viewportServices()?.renderer.setView(vp, kind);
+    setActive(id);
+  };
+
+  /** The view cube's menu: every view and saved view, for its own viewport [VIEW-02, VIEW-08]. */
+  const viewMenu = (id: number): ContextItem[] => {
+    const saved = Object.values(store.model().savedViews);
+    return [
+      ...PICKABLE.map((k) => ({
+        label: VIEW_LABELS[k],
+        shortcut: VIEW_KEYS[k],
+        run: () => pickView(id, k),
+      })),
+      ...(saved.length
+        ? [
+            { heading: "Saved views" },
+            // Its camera here, and its parts, explode and X-ray.
+            ...saved.map((s) => ({ label: s.name, run: () => restoreView(session, s.id, id) })),
+          ]
+        : []),
+    ];
+  };
+
   return (
     <div class="viewports" ref={(el) => (container = el)}>
       <canvas ref={(el) => (canvas = el)} class="viewport-canvas" aria-label="Model views" />
@@ -486,53 +512,20 @@ export function Viewports() {
             data-view={v.kind}
           >
             <Show when={projections()[v.id]}>{(proj) => <ViewportOverlay proj={proj()} />}</Show>
-            <Show
-              when={v.rect.width >= 220 && v.rect.height >= 160 ? projections()[v.id] : undefined}
-            >
+            {/* Always shown: it is each viewport's view picker (right click for its menu). */}
+            <Show when={projections()[v.id]}>
               {(proj) => (
                 <ViewCube
                   proj={proj()}
-                  onPick={(kind) => {
-                    const vp = viewportServices()?.renderer.getViewports()[v.id];
-                    if (vp) viewportServices()?.renderer.setView(vp, kind);
+                  jitter={jitterFor}
+                  onPick={(kind) => pickView(v.id, kind)}
+                  onMenu={(x, y) => {
                     setActive(v.id);
+                    ui.openContextMenu({ x, y, items: viewMenu(v.id) });
                   }}
                 />
               )}
             </Show>
-            <select
-              class="viewport-view"
-              aria-label={`View ${v.id + 1}`}
-              title="Change this view"
-              onChange={(e) => {
-                const value = e.currentTarget.value;
-                setActive(v.id);
-                // A saved view [VIEW-08]: its camera here, and its parts, explode and X-ray.
-                if (value.startsWith("saved:")) {
-                  restoreView(session, value.slice(6) as ViewId, v.id);
-                  e.currentTarget.value = v.kind;
-                  return;
-                }
-                const vp = viewportServices()?.renderer.getViewports()[v.id];
-                if (vp)
-                  viewportServices()?.renderer.setView(vp, value as Exclude<ViewKind, "free">);
-              }}
-            >
-              <For each={v.kind === "free" ? ["free" as const, ...PICKABLE] : PICKABLE}>
-                {(k) => (
-                  <option value={k} selected={k === v.kind} disabled={k === "free"}>
-                    {VIEW_LABELS[k]}
-                  </option>
-                )}
-              </For>
-              <Show when={Object.keys(store.model().savedViews).length}>
-                <optgroup label="Saved views">
-                  <For each={Object.values(store.model().savedViews)}>
-                    {(s) => <option value={`saved:${s.id}`}>{s.name}</option>}
-                  </For>
-                </optgroup>
-              </Show>
-            </select>
           </div>
         )}
       </For>

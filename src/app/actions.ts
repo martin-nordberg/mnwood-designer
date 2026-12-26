@@ -61,7 +61,7 @@ interface Def {
   hint?: string;
 }
 
-const VIEW_KEYS: Record<ViewName, string> = {
+export const VIEW_KEYS: Record<ViewName, string> = {
   front: "F",
   back: "B",
   left: "L",

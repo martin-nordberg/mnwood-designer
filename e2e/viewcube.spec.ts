@@ -1,4 +1,18 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+
+/** Right-click viewport `n`'s view cube and pick `item` from its menu. */
+async function viewMenu(page: Page, n: number, item: string) {
+  await page
+    .locator(".viewport-frame")
+    .nth(n)
+    .locator(".view-cube .view-cube-face")
+    .last()
+    .click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Context menu" })
+    .getByRole("menuitem", { name: new RegExp(`^${item}( |$)`) })
+    .click();
+}
 
 test.use({ viewport: { width: 1400, height: 900 } });
 
@@ -9,7 +23,7 @@ test("the view cube shows the orientation; clicking a face picks that view [VIEW
   // biome-ignore lint/suspicious/noExplicitAny: test hook
   await page.waitForFunction(() => ((window as any).__mnwd?.scene?.objects.size ?? 0) > 0);
   await page.getByRole("button", { name: "One view" }).click();
-  await page.getByRole("combobox", { name: "View 1" }).selectOption("iso");
+  await viewMenu(page, 0, "Iso");
   const frame = page.locator(".viewport-frame").first();
   const cube = frame.locator(".view-cube");
   await expect(cube.locator(".view-cube-face")).toHaveCount(3);
@@ -18,11 +32,74 @@ test("the view cube shows the orientation; clicking a face picks that view [VIEW
   await expect(cube.locator(".view-cube-face")).toHaveCount(1, { timeout: 3000 });
   await expect(cube.locator(".view-cube-face.current")).toHaveAttribute("data-face", "top");
   // Keyboard too.
-  await page.getByRole("combobox", { name: "View 1" }).selectOption("iso");
+  await viewMenu(page, 0, "Iso");
   await expect(cube.locator(".view-cube-face")).toHaveCount(3);
   await cube.getByRole("button", { name: "Right view" }).focus();
   await page.keyboard.press("Enter");
   await expect(frame).toHaveAttribute("data-view", "right");
+});
+
+test("right-click the view cube: every view, in the context menu's look; keyboard and pen too [VIEW-02]", async ({
+  page,
+}) => {
+  await page.goto("/?e2e&demo=table");
+  // biome-ignore lint/suspicious/noExplicitAny: test hook
+  await page.waitForFunction(() => ((window as any).__mnwd?.scene?.objects.size ?? 0) > 0);
+  // No drop-down any more: the cube is each viewport's picker.
+  await expect(page.locator(".viewport-frame select")).toHaveCount(0);
+  const right = page.locator('.viewport-frame[data-view="right"]');
+  await right.locator(".view-cube .view-cube-face").last().click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Context menu" });
+  await expect(menu).toHaveClass(/menu-list/);
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "FrontF",
+    "BackB",
+    "LeftL",
+    "RightR",
+    "TopT",
+    "BottomU",
+    "IsoI",
+  ]);
+  await expect(menu.locator(".menu-heading")).toHaveCount(0); // no saved views yet
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  // It changes its own viewport, which becomes the active one.
+  await right.locator(".view-cube .view-cube-face").last().click({ button: "right" });
+  await menu.getByRole("menuitem", { name: /^Bottom / }).click();
+  const frames = page.locator(".viewport-frame");
+  await expect(frames.nth(3)).toHaveAttribute("data-view", "bottom");
+  await expect(frames.nth(3)).toHaveClass(/active/);
+  await expect(menu).toHaveCount(0);
+  // Keyboard: Shift+F10 on a focused face.
+  const top = frames.nth(0).locator(".view-cube-face").first();
+  await top.focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(frames.nth(0)).toHaveAttribute("data-view", "back");
+  // A pen held still on the cube opens the menu, and its release picks nothing.
+  const face = frames.nth(1).locator(".view-cube-face").first();
+  const kind = await frames.nth(1).getAttribute("data-view");
+  await face.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const opts = {
+      bubbles: true,
+      pointerType: "pen",
+      button: 0,
+      clientX: r.left + r.width / 2,
+      clientY: r.top + r.height / 2,
+    };
+    el.dispatchEvent(new PointerEvent("pointerdown", opts));
+    (window as unknown as { __release: () => void }).__release = () => {
+      el.dispatchEvent(new PointerEvent("pointerup", opts));
+      el.dispatchEvent(new MouseEvent("click", opts));
+    };
+  });
+  await expect(menu).toBeVisible({ timeout: 2000 });
+  await page.evaluate(() => (window as unknown as { __release: () => void }).__release());
+  await expect(menu).toBeVisible();
+  await expect(frames.nth(1)).toHaveAttribute("data-view", kind ?? "");
 });
 
 test("save the view as a PNG at twice the view's size [OUT-21]", async ({ page }) => {

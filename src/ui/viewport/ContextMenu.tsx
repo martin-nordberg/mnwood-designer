@@ -2,6 +2,7 @@
 
 import { For, onSettled, Show, useContext } from "solid-js";
 import { SessionContext } from "../../app/session.ts";
+import type { ContextItem } from "../../app/ui.ts";
 import { MenuItem } from "../menubar/MenuBar.tsx";
 
 const PART_ITEMS = [
@@ -53,7 +54,8 @@ export function ContextMenu() {
             window.removeEventListener("blur", ui.closeContextMenu);
           };
         });
-        const items = () => (state().target ? PART_ITEMS : EMPTY_ITEMS);
+        const items = (): (string | ContextItem)[] =>
+          state().items ?? (state().target ? PART_ITEMS : EMPTY_ITEMS);
         return (
           <div
             ref={(d) => (el = d)}
@@ -77,11 +79,17 @@ export function ContextMenu() {
             }}
           >
             <For each={items()}>
-              {(id) =>
-                id === "-" ? (
+              {(item) =>
+                item === "-" ? (
                   <hr class="menu-sep" />
+                ) : typeof item === "string" ? (
+                  <MenuItem id={item} onDone={() => ui.closeContextMenu()} />
+                ) : "heading" in item ? (
+                  <div class="menu-heading" role="presentation">
+                    {item.heading}
+                  </div>
                 ) : (
-                  <MenuItem id={id} onDone={() => ui.closeContextMenu()} />
+                  <CommandItem item={item} onDone={() => ui.closeContextMenu()} />
                 )
               }
             </For>
@@ -89,5 +97,34 @@ export function ContextMenu() {
         );
       }}
     </Show>
+  );
+}
+
+/** A menu entry that runs its own function, styled as a registered action's. */
+function CommandItem(props: {
+  item: Extract<ContextItem, { run: () => void }>;
+  onDone: () => void;
+}) {
+  const run = () => {
+    props.onDone();
+    props.item.run();
+  };
+  return (
+    <div
+      class="menu-item"
+      role="menuitem"
+      tabindex="-1"
+      onClick={run}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          run();
+          e.preventDefault();
+        }
+      }}
+    >
+      <span class="menu-check" />
+      <span class="menu-label">{props.item.label}</span>
+      <span class="menu-shortcut">{props.item.shortcut ?? ""}</span>
+    </div>
   );
 }

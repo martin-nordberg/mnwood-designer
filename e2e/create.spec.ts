@@ -12,7 +12,16 @@ async function single(page: Page, view: "Front" | "Top") {
     // biome-ignore lint/suspicious/noExplicitAny: test hook
     () => (window as any).__mnwd.renderer.getViewports().length === 1,
   );
-  await page.getByRole("combobox", { name: "View 1" }).selectOption(view.toLowerCase());
+  await page
+    .locator(".viewport-frame .view-cube")
+    .first()
+    .locator(".view-cube-face")
+    .last()
+    .click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Context menu" })
+    .getByRole("menuitem", { name: new RegExp(`^${view}( |$)`) })
+    .click();
   await page.waitForFunction(
     (k) =>
       // biome-ignore lint/suspicious/noExplicitAny: test hook

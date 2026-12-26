@@ -15,6 +15,15 @@ const state = (page: Page) =>
 
 const frames = (page: Page) => page.locator(".viewport-frame");
 
+/** Right-click viewport `n`'s view cube and pick `item` from its menu. */
+async function viewMenu(page: Page, n: number, item: string) {
+  await frames(page).nth(n).locator(".view-cube .view-cube-face").last().click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Context menu" })
+    .getByRole("menuitem", { name: new RegExp(`^${item}( |$)`) })
+    .click();
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto("/?demo=table&e2e");
   await expect(frames(page)).toHaveCount(4);
@@ -60,7 +69,7 @@ test("standard views share one drafting frame; iso keeps its own [UI-12]", async
     .toBeCloseTo(before.shared.unitsPerPx, 6);
 });
 
-test("the View menu and keys change the active viewport, animated; the picker sets any view [VIEW-02]", async ({
+test("the View menu and keys change the active viewport, animated; the view cube's menu sets any view [VIEW-02]", async ({
   page,
 }) => {
   const top = await frames(page).nth(0).boundingBox();
@@ -73,11 +82,11 @@ test("the View menu and keys change the active viewport, animated; the picker se
   await page.mouse.move(top.x + 50, top.y + 50);
   await page.keyboard.press("l");
   await expect(frames(page).nth(0)).toHaveAttribute("data-view", "left");
-  await page.getByRole("combobox", { name: "View 4" }).selectOption("back");
+  await viewMenu(page, 3, "Back");
   await expect(frames(page).nth(3)).toHaveAttribute("data-view", "back");
 });
 
-test("an orbited iso view becomes Orbit, keeps its zoom, and the picker snaps it back [INPUT-04]", async ({
+test("an orbited iso view becomes Orbit, keeps its zoom, and the cube's menu snaps it back [INPUT-04]", async ({
   page,
 }) => {
   const before = (await state(page)).views[1];
@@ -91,14 +100,12 @@ test("an orbited iso view becomes Orbit, keeps its zoom, and the picker snaps it
   await page.mouse.move(x + 80, y + 30, { steps: 5 });
   await page.mouse.up({ button: "middle" });
   await page.keyboard.up("Alt");
-  const picker = page.getByRole("combobox", { name: "View 2" });
   await expect(frames(page).nth(1)).toHaveAttribute("data-view", "free");
-  await expect(picker.locator("option:checked")).toHaveText("Orbit");
   const orbited = (await state(page)).views[1];
   expect(orbited?.unitsPerPx).toBeCloseTo(before.unitsPerPx, 6);
   expect(orbited?.q).not.toEqual(before.q);
   // Iso is a choice again, and brings back the isometric camera.
-  await picker.selectOption("iso");
+  await viewMenu(page, 1, "Iso");
   await expect(frames(page).nth(1)).toHaveAttribute("data-view", "iso");
   await expect
     .poll(async () => (await state(page)).views[1]?.q.map((v) => Math.round(v * 1e4) / 1e4))
