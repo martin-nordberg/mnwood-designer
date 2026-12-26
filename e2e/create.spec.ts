@@ -189,4 +189,15 @@ test("a custom stock size can be typed [SEL-02]; panels pick a sheet material [P
   await page.mouse.up();
   const p = await newest(page);
   expect(p).toMatchObject({ name: "Panel 1", kind: "panel", shape: { length: 18, width: 12 } });
+  // Its solid builds: a drawn panel once lacked its banding and stayed empty.
+  await page.waitForFunction(
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    () => ((window as any).__mnwd.scene.objects.size ?? 0) === 9,
+  );
+  await page.waitForTimeout(300);
+  const problems = await page.evaluate(() =>
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    (window as any).__mnwd.session.problems.all().map((x: { message: string }) => x.message),
+  );
+  expect(problems.filter((m: string) => m.includes("could not be built"))).toEqual([]);
 });

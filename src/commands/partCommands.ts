@@ -555,7 +555,8 @@ export const createPart = defineCommand<NewPart & { ids?: { def: DefId; inst: In
     draft.definitions[defId] = {
       id: defId,
       kind: args.kind,
-      shape: structuredClone(args.shape),
+      // A panel starts with no edge banding [PART-03].
+      shape: { ...(args.kind === "panel" ? { banding: {} } : {}), ...structuredClone(args.shape) },
       material,
       grain,
       finish: { kind: "natural" },

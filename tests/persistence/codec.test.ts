@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { MnwdFile } from "../../src/model/types.ts";
+import { createEmptyModel, wrapFile } from "../../src/model/factory.ts";
+import type { MnwdFile, PartDefinition } from "../../src/model/types.ts";
 import { decodeFile, encodeFile, isGzip } from "../../src/persistence/codec.ts";
 import { generateBench } from "../../src/spike/bench/model.ts";
 
@@ -36,6 +37,24 @@ describe("decodeFile", () => {
       `decode bench-500 (${(bytes.length / 1024).toFixed(0)} KB): ${(performance.now() - t0).toFixed(1)} ms`,
     );
     expect(r.ok).toBe(true);
+  });
+
+  test("opens a panel saved without its banding (1.0.0's Create tool left it out)", async () => {
+    const file = wrapFile(createEmptyModel({}));
+    file.model.definitions["d1"] = {
+      id: "d1",
+      kind: "panel",
+      shape: { length: 24, width: 12, thickness: 0.75 },
+      material: { kind: "sheet", id: "baltic-birch" },
+      grain: "L",
+      finish: { kind: "natural" },
+      shaping: [],
+      notes: "",
+    } as unknown as PartDefinition;
+    const r = await decodeFile(utf8(JSON.stringify(file)));
+    expect(r.ok).toBe(true);
+    const def = r.ok ? r.file.model.definitions["d1"] : undefined;
+    expect(def?.kind === "panel" && def.shape.banding).toEqual({});
   });
 
   test("refuses a file from a newer version with a clear message", async () => {

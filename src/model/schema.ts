@@ -59,7 +59,8 @@ const panelShape = v.object({
   length: positive,
   width: positive,
   thickness: positive,
-  banding: v.record(face, v.object({ thickness: positive, material: materialRef })),
+  // Optional so that files saved by 1.0.0's Create tool, which left it out, still open.
+  banding: v.optional(v.record(face, v.object({ thickness: positive, material: materialRef })), {}),
 });
 const cylinderShape = v.object({ diameter: positive, length: positive });
 

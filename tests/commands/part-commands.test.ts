@@ -39,6 +39,21 @@ describe("part commands", () => {
     expect(box(m, "Front apron")).toEqual([1.75, 0, 23.25, 18.25, 0.75, 27.25]);
   });
 
+  test("createPart gives a drawn panel empty banding, so its blank builds [PART-03]", () => {
+    const store = createModelStore(createEmptyModel({}), {
+      ctx: { newId: seededIds(1), now: () => new Date(0) },
+    });
+    store.dispatch(createPart, {
+      kind: "panel",
+      shape: { length: 24, width: 12, thickness: 0.75 },
+      placement: { position: [0, 0, 0], rotation: [0, 0, 0, 1], mirrored: false },
+    } as Parameters<typeof createPart.apply>[1]);
+    flush();
+    const def = Object.values(store.current().definitions)[0];
+    expect(def?.kind === "panel" && def.shape.banding).toEqual({});
+    expect(integrityProblems(store.current())).toEqual([]);
+  });
+
   test("createPart names parts and uses the model's default material", () => {
     const store = createModelStore(createEmptyModel({}), {
       ctx: { newId: seededIds(1), now: () => new Date(0) },

@@ -55,7 +55,7 @@ export function buildBlank(k: Kernel, a: Arena, def: PartDefinition, chordError:
     if (def.kind === "panel") {
       // Edge banding: thin solids added beyond the banded faces [PART-03].
       const extra: Solid[] = [];
-      for (const [face, band] of Object.entries(def.shape.banding) as [
+      for (const [face, band] of Object.entries(def.shape.banding ?? {}) as [
         FaceName,
         { thickness: number },
       ][]) {
