@@ -47,10 +47,12 @@ test("toolbar buttons are pen-sized with tooltips, and create offers stock sizes
     expect(box?.width).toBeGreaterThanOrEqual(32);
     expect(await b.getAttribute("title")).toBeTruthy();
   }
-  await expect(page.getByRole("button", { name: "Front", exact: true })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Zoom to fit" })).toHaveAttribute(
     "title",
-    "Front (F)",
+    "Zoom to fit (Z)",
   );
+  // Standard views are picked in each viewport, not on the toolbar [VIEW-02].
+  await expect(page.locator(".toolbar").getByRole("button", { name: "Front" })).toHaveCount(0);
   await page.getByRole("button", { name: "Cylinder" }).click();
   const stock = page.getByRole("combobox", { name: "Stock diameter" });
   await expect(stock).toBeVisible();

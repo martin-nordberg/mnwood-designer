@@ -657,7 +657,7 @@ The shell is a CSS grid: menu bar / toolbar / [parts tree | viewports | properti
 | Component | Notes | Req |
 |---|---|---|
 | `MenuBar` | Custom drop-down menus with keyboard navigation | UI-02 |
-| `Toolbar` | View buttons, Create with stock drop-down, tool groups; 32 px or larger targets; tooltips | UI-03, UI-08, LIB-03 |
+| `Toolbar` | Zoom to fit and layout, Create with stock drop-down, tool groups; 32 px or larger targets; tooltips | UI-03, UI-08, LIB-03 |
 | `PartsTree` | Assemblies → instances → joints and shaping ops; drag to regroup; visibility, lock and isolate toggles; linked-copy badge "1 of 4" | UI-01, DUP-10, VIEW-10 |
 | `PropertiesPane` | Switches on selection context: part / joint / shaping op / assembly / dimension / multi-selection / model | PROP-01..08 |
 | `Accordion` | Joint and shaping sections inside the part properties | PROP-01 |

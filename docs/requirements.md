@@ -215,7 +215,7 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
   5. Right **properties pane** (context-sensitive)
   6. Bottom **problems drawer** for errors and warnings [A]
 - **UI-02** [M][D] Menus (proposed): **File** (New, Open, Recent, Save, Save As, Export, Print, Model settings), **Edit** (Undo, Redo, Cut, Copy, Paste, Duplicate, Delete, Select All, Preferences), **View** (standard views, viewport layout, projection, opacity, dimensions on/off, exploded view, X-ray, saved views, panels), **Insert** (parts, joints, shaping, hardware, dimension), **Tools** (measure, cut list, cutting diagram, check model), **Help**.
-- **UI-03** [M][A] Toolbar groups (proposed): **Standard views** (Front, Back, Left, Right, Top, Bottom, Iso; one click each) · **Create** (part shape + stock thickness/diameter drop-down) · Select/Move/Rotate · Duplicate/Mirror/Array · Joinery · Shaping · Dimension/Measure · Display (opacity, X-ray, exploded).
+- **UI-03** [M][A] Toolbar groups (proposed): **View** (zoom to fit, layout; standard views are picked in each viewport, VIEW-02) · **Create** (part shape + stock thickness/diameter drop-down) · Select/Move/Rotate · Duplicate/Mirror/Array · Joinery · Shaping · Dimension/Measure · Display (opacity, X-ray, exploded).
 - **UI-04** [M][A] The **problems drawer** at the bottom lists intersections, invalid joints and warnings (grain, movement) with click-to-select. It shows a count badge and can be collapsed.
 - **UI-05** [S][D] **Status bar**: current tool, prompt, cursor coordinates (in UCS), selection count.
 - **UI-06** [M][A] **Multi-viewport** layouts: single, two side-by-side and quad. The quad layout defaults to **Top / Front / Right / Iso** (third-angle). Each viewport can be set to any view, and all are editable.
@@ -287,7 +287,7 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 ## 8. Viewport and visualization (VIEW)
 
 - **VIEW-01** [M][A] **Orthographic projection is the default**, with a toggle to perspective.
-- **VIEW-02** [M][A] **One-click standard views** on the toolbar: Front, Back, Left, Right, Top, Bottom, Isometric. Also **Zoom to fit** and **Zoom to selection**. Changing views animates briefly so you stay oriented.
+- **VIEW-02** [M][A] **Standard views**: Front, Back, Left, Right, Top, Bottom, Isometric, picked per viewport from its view drop-down (one click away), from the View menu, or by single-key shortcut (INPUT-09). The view cube (VIEW-03) picks the faces it shows. Also **Zoom to fit** and **Zoom to selection**. Changing views animates briefly so you stay oriented. (Revised after v1.0.0: the toolbar's view buttons duplicated these and were removed.)
 - **VIEW-03** [S][D] View cube showing orientation, where clicking a face selects that view.
 - **VIEW-04** [M][D] A **ground grid** in model units, plus axis indicators at the UCS origin.
 - **VIEW-05** [M][C][A] **Opacity**, both model-wide (concept) and **per part** (overriding the model value).

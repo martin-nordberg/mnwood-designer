@@ -12,7 +12,7 @@ async function single(page: Page, view: "Front" | "Top") {
     // biome-ignore lint/suspicious/noExplicitAny: test hook
     () => (window as any).__mnwd.renderer.getViewports().length === 1,
   );
-  await page.locator(".toolbar").getByRole("button", { name: view, exact: true }).click();
+  await page.getByRole("combobox", { name: "View 1" }).selectOption(view.toLowerCase());
   await page.waitForFunction(
     (k) =>
       // biome-ignore lint/suspicious/noExplicitAny: test hook

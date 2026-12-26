@@ -60,14 +60,15 @@ test("standard views share one drafting frame; iso keeps its own [UI-12]", async
     .toBeCloseTo(before.shared.unitsPerPx, 6);
 });
 
-test("view buttons and keys change the active viewport, animated; the picker sets any view [VIEW-02]", async ({
+test("the View menu and keys change the active viewport, animated; the picker sets any view [VIEW-02]", async ({
   page,
 }) => {
   const top = await frames(page).nth(0).boundingBox();
   if (!top) throw new Error("no top view");
   await page.mouse.move(top.x + 50, top.y + 50);
   await page.mouse.click(top.x + 50, top.y + 50, { button: "middle" });
-  await page.getByRole("button", { name: "Bottom" }).click();
+  await page.getByRole("menuitem", { name: "View", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Bottom/ }).click();
   await expect(frames(page).nth(0)).toHaveAttribute("data-view", "bottom");
   await page.mouse.move(top.x + 50, top.y + 50);
   await page.keyboard.press("l");

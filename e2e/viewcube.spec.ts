@@ -9,7 +9,7 @@ test("the view cube shows the orientation; clicking a face picks that view [VIEW
   // biome-ignore lint/suspicious/noExplicitAny: test hook
   await page.waitForFunction(() => ((window as any).__mnwd?.scene?.objects.size ?? 0) > 0);
   await page.getByRole("button", { name: "One view" }).click();
-  await page.getByRole("button", { name: "Iso", exact: true }).click();
+  await page.getByRole("combobox", { name: "View 1" }).selectOption("iso");
   const frame = page.locator(".viewport-frame").first();
   const cube = frame.locator(".view-cube");
   await expect(cube.locator(".view-cube-face")).toHaveCount(3);
@@ -18,7 +18,7 @@ test("the view cube shows the orientation; clicking a face picks that view [VIEW
   await expect(cube.locator(".view-cube-face")).toHaveCount(1, { timeout: 3000 });
   await expect(cube.locator(".view-cube-face.current")).toHaveAttribute("data-face", "top");
   // Keyboard too.
-  await page.getByRole("button", { name: "Iso", exact: true }).click();
+  await page.getByRole("combobox", { name: "View 1" }).selectOption("iso");
   await expect(cube.locator(".view-cube-face")).toHaveCount(3);
   await cube.getByRole("button", { name: "Right view" }).focus();
   await page.keyboard.press("Enter");

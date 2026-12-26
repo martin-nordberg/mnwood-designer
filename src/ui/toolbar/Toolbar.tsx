@@ -247,17 +247,10 @@ function ShapeTypePicker() {
 export function Toolbar() {
   return (
     <div class="toolbar" role="toolbar" aria-label="Tools">
-      <Group label="Standard views">
-        <ToolButton action="view.front" text="Front" />
-        <ToolButton action="view.back" text="Back" />
-        <ToolButton action="view.left" text="Left" />
-        <ToolButton action="view.right" text="Right" />
-        <ToolButton action="view.top" text="Top" />
-        <ToolButton action="view.bottom" text="Bottom" />
-        <ToolButton action="view.iso" text="Iso" />
+      {/* Standard views are picked in each viewport (its drop-down, its view cube), from the
+          View menu or by key [VIEW-02]. */}
+      <Group label="View">
         <ToolButton action="view.fit" icon="fit" />
-      </Group>
-      <Group label="Layout">
         <ToolButton action="view.layout.single" icon="single" />
         <ToolButton action="view.layout.side" icon="side" />
         <ToolButton action="view.layout.quad" icon="quad" />
