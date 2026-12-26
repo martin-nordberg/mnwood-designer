@@ -77,6 +77,34 @@ test("the View menu and keys change the active viewport, animated; the picker se
   await expect(frames(page).nth(3)).toHaveAttribute("data-view", "back");
 });
 
+test("an orbited iso view becomes Orbit, keeps its zoom, and the picker snaps it back [INPUT-04]", async ({
+  page,
+}) => {
+  const before = (await state(page)).views[1];
+  const iso = await frames(page).nth(1).boundingBox();
+  if (!iso || !before) throw new Error("no iso view");
+  const x = iso.x + iso.width / 2;
+  const y = iso.y + iso.height / 2;
+  await page.mouse.move(x, y);
+  await page.keyboard.down("Alt");
+  await page.mouse.down({ button: "middle" });
+  await page.mouse.move(x + 80, y + 30, { steps: 5 });
+  await page.mouse.up({ button: "middle" });
+  await page.keyboard.up("Alt");
+  const picker = page.getByRole("combobox", { name: "View 2" });
+  await expect(frames(page).nth(1)).toHaveAttribute("data-view", "free");
+  await expect(picker.locator("option:checked")).toHaveText("Orbit");
+  const orbited = (await state(page)).views[1];
+  expect(orbited?.unitsPerPx).toBeCloseTo(before.unitsPerPx, 6);
+  expect(orbited?.q).not.toEqual(before.q);
+  // Iso is a choice again, and brings back the isometric camera.
+  await picker.selectOption("iso");
+  await expect(frames(page).nth(1)).toHaveAttribute("data-view", "iso");
+  await expect
+    .poll(async () => (await state(page)).views[1]?.q.map((v) => Math.round(v * 1e4) / 1e4))
+    .toEqual(before.q.map((v) => Math.round(v * 1e4) / 1e4));
+});
+
 test("zoom to selection frames the selected parts [VIEW-01]", async ({ page }) => {
   await page
     .getByRole("list", { name: "Parts" })

@@ -284,15 +284,19 @@ export class Renderer {
     this.setFrame(vp, zoomAt(f, this.basisOf(vp), next / f.unitsPerPx, anchor));
   }
 
-  /** Orbit; a standard view becomes a free view first [INPUT-04]. */
+  /**
+   * Orbit; a standard or iso view becomes a free view first [INPUT-04]. A standard view takes
+   * the shared frame as its own; iso already has one.
+   */
   orbit(
     vp: Viewport,
     yaw: number,
     pitch: number,
     pivot: Vector3 = this.bounds().getCenter(new Vector3()),
   ): void {
-    if (isStandard(vp.kind)) {
-      vp.own = { center: this.shared.center.clone(), unitsPerPx: this.shared.unitsPerPx };
+    if (vp.kind !== "free") {
+      if (isStandard(vp.kind))
+        vp.own = { center: this.shared.center.clone(), unitsPerPx: this.shared.unitsPerPx };
       vp.kind = "free";
       this.viewsChanged();
     }
