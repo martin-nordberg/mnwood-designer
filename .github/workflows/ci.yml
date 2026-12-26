@@ -1,6 +1,6 @@
 # CI [DEV-05]: lint, type-check, unit and geometry tests, the production build and the
 # Playwright suite against it, on every push to main and every pull request. A version tag
-# (v1.0.0) also deploys the build to designer.emmenwood.com [DEV-03].
+# (v26.12.26.13.18: YY.MM.DD.HH.mm, from `mise run release`) also deploys the build to designer.emmenwood.com [DEV-03].
 #
 # Deploying needs two repository secrets: CLOUDFLARE_API_TOKEN (a token with "Edit Cloudflare
 # Workers" on the account) and CLOUDFLARE_ACCOUNT_ID.

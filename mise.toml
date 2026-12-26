@@ -46,6 +46,10 @@ description = "Lint, type-check and test"
 depends = ["lint"]
 run = ["bunx tsc --noEmit", "bun test --conditions=browser"]
 
+[tasks.release]
+description = "Stamp the version (YY.MM.DD.HH.mm, local time), commit it and tag v<version>"
+run = "bun scripts/release.ts"
+
 [tasks.deploy]
 description = "Build and deploy to designer.emmenwood.com"
 depends = ["build"]

@@ -35,7 +35,7 @@
 
 ### 1.2 Working conventions
 
-- Small commits straight to `main` (single developer). Tag the end of each phase: `phase-0`, `phase-1`, …, and `v1.0.0` at the end of Phase 4.
+- Small commits straight to `main` (single developer). Tag the end of each phase: `phase-0`, `phase-1`, …, and `v1.0.0` at the end of Phase 4. Releases after that are numbered by the time they are cut, `YY.MM.DD.HH.mm` (tag `v26.12.26.13.18`), by `mise run release`.
 - `mise run dev | build | test | e2e | lint | check | deploy` are the only entry points, the same everywhere.
 - Deploy to `designer.emmenwood.com` whenever a milestone is usable (one environment [ARCH-02]). The service worker's update prompt delivers new versions [ARCH-07].
 

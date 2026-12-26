@@ -77,6 +77,11 @@ suite on every push to `main` and every pull request. A `v*` tag also deploys to
 needs two repository secrets, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, in a
 `production` environment.
 
+Releases are numbered by the local time they are cut, `YY.MM.DD.HH.mm` (`26.12.26.13.18`).
+`mise run release` stamps that version into `src/app/version.ts` and `package.json`, commits it
+and tags `v26.12.26.13.18`; then push `main` and the tag, and `mise run deploy`. The first
+release, `v1.0.0`, came before this scheme.
+
 ## License
 
 Apache-2.0. See [`LICENSE`](LICENSE).
