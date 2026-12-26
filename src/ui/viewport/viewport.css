@@ -41,7 +41,8 @@
 .viewport-overlay {
   position: absolute;
   inset: 0;
-  overflow: visible;
+  /* Clipped: a panned view's dimensions mustn't draw over the next view. */
+  overflow: hidden;
   pointer-events: none;
 }
 .overlay-text {

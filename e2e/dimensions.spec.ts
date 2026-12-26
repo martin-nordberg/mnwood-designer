@@ -127,3 +127,35 @@ test("double-click a dimension and type: the model changes; bad input says why [
   await expect(input).toHaveCount(0);
   expect((await box("Front apron")).min[2]).toBeCloseTo(6 + 23 / 32 + 12, 3);
 });
+
+test("a panned view's dimensions stay inside it, not over the next view", async ({ page }) => {
+  await page.goto("/?demo=table&e2e");
+  await ready(page);
+  // Quad: Front bottom left, Right beside it. Panning Front sideways moves Top with it (they
+  // share X) but not Right, which shares only Z.
+  const front = page.locator('.viewport-frame[data-view="front"]');
+  const right = page.locator('.viewport-frame[data-view="right"]');
+  const width = page.locator(
+    '.viewport-frame[data-view="front"] [data-dim^="overall:x"] .dim-text',
+  );
+  await expect(width).toHaveText("22");
+  const fb = await front.boundingBox();
+  const clip = await right.boundingBox();
+  if (!fb || !clip) throw new Error("no quad layout");
+  await page.waitForTimeout(300);
+  const before = await page.screenshot({ clip, animations: "disabled" });
+  await page.evaluate((dx) => {
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    const r = (window as any).__mnwd.renderer;
+    r.pan(
+      r.getViewports().find((v: { kind: string }) => v.kind === "front"),
+      dx,
+      0,
+    );
+  }, fb.width * 0.7);
+  // Front's overall width is now drawn past its right edge, where Right is...
+  await expect.poll(async () => ((await width.boundingBox())?.x ?? 0) > fb.x + fb.width).toBe(true);
+  await page.waitForTimeout(300);
+  // ...but none of it shows there.
+  expect((await page.screenshot({ clip, animations: "disabled" })).equals(before)).toBe(true);
+});
