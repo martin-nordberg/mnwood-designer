@@ -20,6 +20,7 @@ These are design choices the requirements didn't settle directly. Each is explai
 | R-5 | Nominal rough thickness is the smallest of 4/4, 5/4, 6/4, 8/4, 10/4, 12/4, 16/4 that is at least the finished thickness + 1/4″ (a model setting). Metric uses a 6 mm allowance and a configurable list of nominal sizes | §14.2 | Agreed |
 | R-6 | The first exploded view (Phase 2) moves parts outward from their assembly's center, level by level. Exploding along each joint's axis comes later | §10.7 | Agreed |
 | R-7 | Third-party libraries: Immer, Comlink, Valibot, three-mesh-bvh, vite-plugin-pwa, Biome | §2 | Agreed |
+| R-8 | A section's cut faces (caps) are computed **exactly in the worker**, by slicing each part's solid, rather than faked with the stencil buffer. The same slices give the cut outlines, snap points on the cut, and later the section views on sheets | §10.8 | Agreed (after v1.0.0) |
 
 ---
 
@@ -326,7 +327,7 @@ type StopSpec = { autoAtJoints: true; clearance: number } | { autoAtJoints: fals
 
 - `Assembly { id, name, children: ItemRef[], explode?: { factor } }`. Assemblies nest [ORG-01]. An instance belongs to at most one assembly.
 - Auto dimensions are **not stored**. Only overrides are stored, keyed by a stable `DimKey`: `DimOverride { offset?: Vec2 (relative to the part), deleted?: true }` [DIM-03, DIM-07, DIM-08]. Manual dimensions store references (instance + named feature point) [DIM-11].
-- `SavedView { id, name, camera, visibility, explode, xray }` [VIEW-08].
+- `SavedView { id, name, camera, visibility, explode, xray, section? }` [VIEW-08]. `section` is the viewport's `SectionPlane` (§10.8), optional in the file format.
 - `Sheet { id, name, paper, orientation, titleBlock, views: SheetView[] }` with `SheetView { id, source: 'front'|'top'|…|ViewId, scale, position, scope: 'model'|AsmId|DefId, dimOverrides }`. When `model.sheets === null`, the default set (§13.4) is generated on demand. The first edit to a sheet saves the whole generated set [OUT-01].
 
 ### 5.7 Identity and hashing
@@ -594,6 +595,38 @@ Each viewport has an absolutely positioned `<svg>` rendered by Solid, holding th
 - The displacement is applied as a render-only offset, so the model doesn't change.
 - Exploded views can be saved [VIEW-08] and placed on drawing sheets [OUT-05].
 
+### 10.8 Section plane (VIEW-09)
+
+A section is **view state**, like the camera: it belongs to one viewport, isn't on the undo stack, and doesn't touch the model, the worker's mirror of it, collisions, the cut list or dimensions.
+
+```ts
+interface SectionPlane {
+  normal: Vec3;            // world; points toward the side that is cut away (the arrow)
+  point: Vec3;             // a point on the plane, world
+  ref?: { instId: InstId; face: FaceName; offset: number }; // named face it follows; offset inward from it
+  on: boolean;             // Shift+S turns it off without losing it
+  scope?: InstId[];        // "Selected parts only"; all visible parts when absent
+  ghost: boolean;          // "Show removed side"
+}
+```
+
+- **Following the model**: after each commit, a plane with a `ref` is rebuilt from that face's current world plane, moved `offset` inward (against the face's outward normal), keeping its flip. Only named planar faces (`T+`, `L-`, …, §10.4) can be a reference; a pick on a curved or joint face gives a fixed plane through the picked point with the triangle's normal. If the reference instance or face is gone, `ref` is dropped and the plane stays put; the badge then reads *fixed*.
+- **Clipping**: each viewport is drawn in its own pass (§10.1), so the renderer sets the cut for that pass. Part materials and their edge-line materials share one `clippingPlanes` array, filled with the viewport's plane before its pass and emptied after (three.js keys its programs by plane count, so this switches between cached programs). The grid, handles and overlay use materials without clipping. With a `scope`, parts outside it are drawn with unclipped twins of their materials, made lazily and sharing textures and uniforms. X-ray's hidden-line pass is clipped too. The plane is applied after the explode offset (§10.7), in world space, so exploded views section correctly.
+- **Caps** (R-8): the worker gains `sectionCaps(q: { plane, instIds, offsets }): Promise<Cap[]>`. For each instance it transforms the cached solid (with its explode offset) so the plane is z = 0, slices it with manifold's `slice`, and returns the polygons with holes, triangulated, plus their outlines. The renderer draws each cap as a flat mesh in the part's material colour and opacity, nudged a hair toward the kept side to avoid z-fighting, and its outline as edges. Caps are tagged with their instance, so tapping a cap picks that part. While the handle is dragged at most one request is in flight (like the collision queries, §9.2); a cap that lags a frame or two shows the hollow inside briefly, which is acceptable.
+- **Ghost**: with `ghost` on, the edges of the cut-away side are drawn once more, clipped by the negated plane, with X-ray's dim dashed material.
+- **Picking and snapping**: BVH hits on the removed side of the plane (for instances in scope) are skipped, so the first hit is the cap or what's behind. Snap candidates on the removed side are ignored; the cap outlines add their vertices and edges as candidates, so Measure can measure a wall's thickness on the cut.
+- **The Section tool** (§11.4):
+  - *Hover*: a translucent plane, sized to the hovered part's bounds, previews on the face under the pointer, with the arrow on the side facing the viewer. Prompt: *Pick a face to cut along, or choose a direction*.
+  - *Tap*: places the plane on that face (`offset` 0, so nothing of that part is cut yet) and shows the **arrow handle** at the face's center with the inline `MeasureInput` for the offset (positive = deeper into the part). Prompt: *Drag the arrow or type an offset; tap the arrow to flip; Shift + tap a face to move the plane there*.
+  - *Drag the arrow*: moves the plane along its normal using the center plane's `unitsPerPx` and the pen's drag scale (INPUT-20). It snaps (within the pen jitter, §11.1) to faces of other parts parallel to the plane (normals within 0.5°) and to their mid-planes; Shift turns snapping off (R-3). Snapping to a face of another part keeps the original `ref`, with the new offset.
+  - *Tap the arrow*: negates `normal`, keeping the plane where it is.
+  - *Shift + tap a face*: moves the plane through the tapped point with the same normal; if that face is a named face parallel to the plane, it becomes the `ref`.
+  - *Enter, Esc or another tool*: ends the tool and keeps the cut. Esc before the first tap leaves any earlier cut as it was.
+- **Other ways in**: the view cube's menu (§12.2) has a *Section* heading: **Cut along X / Y / Z** (UCS axes; the plane goes through the center of the selection's bounds, or of the visible model's, arrow toward the viewer), **Flip**, **Show removed side** and **Selected parts only** (check items), and **Remove**. The viewport's context menu on a face has **Section here**, which places the plane on that face and starts the tool. The View menu has **Section** (S) and **Section on/off** (Shift+S).
+- **Badge**: a `SectionBadge` in the viewport's lower corner shows *Section · 3/8″ from Leg FL* (or *fixed*, or *off*). Tapping it starts the tool on this plane; its × removes the section; hovering it shows the plane for as long as the pointer stays.
+- **Saved views**: `SavedView.section` stores the plane as it is, `ref` included; restoring a view restores its section into the viewport.
+- **Later, section views on sheets** (OUT-05): `sections(q)` (§7.1) gains an optional plane. The worker cuts each solid with `trimByPlane`, runs hidden-line removal (§13.2) on what's left, and returns the cut regions as filled polygons tagged by instance, so the hatch can follow the part's grain and material. The hatch style is decided when that work starts.
+
 ---
 
 ## 11. Input
@@ -629,6 +662,7 @@ Each viewport has an absolutely positioned `<svg>` rendered by Solid, holding th
 | Z | Zoom to fit. Shift+Z = zoom to selection |
 | P | Perspective on or off in the active view (a standard view turns to Iso) [VIEW-01] |
 | [ / ] | Closer / farther in a perspective view [VIEW-01, INPUT-17] |
+| S / Shift+S | Section tool / the active viewport's section off or on [VIEW-09] |
 | Esc | Cancel the tool or clear the selection |
 | Delete | Delete (with the linked "one / all" prompt) |
 | Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z | Undo / redo |
@@ -651,7 +685,7 @@ interface Tool {
 }
 ```
 
-The tools are Select (the default, with handles), Create (one per kind), Move, Rotate, Mirror, Linear array, Polar array, Joint (one per joint type: pick the type, then the host, then the guest [JOIN-01]), Shape (one per op), Dimension, Measure [DIM-14] and Set origin [MODEL-02].
+The tools are Select (the default, with handles), Create (one per kind), Move, Rotate, Mirror, Linear array, Polar array, Joint (one per joint type: pick the type, then the host, then the guest [JOIN-01]), Shape (one per op), Dimension, Measure [DIM-14], Set origin [MODEL-02] and Section [VIEW-09, §10.8].
 
 **Pie menu** [INPUT-21]: a right-*drag* (a press with the lower switch, then a move past the threshold) opens an eight-way radial menu of the active tool group, and releasing in a sector picks it. A plain right *click* still opens the context menu.
 
@@ -669,7 +703,7 @@ The shell is a CSS grid: menu bar / toolbar / [parts tree | viewports | properti
 |---|---|---|
 | `MenuBar` | Custom drop-down menus with keyboard navigation | UI-02 |
 | `Toolbar` | Zoom to fit and layout, Create with stock drop-down, tool groups; 32 px or larger targets; tooltips | UI-03, UI-08, LIB-03 |
-| `Viewports`, `ViewCube` | The drawing area. Each viewport's cube shows its orientation and picks a view by face; right click (pen: hold) opens the views, Perspective with its viewing distances, and the saved views, in the context menu's look | UI-06, VIEW-01..03, VIEW-08 |
+| `Viewports`, `ViewCube` | The drawing area. Each viewport's cube shows its orientation and picks a view by face; right click (pen: hold) opens the views, Perspective with its viewing distances, the section commands, and the saved views, in the context menu's look. `SectionBadge` sits in a viewport's corner while it has a section | UI-06, VIEW-01..03, VIEW-08, VIEW-09 |
 | `ContextMenu` | Part or empty-space actions; or a list of its own (the view cube's, the parts tree's): registered actions by ID mixed with its own commands, headings and checked entries | INPUT-06, INPUT-14 |
 | `PartsTree` | Assemblies → instances → joints and shaping ops; drag to regroup; visibility, lock and isolate toggles; linked-copy badge "1 of 4". Right click, or a pen held still (600 ms), opens a menu for the row's kind (part, assembly, joint, shaping op, or empty space), built from `data-item` attributes on the rows; it acts on the selection, or on the row alone when it wasn't selected | UI-01, DUP-10, VIEW-10, INPUT-06, INPUT-14 |
 | `PropertiesPane` | Switches on selection context: part / joint / shaping op / assembly / dimension / multi-selection / model | PROP-01..08 |

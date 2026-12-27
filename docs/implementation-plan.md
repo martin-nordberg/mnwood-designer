@@ -300,6 +300,25 @@ Changes since v1.0.0, released by time (§1):
 The perspective toggle was part of VIEW-01 (an **M** requirement) but was missing at v1.0.0; the
 audit in §8.1 counted orthographic-by-default only.
 
+### 6.2 Planned: section plane (VIEW-09)
+
+Designed in design §10.8 (R-8). Each task follows the definition of done (§1.1); the first four
+are released together, the fifth is decided separately.
+
+| # | Task | Reqs | Size |
+|---|---|---|---|
+| 5A.1 | `SectionPlane` per viewport; clipping of part and edge materials per viewport pass, unclipped twins for *Selected parts only*, X-ray and explode clipped too; View menu Section on/off (Shift+S), the view cube menu's *Section* heading (Cut along X / Y / Z, Flip, Show removed side, Selected parts only, Remove); `SectionBadge` | VIEW-09, VIEW-03 | M |
+| 5A.2 | Worker `sectionCaps` (slice each solid, triangulate, outlines); caps drawn in the part's colour and opacity; one request in flight while dragging; cap picking; picking and snapping skip the removed side; cap outlines as snap points | VIEW-09, R-8 | M |
+| 5A.3 | Section tool (S): hover preview, tap to place, arrow handle with snapping to parallel faces and mid-planes, Shift to free, pen drag scale, inline offset entry, tap to flip, Shift + tap to move; *Section here* in the viewport's context menu; reference faces followed after each commit, *fixed* when the face goes; help and shortcut reference | VIEW-09, INPUT-06, INPUT-20, MEAS | M |
+| 5A.4 | `SavedView.section` (optional in the schema, no format bump), restored with the view; codec round-trip test | VIEW-08 | S |
+| 5A.5 | *Later, if wanted:* section views on sheets: `sections(q)` with a plane, `trimByPlane`, cut regions as hatched fills (style decided then), in SVG and DXF | VIEW-09, OUT-05, OUT-20 | L |
+
+Tests: unit tests for the plane math (reference following, flip, snapping offsets) and for
+`sectionCaps` on the reference projects (a cap's area matches the part's cross-section); an e2e
+spec that sections the end table through a leg's mortise and checks the caps, the badge, Shift+S,
+picking through the cut and a saved view's round trip; with a section on, `bench-500` still pans
+and orbits at 60 fps (NFR-01) and drags the handle at 30 fps or more (design §18).
+
 ---
 
 ## 7. Dependencies
@@ -422,3 +441,5 @@ gives the numbers at v1.0.0.
 
 v1.0.0 is done. Changes since are listed in §6.1; each is released with `mise run release`,
 pushed with its tag, and deployed with `mise run deploy`.
+
+The next planned work is the section plane (§6.2), tasks 5A.1 to 5A.4.
