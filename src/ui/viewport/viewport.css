@@ -256,3 +256,42 @@
 .view-cube-face:focus-visible {
   outline: none;
 }
+
+/* Section badge [VIEW-09]: which plane cuts this view; × removes it. */
+.section-badge {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 8px;
+  font-size: 12px;
+  color: var(--c-gray-100, #eef);
+  background: rgb(15 26 43 / 0.8);
+  border: 1px solid var(--c-accent);
+  border-radius: 4px;
+  pointer-events: auto;
+  user-select: none;
+}
+.section-badge.off {
+  border-color: var(--c-gray-400);
+  color: var(--c-gray-400);
+}
+.section-badge-remove {
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.section-badge-remove:hover,
+.section-badge-remove:focus-visible {
+  background: var(--c-accent);
+  color: var(--c-white);
+}

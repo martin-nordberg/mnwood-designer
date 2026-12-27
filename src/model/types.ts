@@ -400,6 +400,25 @@ export interface SavedView {
   xray: boolean;
 }
 
+/**
+ * A section plane [VIEW-09] (design §10.8): view state of one viewport, not part of the model.
+ * Everything on the side `normal` points to is cut away.
+ */
+export interface SectionPlane {
+  /** World; points toward the side that is cut away (the arrow). Unit length. */
+  normal: Vec3;
+  /** A point on the plane, world. */
+  point: Vec3;
+  /** The named face it follows, `offset` inward from it (against the face's outward normal). */
+  ref?: { instId: InstId; face: FaceName; offset: number };
+  /** Off keeps the plane, to turn it back on (Shift+S). */
+  on: boolean;
+  /** Only these parts are cut ("Selected parts only"); every part when absent. */
+  scope?: InstId[];
+  /** Draw the cut-away side as faint edges ("Show removed side"). */
+  ghost: boolean;
+}
+
 export interface SheetView {
   id: string;
   source: StandardViewName | "iso" | ViewId;

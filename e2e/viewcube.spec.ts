@@ -59,8 +59,13 @@ test("right-click the view cube: every view, in the context menu's look; keyboar
     "TopT",
     "BottomU",
     "IsoI",
+    // The section commands [VIEW-09].
+    "Cut along X",
+    "Cut along Y",
+    "Cut along Z",
   ]);
-  await expect(menu.locator(".menu-heading")).toHaveCount(0); // no saved views yet
+  // No saved views yet: the only heading is the section's.
+  await expect(menu.locator(".menu-heading")).toHaveText(["Section"]);
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   // It changes its own viewport, which becomes the active one.

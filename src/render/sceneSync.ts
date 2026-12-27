@@ -3,6 +3,7 @@
  * instance ID. Placement → world matrix (mirrored copies flip winding by the negative
  * determinant); evaluation key → shared geometry; material, visibility and isolation → material
  * and flags. A reshaped part shows its blank box until the worker returns the exact geometry.
+ * Before each viewport is drawn, its section plane is set as the parts' clip plane [VIEW-09].
  */
 
 import {
@@ -18,9 +19,11 @@ import {
   LineBasicMaterial,
   LineDashedMaterial,
   LineSegments,
+  type Material,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
+  type Plane,
   RepeatWrapping,
 } from "three";
 import { materialInfo } from "../data/index.ts";
@@ -34,7 +37,8 @@ import {
   type PartGeometry,
   shadeGeometry,
 } from "./partGeometry.ts";
-import type { Renderer } from "./renderer.ts";
+import type { Renderer, Viewport } from "./renderer.ts";
+import { KEEP_ALL, keptPlane, removedPlane } from "./section.ts";
 import { FIGURE_MEAN, figureFor, figureKey, figurePixels } from "./woodFigure.ts";
 import { type SurfaceMode, TILE } from "./woodUv.ts";
 
@@ -97,6 +101,8 @@ export interface PartObject {
   edges: LineSegments;
   /** Hidden-line edges, drawn in X-ray mode. */
   hidden?: LineSegments;
+  /** The cut-away side's edges, in a view whose section shows it [VIEW-09]. */
+  ghost?: LineSegments;
   material: MeshStandardMaterial;
   /** Geometry cache key in use, or "blank:…" for the stand-in box. */
   geometryKey: string;
@@ -167,13 +173,108 @@ export class SceneSync {
   private xray = false;
   private hiddenLine = false;
   private highlight: HighlightState = { selected: new Set(), siblings: new Set() };
+  /**
+   * The clip plane every part and edge material shares, set per viewport: its section's kept
+   * side, or a plane that keeps everything (so the shaders don't change between views).
+   */
+  private readonly clip: Plane[] = [KEEP_ALL.clone()];
+  /** The cut-away side, for the ghost edges. */
+  private readonly ghostClip: Plane[] = [KEEP_ALL.clone()];
+  private readonly ghostMaterial = new LineDashedMaterial({
+    color: new Color("#8fa6c4"),
+    transparent: true,
+    opacity: 0.45,
+    dashSize: 0.12,
+    gapSize: 0.08,
+    depthWrite: false,
+  });
+  /** Unclipped twins of the shared edge materials, for parts a scoped section leaves whole. */
+  private readonly twins = new Map<Material, Material>();
+  private readonly originals = new Map<Material, Material>();
+  /** The last pass changed parts one by one (a scope or the ghost), so the next must undo it. */
+  private perPart = false;
+  private readonly offViewport: () => void;
 
   constructor(
     private readonly renderer: Renderer,
     private readonly client: GeometryClient,
-  ) {}
+  ) {
+    this.ghostMaterial.clippingPlanes = this.ghostClip;
+    for (const m of this.lineMaterials()) m.clippingPlanes = this.clip;
+    this.offViewport = renderer.onViewport((vp) => this.enterViewport(vp));
+  }
+
+  private lineMaterials(): Material[] {
+    return [
+      this.edgeMaterial,
+      this.xrayEdgeMaterial,
+      this.hiddenEdgeMaterial,
+      this.hiddenLineDashMaterial,
+      this.selectedEdgeMaterial,
+      this.siblingEdgeMaterial,
+    ];
+  }
+
+  /**
+   * Set up a viewport's pass [VIEW-09]: its section's plane for every clipped material; with a
+   * scope, parts outside it drawn whole; with the ghost on, the cut-away edges drawn faintly.
+   */
+  private enterViewport(vp: Viewport): void {
+    const s = vp.section?.on ? vp.section : undefined;
+    const plane = this.clip[0];
+    const ghostPlane = this.ghostClip[0];
+    if (!plane || !ghostPlane) return;
+    if (s) {
+      keptPlane(s, plane);
+      removedPlane(s, ghostPlane);
+    } else plane.copy(KEEP_ALL);
+    const perPart = !!s && (s.scope !== undefined || s.ghost);
+    if (!perPart && !this.perPart) return;
+    this.perPart = perPart;
+    const scope = s?.scope ? new Set(s.scope) : undefined;
+    for (const obj of this.objects.values()) {
+      const cut = !s || !scope || scope.has(obj.instId);
+      obj.material.clippingPlanes = cut ? this.clip : null;
+      this.clipLines(obj.edges, cut);
+      if (obj.hidden) this.clipLines(obj.hidden, cut);
+      const ghost = !!s?.ghost && (!scope || scope.has(obj.instId));
+      if (ghost && !obj.ghost) {
+        obj.ghost = new LineSegments(obj.edges.geometry, this.ghostMaterial);
+        obj.ghost.matrixAutoUpdate = false;
+        obj.ghost.renderOrder = 3;
+        obj.mesh.add(obj.ghost);
+      }
+      if (obj.ghost) {
+        if (ghost && obj.ghost.geometry !== obj.edges.geometry)
+          obj.ghost.geometry = obj.edges.geometry;
+        if (ghost) withLineDistances(obj.ghost);
+        obj.ghost.visible = ghost;
+      }
+    }
+  }
+
+  /** Clipped edges use the shared materials; whole ones their unclipped twins. */
+  private clipLines(lines: LineSegments, clipped: boolean): void {
+    const current = lines.material as Material;
+    const original = this.originals.get(current) ?? current;
+    if (clipped) {
+      lines.material = original;
+      return;
+    }
+    let twin = this.twins.get(original);
+    if (!twin) {
+      twin = original.clone();
+      twin.clippingPlanes = null;
+      this.twins.set(original, twin);
+      this.originals.set(twin, original);
+    }
+    lines.material = twin;
+  }
 
   dispose(): void {
+    this.offViewport();
+    for (const m of this.twins.values()) m.dispose();
+    this.ghostMaterial.dispose();
     for (const id of [...this.objects.keys()]) this.remove(id);
     for (const g of this.cache.values()) disposePartGeometry(g);
     this.cache.clear();
@@ -211,10 +312,12 @@ export class SceneSync {
 
   /** Dash size in model units: about 6 px on screen at the given scale. */
   setDashScale(unitsPerPx: number): void {
-    for (const m of [this.hiddenEdgeMaterial, this.hiddenLineDashMaterial]) {
-      m.dashSize = 6 * unitsPerPx;
-      m.gapSize = 4 * unitsPerPx;
-    }
+    const dashed = [this.hiddenEdgeMaterial, this.hiddenLineDashMaterial, this.ghostMaterial];
+    for (const m of [...dashed, ...dashed.flatMap((d) => this.twins.get(d) ?? [])])
+      if (m instanceof LineDashedMaterial) {
+        m.dashSize = 6 * unitsPerPx;
+        m.gapSize = 4 * unitsPerPx;
+      }
   }
 
   /** Bring the scene in line with the model and the evaluated geometry. */
@@ -323,6 +426,7 @@ export class SceneSync {
       polygonOffsetFactor: 1,
       polygonOffsetUnits: 1,
     });
+    material.clippingPlanes = this.clip;
     material.onBeforeCompile = patchAtlas;
     material.customProgramCacheKey = () => "wood-atlas";
     const mesh = new Mesh(UNIT_BOX, material);

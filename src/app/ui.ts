@@ -17,6 +17,7 @@ import type {
   JointTypeId,
   MaterialRef,
   SavedView,
+  SectionPlane,
   Units,
 } from "../model/types.ts";
 import type { SelItem } from "./selection.ts";
@@ -60,7 +61,24 @@ export type ViewRequest =
   /** Perspective on or off in the active view [VIEW-01]. */
   | { kind: "perspective"; on: boolean }
   /** The active perspective view's viewing distance: a value, or a step closer/farther. */
-  | { kind: "distance"; value?: number; step?: -1 | 1 };
+  | { kind: "distance"; value?: number; step?: -1 | 1 }
+  /** Change the section plane of the active view, or of the given one [VIEW-09]. */
+  | { kind: "section"; change: SectionChange; viewport?: number };
+
+/** What a section request does [VIEW-09]. */
+export type SectionChange =
+  /** A cut across X, Y or Z through the middle of the selection, or of the visible model. */
+  | { op: "axis"; axis: 0 | 1 | 2 }
+  /** Off and on again, keeping the plane (Shift+S). */
+  | { op: "toggle" }
+  | { op: "flip" }
+  | { op: "remove" }
+  /** Show the cut-away side as faint edges, or not. */
+  | { op: "ghost" }
+  /** Cut only the selected parts, or every part again. */
+  | { op: "scope" }
+  /** Put this plane in the view (a saved view's, or the Section tool's). */
+  | { op: "set"; section: SectionPlane };
 
 /** What the active viewport shows, for menus and actions. */
 export interface ActiveView {
@@ -69,6 +87,8 @@ export interface ActiveView {
   perspective: boolean;
   /** Its perspective viewing distance, in model diameters. */
   distance: number;
+  /** Its section plane, if it has one [VIEW-09]. */
+  section?: SectionPlane;
 }
 
 export function createEmitter<T>() {
@@ -167,7 +187,15 @@ export interface ContextMenuState {
 export type ContextItem =
   | "-"
   | { heading: string }
-  | { label: string; shortcut?: string; checked?: boolean; radio?: boolean; run: () => void };
+  | {
+      label: string;
+      shortcut?: string;
+      checked?: boolean;
+      radio?: boolean;
+      /** Shown greyed out; choosing it does nothing. */
+      disabled?: boolean;
+      run: () => void;
+    };
 
 export interface Notice {
   id: number;

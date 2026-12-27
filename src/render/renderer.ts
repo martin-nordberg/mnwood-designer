@@ -30,7 +30,7 @@ import {
   WebGLRenderer,
   WebGLRenderTarget,
 } from "three";
-import type { Quat, SavedView, Vec3 } from "../model/types.ts";
+import type { Quat, SavedView, SectionPlane, Vec3 } from "../model/types.ts";
 import { LAYOUT_VIEWS, type Layout, layoutRects, type Rect } from "./layout.ts";
 import {
   type Basis,
@@ -70,6 +70,8 @@ export interface Viewport {
   camera: OrthographicCamera | PerspectiveCamera;
   ortho: OrthographicCamera;
   persp: PerspectiveCamera;
+  /** Its section plane, if it has one [VIEW-09]. */
+  section?: SectionPlane;
 }
 
 /** Whether a viewport is drawn in perspective: only iso and free views can be. */
@@ -116,6 +118,7 @@ export class Renderer {
   private readonly viewListeners = new Set<(vps: readonly Viewport[]) => void>();
   private readonly cameraListeners = new Set<() => void>();
   private readonly beforeRender = new Set<() => void>();
+  private readonly viewportListeners = new Set<(vp: Viewport) => void>();
   /** Model bounds for zoom to fit and the iso pivot. */
   bounds: () => Box3 = () => EMPTY_BOUNDS.clone();
   onStats?: (s: FrameStats) => void;
@@ -131,6 +134,8 @@ export class Renderer {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // [NFR-11]
     this.renderer.setScissorTest(true);
     this.renderer.info.autoReset = false;
+    // Section planes clip per material, set for each viewport's pass [VIEW-09].
+    this.renderer.localClippingEnabled = true;
 
     this.scene.add(new AmbientLight(0xffffff, 1.1));
     const key = new DirectionalLight(0xffffff, 1.6);
@@ -184,6 +189,14 @@ export class Renderer {
     this.beforeRender.add(fn);
     return () => this.beforeRender.delete(fn);
   }
+  /** Called before each viewport is drawn (or captured), to set up what differs per view. */
+  onViewport(fn: (vp: Viewport) => void): () => void {
+    this.viewportListeners.add(fn);
+    return () => this.viewportListeners.delete(fn);
+  }
+  private enterViewport(vp: Viewport): void {
+    for (const fn of this.viewportListeners) fn(vp);
+  }
   protected viewsChanged(): void {
     for (const fn of this.viewListeners) fn(this.viewports);
     this.cameraChanged();
@@ -213,6 +226,7 @@ export class Renderer {
         // A viewport keeps its projection through layout changes.
         perspective: before[id]?.perspective ?? false,
         distance: before[id]?.distance ?? DEFAULT_DISTANCE,
+        ...(before[id]?.section ? { section: before[id]?.section } : {}),
         camera: ortho,
         ortho,
         persp: new PerspectiveCamera(),
@@ -357,6 +371,13 @@ export class Renderer {
     this.viewsChanged();
   }
 
+  /** Set or clear a viewport's section plane [VIEW-09]. */
+  setSection(vp: Viewport, section: SectionPlane | undefined): void {
+    if (section) vp.section = section;
+    else delete vp.section;
+    this.viewsChanged();
+  }
+
   /** One step closer (−1) or farther (+1) [INPUT-17]. */
   stepDistance(vp: Viewport, step: -1 | 1): void {
     this.setDistance(vp, vp.distance * DISTANCE_STEP ** step);
@@ -467,6 +488,7 @@ export class Renderer {
       unitsPerPx: number;
       perspective: boolean;
       distance: number;
+      section?: SectionPlane;
     }[];
   } {
     return {
@@ -478,6 +500,7 @@ export class Renderer {
         unitsPerPx: this.frameOf(v).unitsPerPx,
         perspective: inPerspective(v),
         distance: v.distance,
+        ...(v.section ? { section: v.section } : {}),
       })),
     };
   }
@@ -573,6 +596,7 @@ export class Renderer {
     try {
       for (const fn of this.beforeRender) fn();
       this.updateCamera(vp);
+      this.enterViewport(vp);
       this.renderer.setRenderTarget(target);
       this.renderer.setClearColor(BACKGROUND);
       this.renderer.clear();
@@ -622,6 +646,7 @@ export class Renderer {
       this.renderer.setScissor(x, yGl, width, height);
       this.renderer.setClearColor(BACKGROUND);
       this.renderer.clear();
+      this.enterViewport(vp);
       this.renderer.render(this.scene, vp.camera);
     }
     this.renderMs += performance.now() - t0;

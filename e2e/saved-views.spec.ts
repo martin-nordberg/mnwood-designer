@@ -73,7 +73,7 @@ test("save a view, change everything, bring it back; draw it on a sheet [VIEW-08
     .locator(".view-cube-face")
     .last()
     .click({ button: "right" });
-  await expect(page.locator(".context-menu .menu-heading")).toHaveText("Saved views");
+  await expect(page.locator(".context-menu .menu-heading")).toHaveText(["Section", "Saved views"]);
   await page.getByRole("menuitem", { name: "Exploded iso" }).click();
   await expect.poll(async () => (await state(page)).kind).toBe("iso");
   const back = await state(page);

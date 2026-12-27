@@ -5,7 +5,7 @@ import { SessionContext } from "../../app/session.ts";
 import type { ContextItem } from "../../app/ui.ts";
 import { MenuItem } from "../menubar/MenuBar.tsx";
 
-const PART_ITEMS = [
+export const PART_ITEMS = [
   "edit.copy",
   "edit.cut",
   "edit.duplicate",
@@ -106,6 +106,7 @@ function CommandItem(props: {
   onDone: () => void;
 }) {
   const run = () => {
+    if (props.item.disabled) return;
     props.onDone();
     props.item.run();
   };
@@ -126,7 +127,14 @@ function CommandItem(props: {
   return (
     <Switch
       fallback={
-        <div class="menu-item" role="menuitem" tabindex="-1" onClick={run} onKeyDown={onKeyDown}>
+        <div
+          class="menu-item"
+          role="menuitem"
+          tabindex="-1"
+          aria-disabled={props.item.disabled ? "true" : undefined}
+          onClick={run}
+          onKeyDown={onKeyDown}
+        >
           {content()}
         </div>
       }
@@ -137,6 +145,7 @@ function CommandItem(props: {
           role="menuitemradio"
           aria-checked={checked()}
           tabindex="-1"
+          aria-disabled={props.item.disabled ? "true" : undefined}
           onClick={run}
           onKeyDown={onKeyDown}
         >
@@ -149,6 +158,7 @@ function CommandItem(props: {
           role="menuitemcheckbox"
           aria-checked={checked()}
           tabindex="-1"
+          aria-disabled={props.item.disabled ? "true" : undefined}
           onClick={run}
           onKeyDown={onKeyDown}
         >

@@ -74,6 +74,8 @@ export const MENUS: MenuDef[] = [
       "view.perspective",
       "view.closer",
       "view.farther",
+      "#Section",
+      "view.sectionToggle",
       "#Layout",
       "view.layout.single",
       "view.layout.side",

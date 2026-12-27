@@ -1,8 +1,10 @@
 /**
  * The drawing area [UI-06, UI-12, VIEW-01, VIEW-02]: one canvas with single, side-by-side or quad
  * viewports. Each viewport's view cube picks its view (right click: views, perspective, viewing
- * distance, saved views); the active one (last pressed or hovered) takes the View menu and keys. Parts are kept in step with the model by SceneSync; clicks
- * select (cycling through stacked parts), hover highlights [SEL-10, SEL-20, DUP-10].
+ * distance, section plane, saved views); the active one (last pressed or hovered) takes the View
+ * menu and keys. A viewport with a section plane shows a badge for it [VIEW-09]. Parts are kept
+ * in step with the model by SceneSync; clicks select (cycling through stacked parts), hover
+ * highlights [SEL-10, SEL-20, DUP-10].
  */
 
 import { createEffect, createSignal, For, onSettled, Show, useContext } from "solid-js";
@@ -22,16 +24,20 @@ import { ActionsContext } from "../../app/context.ts";
 import { restoreView } from "../../app/savedViews.ts";
 import { selKey } from "../../app/selection.ts";
 import { SessionContext } from "../../app/session.ts";
-import type { ContextItem } from "../../app/ui.ts";
+import type { ContextItem, SectionChange } from "../../app/ui.ts";
 import { attachNavigation, type NavHost } from "../../input/navigation.ts";
 import { PIE_ITEMS, pieSector, pressureScale } from "../../input/pie.ts";
 import { explodeOffsets } from "../../model/explode.ts";
+import { formatForSettings } from "../../model/format.ts";
 import { modelBox, worldBox } from "../../model/transforms.ts";
+import type { SectionPlane } from "../../model/types.ts";
 import { Highlights } from "../../render/highlight.ts";
 import { type PartHit, Picker } from "../../render/picking.ts";
 import { type Projection, sameProjection, snapshot } from "../../render/projection.ts";
 import { inPerspective, Renderer, type Viewport } from "../../render/renderer.ts";
 import { SceneSync } from "../../render/sceneSync.ts";
+import { AXIS_NAMES, axisSection, flipSection, sectionLabel } from "../../render/section.ts";
+import { SectionVisual } from "../../render/sectionVisual.ts";
 import { isStandard, VIEW_DISTANCES, type ViewKind } from "../../render/views.ts";
 import { choosePlane, rayOnPlane } from "../../tools/createMath.ts";
 import { ToolHost } from "../../tools/host.ts";
@@ -68,6 +74,8 @@ export interface ViewportServices {
   scene?: SceneSync;
   picker?: Picker;
   highlights?: Highlights;
+  /** The translucent section plane, on request [VIEW-09]. */
+  sectionVisual?: SectionVisual;
 }
 
 /** The live services, for tools and overlays (one drawing area per window). */
@@ -89,6 +97,7 @@ export function Viewports() {
       rect: Viewport["rect"];
       perspective: boolean;
       distance: number;
+      section?: SectionPlane;
     }[]
   >([]);
   const [active, setActive] = createSignal(0);
@@ -148,6 +157,7 @@ export function Viewports() {
           rect: { ...v.rect },
           perspective: inPerspective(v),
           distance: v.distance,
+          ...(v.section ? { section: v.section } : {}),
         })),
       );
     const offViews = r.onViewsChange(syncViews);
@@ -185,6 +195,7 @@ export function Viewports() {
       ? new Highlights(scene, session.geometry, () => store.current())
       : undefined;
     if (highlights) r.overlay.add(highlights.group);
+    const sectionVisual = new SectionVisual(r);
     // Hidden-line dashes stay about the same size on screen as the views zoom.
     const offCamera = r.onCameraChange(() => {
       const vp = r.getViewports()[0];
@@ -356,10 +367,43 @@ export function Viewports() {
       } else if (req.kind === "fitSelection") {
         const ids = req.ids ?? selection.instances();
         r.fitBox(visibleBox(ids.length ? ids : undefined));
+      } else if (req.kind === "section") {
+        const target = req.viewport === undefined ? vp : r.getViewports()[req.viewport];
+        if (target) changeSection(target, req.change);
       }
     });
+    /** A section request [VIEW-09]: options carry over when a new plane replaces the old. */
+    const changeSection = (vp: Viewport, change: SectionChange) => {
+      const s = vp.section;
+      if (change.op === "axis") {
+        const ids = selection.instances();
+        const center = visibleBox(ids.length ? ids : undefined).getCenter(new Vector3());
+        const next = axisSection(
+          change.axis,
+          center.toArray() as [number, number, number],
+          r.basisOf(vp).dir.toArray() as [number, number, number],
+        );
+        r.setSection(vp, {
+          ...next,
+          ghost: s?.ghost ?? false,
+          ...(s?.scope ? { scope: s.scope } : {}),
+        });
+      } else if (change.op === "set") r.setSection(vp, change.section);
+      else if (change.op === "remove") r.setSection(vp, undefined);
+      else if (!s) return;
+      else if (change.op === "toggle") r.setSection(vp, { ...s, on: !s.on });
+      else if (change.op === "flip") r.setSection(vp, flipSection(s));
+      else if (change.op === "ghost") r.setSection(vp, { ...s, ghost: !s.ghost });
+      else if (change.op === "scope") {
+        const { scope, ...whole } = s;
+        const ids = selection.instances();
+        if (scope) r.setSection(vp, whole);
+        else if (ids.length) r.setSection(vp, { ...s, scope: ids });
+      }
+      if (!vp.section) sectionVisual.show(vp.id, undefined);
+    };
 
-    setViewportServices({ renderer: r, scene, picker, highlights });
+    setViewportServices({ renderer: r, scene, picker, highlights, sectionVisual });
     if (new URLSearchParams(location.search).has("e2e"))
       (window as unknown as { __mnwd: unknown }).__mnwd = {
         renderer: r,
@@ -387,6 +431,7 @@ export function Viewports() {
       ui.setCursor(undefined);
       setViewportServices(undefined);
       highlights?.dispose();
+      sectionVisual.dispose();
       scene?.dispose();
       r.dispose();
     };
@@ -518,7 +563,14 @@ export function Viewports() {
     () => views()[active()],
     (v) =>
       ui.setActiveView(
-        v ? { kind: v.kind, perspective: v.perspective, distance: v.distance } : undefined,
+        v
+          ? {
+              kind: v.kind,
+              perspective: v.perspective,
+              distance: v.distance,
+              ...(v.section ? { section: v.section } : {}),
+            }
+          : undefined,
       ),
   );
 
@@ -560,6 +612,7 @@ export function Viewports() {
             })),
           ]
         : []),
+      ...sectionMenu(id, vp?.section),
       ...(saved.length
         ? [
             { heading: "Saved views" },
@@ -568,6 +621,48 @@ export function Viewports() {
           ]
         : []),
     ];
+  };
+
+  /** The view cube menu's section commands [VIEW-09]. */
+  const sectionMenu = (id: number, s: SectionPlane | undefined): ContextItem[] => {
+    const change = (c: SectionChange) => () => {
+      setActive(id);
+      ui.viewRequests.emit({ kind: "section", change: c, viewport: id });
+    };
+    return [
+      { heading: "Section" },
+      ...([0, 1, 2] as const).map((axis) => ({
+        label: `Cut along ${AXIS_NAMES[axis]}`,
+        run: change({ op: "axis", axis }),
+      })),
+      ...(s
+        ? [
+            { label: "On", shortcut: "Shift+S", checked: s.on, run: change({ op: "toggle" }) },
+            { label: "Flip", run: change({ op: "flip" }) },
+            { label: "Show removed side", checked: s.ghost, run: change({ op: "ghost" }) },
+            {
+              label: "Selected parts only",
+              checked: s.scope !== undefined,
+              disabled: !s.scope && selection.instances().length === 0,
+              run: change({ op: "scope" }),
+            },
+            { label: "Remove", run: change({ op: "remove" }) },
+          ]
+        : []),
+    ];
+  };
+
+  /** Show the section plane while the badge is hovered. */
+  const showPlane = (id: number, on: boolean) => {
+    const services = viewportServices();
+    const vp = services?.renderer.getViewports()[id];
+    const s = vp?.section;
+    services?.sectionVisual?.show(
+      id,
+      on && s
+        ? { normal: s.normal, point: s.point, bounds: services.renderer.bounds() }
+        : undefined,
+    );
   };
 
   return (
@@ -598,6 +693,39 @@ export function Viewports() {
                     ui.openContextMenu({ x, y, items: viewMenu(v.id) });
                   }}
                 />
+              )}
+            </Show>
+            <Show when={v.section}>
+              {(s) => (
+                <div
+                  class={["section-badge", { off: !s().on }]}
+                  data-section={s().on ? "on" : "off"}
+                  onPointerEnter={() => showPlane(v.id, true)}
+                  onPointerLeave={() => showPlane(v.id, false)}
+                >
+                  <span class="section-badge-label">
+                    Section ·{" "}
+                    {sectionLabel(store.model(), s(), (x) =>
+                      formatForSettings(x, store.model().settings),
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    class="section-badge-remove"
+                    title="Remove the section"
+                    aria-label="Remove the section"
+                    onClick={() => {
+                      showPlane(v.id, false);
+                      ui.viewRequests.emit({
+                        kind: "section",
+                        change: { op: "remove" },
+                        viewport: v.id,
+                      });
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
               )}
             </Show>
           </div>

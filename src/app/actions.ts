@@ -147,6 +147,12 @@ const DEFS: Def[] = [
     shortcut: "]",
     hint: "Perspective views: view from farther away, for flatter perspective",
   },
+  {
+    id: "view.sectionToggle",
+    label: "Section on/off",
+    shortcut: "Shift+S",
+    hint: "Turn the active view's section plane off, or back on where it was [VIEW-09]",
+  },
   { id: "view.layout.single", label: "One view" },
   { id: "view.layout.side", label: "Two views" },
   { id: "view.layout.quad", label: "Four views" },
@@ -405,6 +411,12 @@ export function createActions(session: Session): ActionRegistry {
   registry.bind("view.farther", {
     run: () => ui.viewRequests.emit({ kind: "distance", step: 1 }),
     enabled: inPerspective,
+  });
+  const section = () => ui.activeView()?.section;
+  registry.bind("view.sectionToggle", {
+    run: () => ui.viewRequests.emit({ kind: "section", change: { op: "toggle" } }),
+    enabled: () => section() !== undefined,
+    checked: () => section()?.on === true,
   });
   for (const layout of ["single", "side", "quad"] as const)
     registry.bind(`view.layout.${layout}`, {
