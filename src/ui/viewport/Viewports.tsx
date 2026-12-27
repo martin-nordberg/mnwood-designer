@@ -38,6 +38,7 @@ import { ToolHost } from "../../tools/host.ts";
 import { toolFactories } from "../../tools/index.ts";
 import { selectTool } from "../../tools/select.tsx";
 import type { ToolContext, ToolPointer } from "../../tools/tool.ts";
+import { dimensionsPadPx } from "../overlay/Dimensions.tsx";
 import { registerOverlay, ViewportOverlay } from "../overlay/overlays.tsx";
 import { InlineEntry } from "./InlineEntry.tsx";
 import { ViewCube } from "./ViewCube.tsx";
@@ -155,6 +156,11 @@ export function Viewports() {
       );
     });
     syncViews(r.getViewports());
+    // Fits leave room round the model for its dimensions, below and to the right.
+    r.fitPad = (vp) =>
+      ui.dimensionsVisible() && ui.explode() === 0 && isStandard(vp.kind)
+        ? dimensionsPadPx(store.current(), vp.kind, ui.isolated())
+        : 0;
     r.zoomToFit();
 
     const scene = session.geometry ? new SceneSync(r, session.geometry) : undefined;

@@ -3,6 +3,7 @@ import { demoTable } from "../../src/app/demo.ts";
 import { setSize } from "../../src/commands/partCommands.ts";
 import { createModelStore } from "../../src/commands/store.ts";
 import { autoDimensions, stackRows } from "../../src/dims/auto.ts";
+import { modelBox } from "../../src/model/transforms.ts";
 import type { Model } from "../../src/model/types.ts";
 
 const id = (m: Model, name: string) =>
@@ -17,8 +18,9 @@ describe("auto dimensions [DIM-01, DIM-02, DIM-10]", () => {
     const m = demoTable();
     const dims = autoDimensions(m, "front");
     const s = summary(m, "front");
-    // Overall 22 × 28.
-    expect(s).toContain("overall x 22");
+    // Overall 22 × 28; the top spans the 22, so its size stands for the overall.
+    expect(s).not.toContain("overall x 22");
+    expect(s).toContain("size x 22");
     expect(s).toContain("overall z 28");
     // The legs share a definition: their 1 3/4 × 27 1/4 shows once.
     expect(
@@ -39,6 +41,53 @@ describe("auto dimensions [DIM-01, DIM-02, DIM-10]", () => {
     // Keys are stable and unique.
     expect(new Set(dims.map((d) => d.key)).size).toBe(dims.length);
     expect(autoDimensions(m, "front").map((d) => d.key)).toEqual(dims.map((d) => d.key));
+  });
+
+  test("sizes sit below and to the right of the assembly, from the part, once per span", () => {
+    const m = demoTable();
+    const dims = autoDimensions(m, "front");
+    // Front view: x across, z up: below at the floor, right at the top's right edge.
+    const r = (x: number) => Math.round(x * 1e6) / 1e6 || 0;
+    const right = r(modelBox(m).max.x);
+    for (const d of dims.filter((x) => x.kind === "size" || x.kind === "overall")) {
+      if (d.axis === 0) expect([d.acrossAxis, d.side, r(d.base ?? d.across)]).toEqual([2, -1, 0]);
+      else expect([d.acrossAxis, d.side, r(d.base ?? d.across)]).toEqual([0, 1, right]);
+    }
+    // Extension lines start at the part: the front apron's length from its bottom edge.
+    const apron = dims.find(
+      (d) => d.kind === "size" && d.inst === id(m, "Front apron") && d.axis === 0,
+    );
+    expect(apron?.across).toBeCloseTo(23.25, 6);
+    // No two sizes or overalls measure the same span along the same axis.
+    const spans = dims
+      .filter((d) => d.kind !== "gap")
+      .map((d) => `${d.axis}:${d.from.toFixed(4)}:${d.to.toFixed(4)}`);
+    expect(new Set(spans).size).toBe(spans.length);
+  });
+
+  test("nesting: a longer dimension sits beyond every shorter one it overlaps [DIM-13]", () => {
+    const dim = (key: string, from: number, to: number, kind: "size" | "overall" = "size") => ({
+      key,
+      kind,
+      axis: 0 as const,
+      from,
+      to,
+      acrossAxis: 2 as const,
+      across: 3,
+      base: 0,
+      depth: 0,
+      side: -1 as const,
+      value: to - from,
+    });
+    // s0 and s1 overlap; long overlaps s1 but not s0, and must still go outside s1.
+    const rows = stackRows([
+      dim("long", 3.5, 9),
+      dim("s0", 0, 2),
+      dim("s1", 1, 4),
+      dim("all", 0, 9, "overall"),
+      dim("same", 0, 9),
+    ]);
+    expect(Object.fromEntries(rows)).toEqual({ s0: 0, s1: 1, long: 2, same: 3, all: 4 });
   });
 
   test("keys survive an edit; values follow it [DIM-10]", () => {

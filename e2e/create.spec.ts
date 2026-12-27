@@ -88,6 +88,11 @@ test.beforeEach(async ({ page }) => {
 test("drag a board in the Front view: L along the longer side, stock thickness toward the viewer [SEL-01, SEL-04, SEL-05]", async ({
   page,
 }) => {
+  // Dimensions off, and fitted without room for them: the drag starts where the right-hand
+  // column of them would be, and snapping steps follow the zoom.
+  await page.locator("body").press("d");
+  await expect(page.locator(".dimensions")).toHaveCount(0);
+  await page.locator("body").press("z");
   await single(page, "Front");
   await page.getByRole("button", { name: "Board" }).click();
   await expect(page.locator(".status-prompt")).toContainText("Drag a rectangle to create a board");

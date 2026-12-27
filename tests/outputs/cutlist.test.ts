@@ -66,8 +66,9 @@ describe("the plywood bookcase (Phase 1 exit criteria)", () => {
     const front = autoDimensions(m, "front").map(
       (d) => `${d.kind}:${"xyz"[d.axis]}:${fmt(m)(d.value)}`,
     );
-    expect(front).toContain("overall:x:30");
-    expect(front).toContain("overall:z:36");
+    // The back spans the whole case, so its size is the overall dimension.
+    expect(front.filter((d) => /^(overall|size):x:30$/.test(d))).toHaveLength(1);
+    expect(front.filter((d) => /^(overall|size):z:36$/.test(d))).toHaveLength(1);
     expect(front.filter((d) => d === "gap:z:9 3/4")).toHaveLength(3);
     expect(front).toContain("gap:x:28 1/2");
   });

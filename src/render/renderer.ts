@@ -306,12 +306,23 @@ export class Renderer {
     this.cameraChanged([vp]);
   }
 
+  /**
+   * Screen room (px, each side) a viewport's fit leaves round the model for what's drawn
+   * outside it: the dimensions, in a standard view. Set by the UI.
+   */
+  fitPad: (vp: Viewport) => number = () => 0;
+
   /** Fit `box` in every viewport: one shared frame for the standard views [VIEW-01]. */
   fitBox(box: Box3): void {
     if (box.isEmpty()) return;
     let upp = 0;
     for (const vp of this.viewports) {
-      const f = fitFrame(box, this.basisOf(vp), vp.rect.width, vp.rect.height);
+      const pad = isStandard(vp.kind) ? this.fitPad(vp) : 0;
+      // The pad goes on every side (the standard views share one center, so the model can't
+      // shift up and left in all of them), but the model keeps most of the viewport.
+      const w = Math.max(vp.rect.width * 0.65, vp.rect.width - 2 * pad);
+      const h = Math.max(vp.rect.height * 0.65, vp.rect.height - 2 * pad);
+      const f = fitFrame(box, this.basisOf(vp), w, h);
       if (isStandard(vp.kind)) upp = Math.max(upp, f.unitsPerPx);
       else vp.own = f;
     }

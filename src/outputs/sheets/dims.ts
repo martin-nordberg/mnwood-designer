@@ -77,6 +77,8 @@ export function paperDims(model: Model, v: SheetView): PaperDim[] {
     const [pa, pb] = dimPoints(d, view);
     const a = toPaper(pa);
     const bb = toPaper(pb);
+    // The line is stacked out from the baseline (the assembly's edge for a part's size).
+    const [qa, qb] = dimPoints(d, view, true).map(toPaper) as [Vec2, Vec2];
     const across = new Vector3();
     across.setComponent(d.acrossAxis, d.side || 1);
     const n: Vec2 = [across.dot(b.right), -across.dot(b.up)];
@@ -85,8 +87,8 @@ export function paperDims(model: Model, v: SheetView): PaperDim[] {
     n[1] /= nl;
     const shift = v.dimOverrides[d.key]?.offset?.[0] ?? 0;
     const off = (d.side === 0 ? 0 : first + (rows.get(d.key) ?? 0) * size * 2.6) + shift;
-    const la: Vec2 = [a[0] + n[0] * off, a[1] + n[1] * off];
-    const lb: Vec2 = [bb[0] + n[0] * off, bb[1] + n[1] * off];
+    const la: Vec2 = [qa[0] + n[0] * off, qa[1] + n[1] * off];
+    const lb: Vec2 = [qb[0] + n[0] * off, qb[1] + n[1] * off];
     let angle = (Math.atan2(lb[1] - la[1], lb[0] - la[0]) * 180) / Math.PI;
     if (angle > 90.001) angle -= 180;
     if (angle <= -90.001) angle += 180;

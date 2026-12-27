@@ -590,7 +590,7 @@ All of these are in v1 scope [A]. Pocket screws moved to Hardware [A].
 - **DIM-10** [M][D] Live updates. Standard drafting look (extension lines, arrows, readable orientation).
 - **DIM-11** [S][D] **Manual dimensions**: point-to-point, face-to-face, angle, radius/diameter.
 - **DIM-12** [S][D] Text notes and leader labels.
-- **DIM-13** [S][D] Automatic clutter avoidance.
+- **DIM-13** [S][D] Automatic clutter avoidance. (Since v1.0.0: part sizes once per definition and per span, placed below and to the right of the assembly, nested so shorter dimensions sit nearer the assembly than longer ones that overlap them; each can still be dragged elsewhere.)
 - **DIM-14** [M][D] **Measure** tool for temporary distances.
 
 ### Decisions: dimensions

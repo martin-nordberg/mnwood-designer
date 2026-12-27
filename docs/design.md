@@ -685,14 +685,14 @@ The shell is a CSS grid: menu bar / toolbar / [parts tree | viewports | properti
 
 Auto dimensions are generated per standard view and per drawing view [DIM-01, DIM-02]:
 
-1. **Overall**: the model's extents along the view's two axes.
-2. **Part sizes**: the L, W and T values that lie in the view plane, shown once for each group of linked copies (on the first copy) to reduce clutter.
+1. **Part sizes**: the L, W and T values that lie in the view plane, shown once for each group of linked copies (on the first copy), and once per span: parts of the same size in the same place along the axis share one dimension. They're drawn outside the assembly, below it (across the view) and to its right (up the view), with extension lines from the part.
+2. **Overall**: the model's extents along the view's two axes, on the same sides and outermost. It's left out where a part's size already spans the whole assembly.
 3. **Gaps and offsets**: for each pair of neighboring parallel faces along an axis that faces each other across empty space (leg set-back, shelf spacing). Chains of equal spacings are merged into one "N × spacing" label.
 4. **Joint dimensions**: only in detail views, from the joint modules' `dims` hints [OUT-03]. They use the joinery precision [MODEL-06].
 
 **Stable keys**: `kind:instId|defId:axis:view[:feature]`. A stored override (offset or deleted) [DIM-03, DIM-07] is applied by key, and "Restore auto dimensions" removes the overrides for a part or view [DIM-08].
 
-**Clutter avoidance** [DIM-13]: dimensions are stacked greedily in rows, shortest first, away from the geometry, with each row spaced 1.5× the text height from the last. A user-placed offset takes precedence.
+**Clutter avoidance** [DIM-13]: each side's dimensions are nested in rows, shortest first: each goes one row beyond every shorter one it overlaps along its axis, so shorter dimensions are always nearer the assembly than longer ones over them (of equal lengths, an overall goes outside). Rows are spaced 1.5× the text height, and a short dimension counts as at least a label wide so neighbours' values don't collide. A user-placed offset (dragging) takes precedence. Zoom to fit leaves room round the model for its dimensions in the standard views (on every side, as the linked views share one center; the model keeps at least 65% of the viewport).
 
 **Driving dimensions** [DIM-09, PARAM-04]: each auto dimension records the parameter path it measures (`{inst, param: 'L'}` or `{gap: [instA.face, instB.face]}`). Double-clicking opens `MeasureInput` inline. Committing runs `part.stretch` (which propagates as in §6.3) or a move that sets the gap. Typed values skip collision prevention [COLL-03].
 

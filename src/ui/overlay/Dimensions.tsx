@@ -27,12 +27,30 @@ import {
 import { drivenCommand } from "../../dims/drive.ts";
 import { formatForSettings } from "../../model/format.ts";
 import { parseLength } from "../../model/parse.ts";
-import type { StandardViewName } from "../../model/types.ts";
+import type { InstId, Model, StandardViewName } from "../../model/types.ts";
 import { type Projection, project, screenDirection } from "../../render/projection.ts";
 import { OverlayText } from "./overlays.tsx";
 
 const FIRST_ROW_PX = 18;
 const ARROW_PX = 7;
+
+/**
+ * The screen room a standard view's dimensions take beyond the model (px): their rows, the
+ * outermost one's text included. A fit leaves this much round the model.
+ */
+export function dimensionsPadPx(
+  model: Model,
+  view: StandardViewName,
+  isolated?: ReadonlySet<InstId>,
+): number {
+  const overrides = model.dimensions.overrides;
+  const dims = autoDimensions(model, view, isolated).filter((d) => !overrides[d.key]?.deleted);
+  if (!dims.some((d) => d.side !== 0)) return 0;
+  const size = model.settings.dimTextSize;
+  const rows = Math.max(0, ...stackRows(dims).values());
+  // A row's spacing, and the text beyond the last line.
+  return FIRST_ROW_PX + rows * size * 1.5 + size * 1.5;
+}
 
 export interface DimGeometry {
   dim: AutoDim;
@@ -60,12 +78,16 @@ export function layoutDim(
   const [pa, pb] = dimPoints(dim, view);
   const a = project(proj, pa.x, pa.y, pa.z);
   const b = project(proj, pb.x, pb.y, pb.z);
+  // The line is stacked out from the baseline (the assembly's edge for a part's size).
+  const [qa, qb] = dimPoints(dim, view, true);
+  const ba = project(proj, qa.x, qa.y, qa.z);
+  const bb = project(proj, qb.x, qb.y, qb.z);
   const across: [number, number, number] = [0, 0, 0];
   across[dim.acrossAxis] = dim.side || 1;
   const n = screenDirection(proj, across);
   const off = dim.side === 0 ? extra : FIRST_ROW_PX + row * size * 1.5 + extra;
-  const la = { x: a.x + n.x * off, y: a.y + n.y * off };
-  const lb = { x: b.x + n.x * off, y: b.y + n.y * off };
+  const la = { x: ba.x + n.x * off, y: ba.y + n.y * off };
+  const lb = { x: bb.x + n.x * off, y: bb.y + n.y * off };
   const angle = (Math.atan2(lb.y - la.y, lb.x - la.x) * 180) / Math.PI;
   // Text sits on the outer side of the line; a gap's text sits on the line's upper side.
   const r = (angle * Math.PI) / 180;
@@ -127,8 +149,15 @@ export function Dimensions(props: { proj: Projection }) {
     previous = next;
     return list;
   });
-  const rows = createMemo(() => stackRows(dims()));
   const size = () => store.model().settings.dimTextSize;
+  // Short neighbours' labels mustn't collide: each counts as at least a label wide, in model
+  // units at this zoom. The zoom is rounded to a power of two so rows don't restack on every
+  // wheel step.
+  const labelUnits = createMemo(() => {
+    const upp = props.proj.unitsPerPx;
+    return size() * 3.2 * 2 ** Math.ceil(Math.log2(upp > 0 ? upp : 1));
+  });
+  const rows = createMemo(() => stackRows(dims(), labelUnits()));
   const label = (d: AutoDim) =>
     `${d.prefix ?? ""}${formatForSettings(d.value, store.model().settings)}`;
   const offsetOf = (key: string) => store.model().dimensions.overrides[key]?.offset ?? [0, 0];

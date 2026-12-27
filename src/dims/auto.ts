@@ -1,11 +1,17 @@
 /**
  * Automatic dimensions for the six standard views (design §13.1) [DIM-01, DIM-02, DIM-10].
  *
- * 1. Overall: the visible parts' extents along the view's two axes (below and to the left).
- * 2. Part sizes: the L, W and T that lie in the view plane, once per definition (on its first
- *    instance), above and to the right of the part.
+ * 1. Part sizes: the L, W and T that lie in the view plane, once per definition (on its first
+ *    instance) and once per span: parts of the same size in the same place along the axis share
+ *    one. Outside the assembly, below it (across) and to its right (up), with extension lines
+ *    from the part.
+ * 2. Overall: the visible parts' extents, on the same sides, outermost; left out where a part's
+ *    size already spans it.
  * 3. Gaps: between neighbouring parts whose facing faces have empty space between them and that
  *    overlap across the view; equal gaps on the same line are shown once.
+ *
+ * stackRows nests each side's dimensions: a shorter one is always nearer the assembly than a
+ * longer one it overlaps [DIM-13].
  *
  * Every dimension has a stable key (overrides are stored by it [DIM-03, DIM-07]) and says what it
  * drives: a part's size (stretched from its + face) or a gap (the far part moves) [DIM-09].
@@ -41,10 +47,18 @@ export interface AutoDim {
   axis: Axis3;
   from: number;
   to: number;
-  /** Where the dimension sits: a coordinate on the other in-plane axis, and its depth. */
+  /**
+   * Where the dimension sits: a coordinate on the other in-plane axis (its extension lines
+   * start there), and its depth.
+   */
   acrossAxis: Axis3;
   across: number;
   depth: number;
+  /**
+   * The coordinate on `acrossAxis` its dimension line is stacked out from, when that isn't
+   * `across`: the assembly's edge, for a part's size drawn outside the assembly.
+   */
+  base?: number;
   /** Which way it's pushed out from `across`: +1, −1, or 0 (inside a gap). */
   side: 1 | -1 | 0;
   value: number;
@@ -94,25 +108,15 @@ export function autoDimensions(
   for (const b of boxes.values()) all.union(b);
   const out: AutoDim[] = [];
 
-  // 1. Overall.
-  for (const [axis, acrossAxis] of [
-    [h, v],
-    [v, h],
-  ] as const)
-    out.push({
-      key: `overall:${AXIS_NAME[axis]}:${view}`,
-      kind: "overall",
-      axis,
-      from: all.min.getComponent(axis),
-      to: all.max.getComponent(axis),
-      acrossAxis,
-      across: all.min.getComponent(acrossAxis),
-      depth: all.min.getComponent(d),
-      side: -1,
-      value: all.max.getComponent(axis) - all.min.getComponent(axis),
-    });
+  // Below the assembly for dimensions across the view, to its right for those up it.
+  const placeFor = (axis: Axis3) =>
+    axis === h
+      ? { acrossAxis: v, base: all.min.getComponent(v), side: -1 as const }
+      : { acrossAxis: h, base: all.max.getComponent(h), side: 1 as const };
+  const spanKey = (axis: Axis3, from: number, to: number, prefix = "") =>
+    `${axis}:${from.toFixed(4)}:${to.toFixed(4)}:${prefix}`;
 
-  // 2. Part sizes, once per definition, and once per place (parts behind one another).
+  // 1. Part sizes: once per definition, and once per span along the axis.
   const seenDefs = new Set<string>();
   const seenSpans = new Set<string>();
   for (const id of ids) {
@@ -121,35 +125,61 @@ export function autoDimensions(
     const b = boxes.get(id);
     if (!inst || !def || !b || seenDefs.has(def.id)) continue;
     let any = false;
-    for (const [axis, acrossAxis] of [
-      [h, v],
-      [v, h],
-    ] as const) {
+    for (const axis of [h, v] as const) {
       const local = localAlong(mats.get(id) as Matrix4, axis);
       if (!local) continue;
       any = true;
       const size = bodySize(def)[local.axis] ?? 0;
       const name = "LWT"[local.axis] as "L" | "W" | "T";
-      const span = `${axis}:${b.min.getComponent(axis).toFixed(4)}:${b.max.getComponent(axis).toFixed(4)}:${b.max.getComponent(acrossAxis).toFixed(4)}`;
+      const prefix = def.kind === "cylinder" && name !== "L" ? "⌀" : undefined;
+      const from = b.min.getComponent(axis);
+      const to = b.max.getComponent(axis);
+      const span = spanKey(axis, from, to, prefix);
       if (seenSpans.has(span)) continue;
       seenSpans.add(span);
+      const place = placeFor(axis);
       out.push({
         key: `size:${def.id}:${name}:${view}`,
         kind: "size",
         axis,
-        from: b.min.getComponent(axis),
-        to: b.max.getComponent(axis),
-        acrossAxis,
-        across: b.max.getComponent(acrossAxis),
+        from,
+        to,
+        acrossAxis: place.acrossAxis,
+        // The extension lines start at the part's edge nearer the dimension.
+        across:
+          place.side < 0
+            ? b.min.getComponent(place.acrossAxis)
+            : b.max.getComponent(place.acrossAxis),
+        base: place.base,
         depth: b.min.getComponent(d),
-        side: 1,
+        side: place.side,
         value: size,
         inst: id,
         drive: { kind: "size", inst: id, face: `${name}+` },
-        prefix: def.kind === "cylinder" && name !== "L" ? "⌀" : undefined,
+        prefix,
       });
     }
     if (any) seenDefs.add(def.id);
+  }
+
+  // 2. Overall, unless a part's size already spans the whole assembly.
+  for (const axis of [h, v] as const) {
+    const from = all.min.getComponent(axis);
+    const to = all.max.getComponent(axis);
+    if (seenSpans.has(spanKey(axis, from, to))) continue;
+    const place = placeFor(axis);
+    out.push({
+      key: `overall:${AXIS_NAME[axis]}:${view}`,
+      kind: "overall",
+      axis,
+      from,
+      to,
+      acrossAxis: place.acrossAxis,
+      across: place.base,
+      depth: all.min.getComponent(d),
+      side: place.side,
+      value: to - from,
+    });
   }
 
   // 3. Gaps between neighbours that overlap across the view. Every pair is compared, so the
@@ -284,13 +314,21 @@ export function autoDimensions(
   return out.filter((x) => x.value > tol);
 }
 
-/** The world endpoints of a dimension's measured span (before it's pushed out). */
-export function dimPoints(dim: AutoDim, view: StandardViewName): [Vector3, Vector3] {
+/**
+ * The world endpoints of a dimension's measured span (before it's pushed out): where its
+ * extension lines start, or with `onBase` where its dimension line's row 0 is measured from.
+ */
+export function dimPoints(
+  dim: AutoDim,
+  view: StandardViewName,
+  onBase = false,
+): [Vector3, Vector3] {
   const { d } = VIEW_AXES[view];
+  const across = onBase ? (dim.base ?? dim.across) : dim.across;
   const at = (t: number) => {
     const p = new Vector3();
     p.setComponent(dim.axis, t);
-    p.setComponent(dim.acrossAxis, dim.across);
+    p.setComponent(dim.acrossAxis, across);
     p.setComponent(d, dim.depth);
     return p;
   };
@@ -298,27 +336,33 @@ export function dimPoints(dim: AutoDim, view: StandardViewName): [Vector3, Vecto
 }
 
 /**
- * Stack dimensions in rows away from the geometry, shortest first, so none overlap on the same
- * baseline [DIM-13]. A short dimension counts as at least `minWidth` wide (its text, in model
- * units), so neighbours' labels don't collide. Returns the row of each dimension by key.
+ * Stack dimensions in rows away from the geometry so none overlap on the same baseline, and
+ * nest them: shortest first, each one row beyond every shorter one it overlaps, so a shorter
+ * dimension is always nearer the geometry than a longer one over it [DIM-13]. Of equal
+ * lengths, an overall goes outside. A short dimension counts as at least `minWidth` wide (its
+ * text, in model units), so neighbours' labels don't collide. Returns the row of each
+ * dimension by key.
  */
 export function stackRows(dims: readonly AutoDim[], minWidth = 0): Map<string, number> {
   const rows = new Map<string, number>();
-  const placed = new Map<string, [number, number][][]>();
-  const order = [...dims].filter((x) => x.side !== 0).sort((a, b) => a.value - b.value);
+  const placed = new Map<string, { span: [number, number]; row: number }[]>();
+  const order = [...dims]
+    .filter((x) => x.side !== 0)
+    .sort(
+      (a, b) => a.value - b.value || Number(a.kind === "overall") - Number(b.kind === "overall"),
+    );
   for (const dim of order) {
-    const line = `${dim.axis}:${dim.side}:${dim.acrossAxis}:${dim.across.toFixed(3)}`;
-    const lanes = placed.get(line) ?? [];
-    let row = 0;
+    const line = `${dim.axis}:${dim.side}:${dim.acrossAxis}:${(dim.base ?? dim.across).toFixed(3)}`;
+    const lane = placed.get(line) ?? [];
     const lo = Math.min(dim.from, dim.to);
     const hi = Math.max(dim.from, dim.to);
     const grow = Math.max(0, minWidth - (hi - lo)) / 2;
     const span: [number, number] = [lo - grow, hi + grow];
-    while (lanes[row]?.some(([a, b]) => span[0] < b - 1e-6 && span[1] > a + 1e-6)) row++;
-    const lane = lanes[row] ?? [];
-    lane.push(span);
-    lanes[row] = lane;
-    placed.set(line, lanes);
+    let row = 0;
+    for (const p of lane)
+      if (span[0] < p.span[1] - 1e-6 && span[1] > p.span[0] + 1e-6) row = Math.max(row, p.row + 1);
+    lane.push({ span, row });
+    placed.set(line, lane);
     rows.set(dim.key, row);
   }
   for (const dim of dims) if (!rows.has(dim.key)) rows.set(dim.key, 0);
