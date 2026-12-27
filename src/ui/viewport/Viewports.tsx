@@ -36,17 +36,25 @@ import { type PartHit, Picker } from "../../render/picking.ts";
 import { type Projection, sameProjection, snapshot } from "../../render/projection.ts";
 import { inPerspective, Renderer, type Viewport } from "../../render/renderer.ts";
 import { SceneSync } from "../../render/sceneSync.ts";
-import { AXIS_NAMES, axisSection, flipSection, sectionLabel } from "../../render/section.ts";
+import {
+  AXIS_NAMES,
+  axisSection,
+  flipSection,
+  followRef,
+  sectionLabel,
+} from "../../render/section.ts";
 import { SectionCaps } from "../../render/sectionCaps.ts";
 import { SectionVisual } from "../../render/sectionVisual.ts";
 import { isStandard, VIEW_DISTANCES, type ViewKind } from "../../render/views.ts";
 import { choosePlane, rayOnPlane } from "../../tools/createMath.ts";
 import { ToolHost } from "../../tools/host.ts";
 import { toolFactories } from "../../tools/index.ts";
+import { newSection, planeAtHit } from "../../tools/section.tsx";
 import { selectTool } from "../../tools/select.tsx";
 import type { ToolContext, ToolPointer } from "../../tools/tool.ts";
 import { dimensionsPadPx } from "../overlay/Dimensions.tsx";
 import { registerOverlay, ViewportOverlay } from "../overlay/overlays.tsx";
+import { PART_ITEMS } from "./ContextMenu.tsx";
 import { InlineEntry } from "./InlineEntry.tsx";
 import { ViewCube } from "./ViewCube.tsx";
 
@@ -214,7 +222,15 @@ export function Viewports() {
       if (vp) scene?.setDashScale(r.frameOf(vp).unitsPerPx);
     });
 
-    const toolContext: ToolContext = { session, renderer: r, scene, picker, highlights, caps };
+    const toolContext: ToolContext = {
+      session,
+      renderer: r,
+      scene,
+      picker,
+      highlights,
+      caps,
+      sectionVisual,
+    };
     const tools = new ToolHost({
       units: () => store.current().settings.units,
       factories: toolFactories(toolContext),
@@ -308,10 +324,21 @@ export function Viewports() {
           if (hit && !selection.has({ kind: "inst", id: hit.instId }))
             selection.set([{ kind: "inst", id: hit.instId }]);
           const box = r.canvas.getBoundingClientRect();
+          const vp = r.viewportAt(x, y);
           ui.openContextMenu({
             x: box.left + x,
             y: box.top + y,
             target: hit ? { kind: "inst", id: hit.instId } : undefined,
+            // A face: a section plane on it, and the Section tool to adjust it [VIEW-09].
+            ...(hit && vp
+              ? {
+                  items: [
+                    ...PART_ITEMS,
+                    "-",
+                    { label: "Section here", run: () => sectionHere(vp, hit) },
+                  ],
+                }
+              : {}),
           });
         },
         onPieOpen: (x, y) => {
@@ -384,6 +411,16 @@ export function Viewports() {
         if (target) changeSection(target, req.change);
       }
     });
+    /** Put a section plane on the face under a right click, and adjust it with the tool. */
+    const sectionHere = (vp: Viewport, hit: PartHit) => {
+      const k = ui.explode();
+      const m = store.current();
+      const plane = planeAtHit(m, hit, k > 0 ? explodeOffsets(m, k) : undefined);
+      if (!plane) return;
+      r.setSection(vp, newSection(plane, vp.section));
+      setActive(vp.id);
+      ui.setTool("section");
+    };
     /** A section request [VIEW-09]: options carry over when a new plane replaces the old. */
     const changeSection = (vp: Viewport, change: SectionChange) => {
       const s = vp.section;
@@ -423,6 +460,7 @@ export function Viewports() {
         scene,
         picker,
         caps,
+        sectionVisual,
         tools,
         /** A part's world box, rounded to 1/10000. */
         boxOf: (id: string) => {
@@ -473,6 +511,21 @@ export function Viewports() {
         textures: s.textures,
         explode: s.explode > 0 ? explodeOffsets(s.model, s.explode) : undefined,
       }),
+  );
+
+  // Planes on a face follow it as the part moves or resizes, or as the view explodes [VIEW-09].
+  createEffect(
+    () => ({ r: viewportServices()?.renderer, model: store.model(), explode: ui.explode() }),
+    ({ r, model, explode }) => {
+      if (!r) return;
+      const offsets = explode > 0 ? explodeOffsets(model, explode) : undefined;
+      for (const vp of r.getViewports()) {
+        const s = vp.section;
+        if (!s?.ref) continue;
+        const next = followRef(model, s, offsets);
+        if (next !== s) r.setSection(vp, next);
+      }
+    },
   );
 
   // Cut faces follow the sections, the model, its evaluated parts and the explode [VIEW-09].
@@ -591,6 +644,7 @@ export function Viewports() {
       ui.setActiveView(
         v
           ? {
+              index: v.id,
               kind: v.kind,
               perspective: v.perspective,
               distance: v.distance,
@@ -729,12 +783,22 @@ export function Viewports() {
                   onPointerEnter={() => showPlane(v.id, true)}
                   onPointerLeave={() => showPlane(v.id, false)}
                 >
-                  <span class="section-badge-label">
+                  {/* Tapping the label reopens the Section tool on this plane. */}
+                  <button
+                    type="button"
+                    class="section-badge-label"
+                    title="Adjust the section"
+                    onClick={() => {
+                      showPlane(v.id, false);
+                      setActive(v.id);
+                      ui.setTool("section");
+                    }}
+                  >
                     Section ·{" "}
                     {sectionLabel(store.model(), s(), (x) =>
                       formatForSettings(x, store.model().settings),
                     )}
-                  </span>
+                  </button>
                   <button
                     type="button"
                     class="section-badge-remove"

@@ -417,6 +417,8 @@ export interface SectionPlane {
   scope?: InstId[];
   /** Draw the cut-away side as faint edges ("Show removed side"). */
   ghost: boolean;
+  /** The face it followed went away; it stays where it was. */
+  detached?: boolean;
 }
 
 export interface SheetView {

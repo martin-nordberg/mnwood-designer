@@ -112,6 +112,10 @@ export function ExpressKeyCard() {
         in a perspective view.
       </p>
       <p class="express-note">
+        Checking joints with a section plane? Set a key to <kbd>Shift+S</kbd>: the section off and
+        on again, one-handed.
+      </p>
+      <p class="express-note">
         In Wacom Center, add the browser (or the installed app) under Application settings, then set
         each ExpressKey to Keystroke… with the key above. The upper side switch is Middle Click and
         the lower one Right Click.

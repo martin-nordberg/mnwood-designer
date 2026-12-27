@@ -88,6 +88,7 @@ const TOOLS: [ToolId, string, string?][] = [
   ["dimension", "Dimension"],
   ["measure", "Measure"],
   ["origin", "Set origin"],
+  ["section", "Section", "S"],
 ];
 
 const DEFS: Def[] = [
@@ -682,7 +683,15 @@ export function createActions(session: Session): ActionRegistry {
     checked: () => ui.tool() === "select",
   });
   // Viewport tools built so far; the rest stay disabled until their phase.
-  for (const tool of ["origin", "joint", "duplicate", "mirror", "shape", "measure"] as const)
+  for (const tool of [
+    "origin",
+    "joint",
+    "duplicate",
+    "mirror",
+    "shape",
+    "measure",
+    "section",
+  ] as const)
     registry.bind(`tool.${tool}`, {
       run: () => ui.setTool(ui.tool() === tool ? "select" : tool),
       checked: () => ui.tool() === tool,

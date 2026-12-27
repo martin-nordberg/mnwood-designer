@@ -1,19 +1,24 @@
 import { describe, expect, test } from "bun:test";
 import { Vector3 } from "three";
 import { createEmptyModel } from "../../src/model/factory.ts";
-import type { SectionPlane } from "../../src/model/types.ts";
+import type { Model, SectionPlane } from "../../src/model/types.ts";
 import {
+  atOffset,
   axisOf,
   axisSection,
   cuts,
   flipSection,
+  followRef,
   isCutAway,
   KEEP_ALL,
   keptPlane,
+  moveAlong,
+  onFace,
   planeBasis,
   removedPlane,
   sectionLabel,
   sideOf,
+  snapStops,
 } from "../../src/render/section.ts";
 
 // Section-plane math [VIEW-09] (design §10.8).
@@ -84,5 +89,96 @@ describe("section planes", () => {
     expect(sectionLabel(m, cut, fmt)).toBe('Z = 10"');
     expect(sectionLabel(m, { ...cut, on: false }, fmt)).toBe('Z = 10" (off)');
     expect(sectionLabel(m, { ...cut, normal: [0.6, 0.8, 0] }, fmt)).toBe("fixed");
+  });
+});
+
+// Planes that follow a part's face (design §10.8).
+
+/** One 10 × 4 × 2 board at `x`, its L along world X, W along Y, T along Z. */
+function boardAt(x = 0): Model {
+  const m = createEmptyModel();
+  m.definitions.d = {
+    id: "d",
+    kind: "board",
+    shape: { length: 10, width: 4, thickness: 2 },
+    material: { kind: "species", id: "cherry" },
+    grain: "L",
+    finish: { kind: "natural" },
+    shaping: [],
+    notes: "",
+  } as Model["definitions"][string];
+  m.instances.a = {
+    id: "a",
+    defId: "d",
+    name: "Apron",
+    placement: { position: [x, 0, 0], rotation: [0, 0, 0, 1], mirrored: false },
+    visible: true,
+    locked: false,
+    inCutList: true,
+  };
+  return m;
+}
+
+describe("planes on a face", () => {
+  test("a plane on a face points out of it and cuts nothing yet", () => {
+    const p = onFace(boardAt(), "a", "T+");
+    expect(p?.normal).toEqual([0, 0, 1]);
+    expect(p?.point).toEqual([5, 2, 2]);
+    expect(p?.ref).toEqual({ instId: "a", face: "T+", offset: 0 });
+    expect(onFace(boardAt(), "gone", "T+")).toBeUndefined();
+  });
+
+  test("it follows the face when the part moves, keeping offset and flip", () => {
+    const m = boardAt();
+    const p = onFace(m, "a", "L+");
+    if (!p) throw new Error("no plane");
+    const s: SectionPlane = { ...p, on: true, ghost: false };
+    expect(followRef(m, s)).toBe(s);
+    const deeper = atOffset(m, s, 3);
+    expect(deeper.point[0]).toBeCloseTo(7);
+    expect(deeper.ref?.offset).toBe(3);
+    const moved = followRef(boardAt(5), flipSection(deeper));
+    expect(moved.point[0]).toBeCloseTo(12);
+    expect(moved.normal).toEqual([-1, 0, 0]);
+    // The face is gone: it stays put, detached.
+    const m2 = boardAt();
+    delete m2.instances.a;
+    const lost = followRef(m2, deeper);
+    expect(lost.ref).toBeUndefined();
+    expect(lost.detached).toBe(true);
+    expect(lost.point).toEqual(deeper.point);
+    expect(sectionLabel(m2, lost, String)).toBe("fixed");
+  });
+
+  test("moving along the arrow changes the offset from the face", () => {
+    const m = boardAt();
+    const p = onFace(m, "a", "T+");
+    if (!p) throw new Error("no plane");
+    const s: SectionPlane = { ...p, on: true, ghost: false };
+    // Against the arrow (into the board) is deeper.
+    const down = moveAlong(m, s, -0.5);
+    expect(down.ref?.offset).toBeCloseTo(0.5);
+    expect(down.point[2]).toBeCloseTo(1.5);
+    // Flipped, the arrow points into the board: along it is deeper.
+    const flipped = moveAlong(m, flipSection(s), 0.5);
+    expect(flipped.ref?.offset).toBeCloseTo(0.5);
+    // A plane on no face just moves.
+    const free: SectionPlane = { normal: [0, 0, 1], point: [0, 0, 1], on: true, ghost: false };
+    expect(moveAlong(m, free, 2).point).toEqual([0, 0, 3]);
+  });
+
+  test("a typed offset: from the face, or across an axis from the origin", () => {
+    const m = boardAt();
+    const axis: SectionPlane = { normal: [0, 0, -1], point: [3, 3, 9], on: true, ghost: false };
+    expect(atOffset(m, axis, 1.5).point).toEqual([3, 3, 1.5]);
+  });
+
+  test("a drag snaps to parallel faces and the mid-plane between them", () => {
+    const m = boardAt();
+    const s: SectionPlane = { normal: [0, 0, 1], point: [0, 0, 5], on: true, ghost: false };
+    const stops = snapStops(m, s, ["a"]).sort((a, b) => a - b);
+    expect(stops).toEqual([-5, -4, -3]);
+    // Not parallel: no stops from that pair of faces.
+    expect(snapStops(m, { ...s, normal: [0.6, 0.8, 0] }, ["a"])).toEqual([]);
   });
 });

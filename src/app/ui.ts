@@ -33,7 +33,8 @@ export type ToolId =
   | "shape"
   | "dimension"
   | "measure"
-  | "origin";
+  | "origin"
+  | "section";
 
 export type ViewName = "front" | "back" | "left" | "right" | "top" | "bottom" | "iso";
 
@@ -82,6 +83,8 @@ export type SectionChange =
 
 /** What the active viewport shows, for menus and actions. */
 export interface ActiveView {
+  /** Which viewport it is. */
+  index: number;
   kind: ViewName | "free";
   /** Drawn in perspective (never a standard view). */
   perspective: boolean;
