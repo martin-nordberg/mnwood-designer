@@ -390,6 +390,10 @@ export interface SavedView {
     rotation: Quat;
     center: Vec3;
     unitsPerPx: number;
+    /** Drawn in perspective (iso and free views only) [VIEW-01]. */
+    perspective?: boolean;
+    /** Perspective viewing distance, in model diameters. */
+    distance?: number;
   };
   visibility: Record<InstId, boolean>;
   explode: number;

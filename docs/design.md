@@ -541,9 +541,14 @@ For each shaped edge, the worker collects the joint **footprints** on that part 
 
 - **One** `WebGLRenderer` and **one** canvas fill the drawing panel. Viewports are drawn with `setViewport`/`setScissor`, so there's one GL context and shared geometry for every layout [UI-06].
 - Each viewport has its own camera (orthographic by default [VIEW-01]) and a `viewKind`: `front | back | left | right | top | bottom | iso | free`.
+- **Perspective** [VIEW-01]: each viewport also has a `perspective` flag and a viewing `distance` (model diameters: the visible model's bounding sphere). Only `iso` and `free` views honour the flag; standard views are always drawn orthographic, and turning perspective on in one switches it to Iso first. The frame's `unitsPerPx` still holds on the plane through the view center, and the eye sits `distance × diameter` behind that center. The field of view follows from both: `fov = 2·atan(halfHeight·unitsPerPx / eye)`. So:
+  - zooming changes `unitsPerPx`, which narrows or widens the field of view while the eye stays put, and the perspective doesn't change;
+  - changing the distance moves the eye but keeps `unitsPerPx`, so the center plane keeps its size on screen (a dolly zoom) and only the amount of perspective changes;
+  - zoom to fit enlarges the orthographic fit by how much nearer the box's near corner is than the center (`perspectiveFitScale`, capped at 4×).
+  Presets are *Close up* 1, *At the bench* 2.5 (default) and *Across the room* 5; `[` / `]` step by √2 between 0.75 and 10. The flag and distance survive layout changes and are saved with saved views (`camera.perspective`, `camera.distance`, both optional in the file format). Tools that cast a view ray onto a plane use `renderer.rayDir()`, which is the view direction in orthographic views and runs from the eye through the pixel in perspective. Drag handles still convert screen movement with the center plane's `unitsPerPx`, so a drag is exact at the view center and approximate nearer or farther away. Drawing sheets stay orthographic.
 - **Linked viewports** [UI-12] share a single *drafting frame*: one world-units-per-pixel scale and one pan center in world coordinates. Each standard view projects that center onto its own two axes, so Front and Top share X, and Front and Right share Z. Zooming or panning any standard view updates the shared frame. The Iso view keeps its own camera, but zoom-to-fit applies to it too.
 - Switching to a standard view animates the camera over 200 ms (slerped rotation, eased zoom) [VIEW-02].
-- Orbiting a standard view [INPUT-04] turns it into `free`, which hides dimensions [DIM-02]. Clicking a standard-view button snaps it back.
+- Orbiting a standard view or Iso [INPUT-04] turns it into `free`, which hides dimensions [DIM-02]. Picking a view from the view cube, the View menu or a key snaps it back.
 - **Render on demand**: frames are drawn only when the scene, camera or overlay changes.
 - **High-DPI** [NFR-11]: the pixel ratio is `devicePixelRatio`, capped at 2. Lines and text live in the SVG overlay, so they stay crisp.
 
@@ -606,9 +611,12 @@ Each viewport has an absolutely positioned `<svg>` rendered by Solid, holding th
 |---|---|---|
 | Middle-drag | Pan (moves the shared drafting frame in linked standard views) | INPUT-02 |
 | Ctrl + middle-drag | Zoom about the press point: drag up = zoom out, down = zoom in | INPUT-03 |
+| Ctrl+Shift + middle-drag | Perspective view: viewing distance, drag up = closer (stronger perspective). Orthographic view: zoom | INPUT-03, VIEW-01 |
 | Alt + middle-drag | Orbit around the selection's center, or the model's center if nothing is selected | INPUT-04 |
 | Wheel | Zoom toward the cursor | INPUT-05 |
 | Right click | Context menu | INPUT-06 |
+
+**Pen pressure** [INPUT-20]: with the preference on, the zoom and distance drags are scaled by `pressureScale(pressure)` (a quarter at a light touch up to all of it pressed firmly), as handle drags are. A pen hovering with a side switch down reports pressure 0 and drags at the normal rate.
 
 **Browser defaults suppressed** [INPUT-07]: `mousedown` with button 1 (middle) → `preventDefault`, which stops autoscroll and paste. `contextmenu` → `preventDefault`. An Alt `keydown`/`keyup` that is part of a navigation gesture → `preventDefault`, which keeps Chrome's menu from taking focus on Windows. This needs testing in the installed PWA window (see plan task 0.6).
 
@@ -618,6 +626,8 @@ Each viewport has an absolutely positioned `<svg>` rendered by Solid, holding th
 |---|---|
 | F / B / L / R / T / U / I | Front, Back, Left, Right, Top, Bottom (U = underside), Iso, when the viewport has focus [INPUT-09] |
 | Z | Zoom to fit. Shift+Z = zoom to selection |
+| P | Perspective on or off in the active view (a standard view turns to Iso) [VIEW-01] |
+| [ / ] | Closer / farther in a perspective view [VIEW-01, INPUT-17] |
 | Esc | Cancel the tool or clear the selection |
 | Delete | Delete (with the linked "one / all" prompt) |
 | Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z | Undo / redo |
@@ -625,7 +635,7 @@ Each viewport has an absolutely positioned `<svg>` rendered by Solid, holding th
 | Ctrl+N / O / S / Shift+S | New window / open / save / save as |
 | Digits during a drag | Inline exact entry |
 
-A **recommended Intuos Express Key map** (for example Undo, Esc, Front, Top, Right, Iso, toggle dimensions, toggle opacity) is shipped as a reference card under Help [INPUT-17, LIB-03].
+A **recommended Intuos Express Key map** (for example Undo, Esc, Front, Top, Right, Iso, toggle dimensions, toggle opacity) is shipped as a reference card under Help [INPUT-17, LIB-03]. It suggests `[` and `]` in place of a key for anyone who uses perspective often.
 
 ### 11.4 Tools
 
@@ -658,6 +668,8 @@ The shell is a CSS grid: menu bar / toolbar / [parts tree | viewports | properti
 |---|---|---|
 | `MenuBar` | Custom drop-down menus with keyboard navigation | UI-02 |
 | `Toolbar` | Zoom to fit and layout, Create with stock drop-down, tool groups; 32 px or larger targets; tooltips | UI-03, UI-08, LIB-03 |
+| `Viewports`, `ViewCube` | The drawing area. Each viewport's cube shows its orientation and picks a view by face; right click (pen: hold) opens the views, Perspective with its viewing distances, and the saved views, in the context menu's look | UI-06, VIEW-01..03, VIEW-08 |
+| `ContextMenu` | Part or empty-space actions; or a list of its own (the view cube's), with headings and checked entries | INPUT-06, INPUT-14 |
 | `PartsTree` | Assemblies → instances → joints and shaping ops; drag to regroup; visibility, lock and isolate toggles; linked-copy badge "1 of 4" | UI-01, DUP-10, VIEW-10 |
 | `PropertiesPane` | Switches on selection context: part / joint / shaping op / assembly / dimension / multi-selection / model | PROP-01..08 |
 | `Accordion` | Joint and shaping sections inside the part properties | PROP-01 |

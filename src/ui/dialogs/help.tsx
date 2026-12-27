@@ -27,12 +27,16 @@ const PEN_ROWS: [string, string][] = [
   ["Tip or left button", "Select, draw, drag"],
   ["Upper switch or middle button: drag", "Pan"],
   ["Ctrl + upper switch: drag", "Zoom (up = out, down = in)"],
+  ["Ctrl+Shift + upper switch: drag", "Perspective view: closer (up) or farther (down)"],
   ["Alt + upper switch: drag", "Orbit"],
   ["Wheel", "Zoom toward the cursor"],
   ["Lower switch, right button, or press and hold", "Context menu"],
   ["Lower switch: drag, flick toward a tool, release", "Pie menu of tools"],
   ["Shift while dragging", "No snapping"],
-  ["Light pen pressure while dragging a handle", "Fine steps (turn on in Preferences)"],
+  [
+    "Light pen pressure while dragging a handle, zooming or changing distance",
+    "Fine steps (turn on in Preferences)",
+  ],
 ];
 
 /** The shortcut and pen reference [LIB-03]: the keys from the commands, then the pen. */
@@ -103,6 +107,10 @@ export function ExpressKeyCard() {
           </section>
         )}
       </For>
+      <p class="express-note">
+        Using perspective a lot? Set two keys to <kbd>[</kbd> and <kbd>]</kbd>: closer and farther
+        in a perspective view.
+      </p>
       <p class="express-note">
         In Wacom Center, add the browser (or the installed app) under Application settings, then set
         each ExpressKey to Keystroke… with the key above. The upper side switch is Middle Click and

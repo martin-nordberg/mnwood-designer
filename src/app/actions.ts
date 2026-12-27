@@ -128,6 +128,24 @@ const DEFS: Def[] = [
   })),
   { id: "view.fit", label: "Zoom to fit", shortcut: "Z" },
   { id: "view.fitSelection", label: "Zoom to selection", shortcut: "Shift+Z" },
+  {
+    id: "view.perspective",
+    label: "Perspective",
+    shortcut: "P",
+    hint: "Draw the view in perspective (a standard view turns to iso) [VIEW-01]",
+  },
+  {
+    id: "view.closer",
+    label: "Closer",
+    shortcut: "[",
+    hint: "Perspective views: view from closer, for stronger perspective",
+  },
+  {
+    id: "view.farther",
+    label: "Farther",
+    shortcut: "]",
+    hint: "Perspective views: view from farther away, for flatter perspective",
+  },
   { id: "view.layout.single", label: "One view" },
   { id: "view.layout.side", label: "Two views" },
   { id: "view.layout.quad", label: "Four views" },
@@ -374,6 +392,19 @@ export function createActions(session: Session): ActionRegistry {
       }),
   });
   registry.bind("view.fitSelection", { run: () => ui.viewRequests.emit({ kind: "fitSelection" }) });
+  const inPerspective = () => ui.activeView()?.perspective === true;
+  registry.bind("view.perspective", {
+    run: () => ui.viewRequests.emit({ kind: "perspective", on: !inPerspective() }),
+    checked: inPerspective,
+  });
+  registry.bind("view.closer", {
+    run: () => ui.viewRequests.emit({ kind: "distance", step: -1 }),
+    enabled: inPerspective,
+  });
+  registry.bind("view.farther", {
+    run: () => ui.viewRequests.emit({ kind: "distance", step: 1 }),
+    enabled: inPerspective,
+  });
   for (const layout of ["single", "side", "quad"] as const)
     registry.bind(`view.layout.${layout}`, {
       run: () =>

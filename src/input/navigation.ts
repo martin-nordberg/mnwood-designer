@@ -3,13 +3,15 @@
  *
  *   middle-drag            pan
  *   Ctrl + middle-drag     zoom about the press point (drag up = zoom out, down = zoom in)
+ *   Ctrl+Shift + middle-drag  perspective views: viewing distance (drag up = closer); else zoom
  *   Alt + middle-drag      orbit around the selection, or the whole model
  *   wheel                  zoom toward the cursor
  *   left click             select (a press that moves less than the jitter threshold)
  *   right click            context menu
  *   right drag             pie menu: flick toward a tool and release [INPUT-21]
  *
- * The Wacom Intuos pen sends the same events: tip = left, side switches = middle / right.
+ * The Wacom Intuos pen sends the same events: tip = left, side switches = middle / right. With
+ * pressure on (INPUT-20), a light pen touch makes the zoom and distance drags finer.
  */
 
 import type { Viewport } from "../render/renderer.ts";
@@ -23,6 +25,8 @@ export interface NavHost<H> {
   pan(vp: Viewport, dx: number, dy: number): void;
   zoom(vp: Viewport, factor: number, anchor: { x: number; y: number }): void;
   orbit(vp: Viewport, yaw: number, pitch: number): void;
+  /** Multiply a perspective view's viewing distance; undefined or false for other views. */
+  changeDistance?(vp: Viewport, factor: number): boolean;
   setView(vp: Viewport, kind: Exclude<ViewKind, "free">): void;
   zoomToFit(): void;
   renderContinuously(ms: number): void;
@@ -31,7 +35,7 @@ export interface NavHost<H> {
   setSelected?(hit: H | undefined): void;
 }
 
-export type Gesture = "pan" | "zoom" | "orbit";
+export type Gesture = "pan" | "zoom" | "orbit" | "distance";
 
 export interface PointerInfo {
   type: string;
@@ -71,6 +75,11 @@ export interface NavigationOptions {
   jitterMouse: number;
   /** Live threshold by pointer type; overrides the two numbers (preferences can change). */
   jitter?: (pointerType: string) => number;
+  /**
+   * How much of a zoom or distance drag counts for this pointer event [INPUT-20]: 1 unless pen
+   * pressure is turned on. Live, as preferences change.
+   */
+  dragScale?: (e: PointerEvent) => number;
   /** Handle the view keys (F, B, L, R, T, U, I, Z) here; off when the app's shortcuts do. */
   viewKeys: boolean;
 }
@@ -171,7 +180,13 @@ export function attachNavigation<H>(
     setActive(vp);
     if (e.button === 1) {
       e.preventDefault(); // no autoscroll (Windows) or paste (Linux) [INPUT-07]
-      const kind: Gesture = e.altKey ? "orbit" : e.ctrlKey ? "zoom" : "pan";
+      const kind: Gesture = e.altKey
+        ? "orbit"
+        : e.ctrlKey && e.shiftKey
+          ? "distance"
+          : e.ctrlKey
+            ? "zoom"
+            : "pan";
       if (e.altKey) altUsed = true;
       const anchor = {
         x: p.x - vp.rect.x - vp.rect.width / 2,
@@ -199,9 +214,14 @@ export function attachNavigation<H>(
       const dy = e.clientY - gesture.lastY;
       gesture.lastX = e.clientX;
       gesture.lastY = e.clientY;
+      const fine = opts.dragScale?.(e) ?? 1;
       if (gesture.kind === "pan") host.pan(gesture.vp, dx, dy);
-      else if (gesture.kind === "zoom")
-        host.zoom(gesture.vp, Math.exp(-dy * ZOOM_PER_PX), gesture.anchor);
+      else if (gesture.kind === "distance") {
+        // Up moves the eye closer (stronger perspective); an orthographic view zooms instead.
+        if (!host.changeDistance?.(gesture.vp, Math.exp(dy * fine * ZOOM_PER_PX)))
+          host.zoom(gesture.vp, Math.exp(-dy * fine * ZOOM_PER_PX), gesture.anchor);
+      } else if (gesture.kind === "zoom")
+        host.zoom(gesture.vp, Math.exp(-dy * fine * ZOOM_PER_PX), gesture.anchor);
       else host.orbit(gesture.vp, -dx * ORBIT_RADIANS_PER_PX, dy * ORBIT_RADIANS_PER_PX);
       host.renderContinuously(250);
       return;

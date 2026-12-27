@@ -35,7 +35,11 @@ export function duplicateTool(ctx: ToolContext): Tool {
     const m = store.current();
     const dir = ctx.renderer.basisOf(p.vp).dir;
     const plane = planeFrom(through, dir.clone().negate());
-    const raw = rayOnPlane(plane, ctx.renderer.worldAt(p.vp, p.x, p.y), dir);
+    const raw = rayOnPlane(
+      plane,
+      ctx.renderer.worldAt(p.vp, p.x, p.y),
+      ctx.renderer.rayDir(p.vp, p.x, p.y),
+    );
     if (!raw || p.shift) return raw;
     candidates ??= partCandidates(m, Object.keys(m.instances));
     return snapOnPlane({

@@ -97,7 +97,7 @@ export function createTool(ctx: ToolContext): Tool {
   const planePoint = (p: ToolPointer, on: DrawPlane | undefined = plane) => {
     if (!on) return undefined;
     const ray = ctx.renderer.worldAt(p.vp, p.x, p.y);
-    const at = rayOnPlane(on, ray, ctx.renderer.basisOf(p.vp).dir);
+    const at = rayOnPlane(on, ray, ctx.renderer.rayDir(p.vp, p.x, p.y));
     if (!at) return undefined;
     if (p.shift) {
       setMarker(undefined);

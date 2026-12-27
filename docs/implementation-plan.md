@@ -281,6 +281,24 @@
 - Performance budgets are met.
 - Tag `v1.0.0`.
 
+### 6.1 After v1.0.0
+
+Changes since v1.0.0, released by time (§1):
+
+| Release | Change | Reqs |
+|---|---|---|
+| 26.12.27.08.14 | Drawn sheet panels get empty edge banding, so their blank builds | SEL-01, PART-03 |
+| 26.12.27.08.14 | Releases numbered `YY.MM.DD.HH.mm` by `mise run release` | DEV-05 |
+| 26.12.27.08.14 | Each viewport's overlay (dimensions above all) is clipped to its viewport when panned | UI-06, UI-12 |
+| 26.12.27.08.14 | The toolbar's standard-view buttons removed as duplicates of the view cube, menu and keys | VIEW-02, UI-03, DP-02 |
+| 26.12.27.08.14 | Orbiting an Iso view makes it an Orbit (free) view | INPUT-04 |
+| 26.12.27.08.14 | The view cube's right-click menu replaces each viewport's view drop-down | VIEW-02, VIEW-03 |
+| 26.12.27.08.14 | Auto dimensions: each part size once per view, below and to the right of the assembly, nested by length, overall extents outermost; zoom to fit leaves room for them | DIM-01, DIM-13 |
+| next | Perspective for Iso and Orbit views: toggle (P, View menu, view cube), viewing distance (presets in the view cube's menu, `[` / `]`, Ctrl+Shift + middle-drag), pen pressure for fine zoom and distance drags, saved with saved views | VIEW-01, VIEW-03, VIEW-08, INPUT-03, INPUT-17, INPUT-20 |
+
+The perspective toggle was part of VIEW-01 (an **M** requirement) but was missing at v1.0.0; the
+audit in §8.1 counted orthographic-by-default only.
+
 ---
 
 ## 7. Dependencies
@@ -356,7 +374,7 @@ or by code that doesn't cite them. Their evidence:
 
 | Requirements | Evidence |
 |---|---|
-| DP-01, DP-02, DP-04 | The quad layout opens on Top, Iso, Front and Right, orthographic by default, with view buttons and single keys; every tool works in a standard view (`e2e/viewports.spec.ts`, the tool specs) |
+| DP-01, DP-02, DP-04 | The quad layout opens on Top, Iso, Front and Right, orthographic by default, with view buttons and single keys (after v1.0.0 the view cube replaced the buttons); every tool works in a standard view (`e2e/viewports.spec.ts`, the tool specs) |
 | ARCH-02, DEV-03 | `wrangler.jsonc` deploys static assets to `designer.emmenwood.com`, the only environment |
 | ARCH-03 | `tsconfig.json` strict, with `noUncheckedIndexedAccess` |
 | ARCH-04, ARCH-05, DEV-01 | SolidJS 2, Bun, Vite with `@solidjs/vite-plugin` (`package.json`) |
@@ -401,5 +419,5 @@ gives the numbers at v1.0.0.
 
 ## 10. Immediate next steps
 
-1. Run `wrangler login` and confirm that the `emmenwood.com` zone is on your Cloudflare account (needed for task 0.2).
-2. Start Phase 0 with tasks 0.1, then 0.4, 0.5 and 0.6. These four are independent once the scaffold exists.
+v1.0.0 is done. Changes since are listed in §6.1; each is released with `mise run release`,
+pushed with its tag, and deployed with `mise run deploy`.

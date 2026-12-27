@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createEmptyModel, wrapFile } from "../../src/model/factory.ts";
-import type { MnwdFile, PartDefinition } from "../../src/model/types.ts";
+import type { MnwdFile, PartDefinition, SavedView, ViewId } from "../../src/model/types.ts";
 import { decodeFile, encodeFile, isGzip } from "../../src/persistence/codec.ts";
 import { generateBench } from "../../src/spike/bench/model.ts";
 
@@ -55,6 +55,27 @@ describe("decodeFile", () => {
     expect(r.ok).toBe(true);
     const def = r.ok ? r.file.model.definitions["d1"] : undefined;
     expect(def?.kind === "panel" && def.shape.banding).toEqual({});
+  });
+
+  test("keeps a saved view's perspective and distance, and opens views saved without them", async () => {
+    const file = wrapFile(createEmptyModel({}));
+    const view = (id: string, extra: object): SavedView => ({
+      id: id as ViewId,
+      name: id,
+      camera: { kind: "iso", rotation: [0, 0, 0, 1], center: [0, 0, 0], unitsPerPx: 0.1, ...extra },
+      visibility: {},
+      explode: 0,
+      xray: false,
+    });
+    const [close, flat] = ["v1", "v2"];
+    file.model.savedViews[close] = view(close, { perspective: true, distance: 1 });
+    file.model.savedViews[flat] = view(flat, {});
+    const r = await decodeFile(utf8(JSON.stringify(file)));
+    expect(r.ok).toBe(true);
+    const views = r.ok ? r.file.model.savedViews : {};
+    expect(views[close]?.camera.perspective).toBe(true);
+    expect(views[close]?.camera.distance).toBe(1);
+    expect(views[flat]?.camera.perspective).toBeUndefined();
   });
 
   test("refuses a file from a newer version with a clear message", async () => {

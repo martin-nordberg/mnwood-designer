@@ -35,7 +35,11 @@ export function originTool(ctx: ToolContext): Tool {
     }
     const dir = ctx.renderer.basisOf(p.vp).dir;
     const plane = planeFrom(new Vector3(...m.ucsOrigin), dir.clone().negate());
-    const at = rayOnPlane(plane, ctx.renderer.worldAt(p.vp, p.x, p.y), dir);
+    const at = rayOnPlane(
+      plane,
+      ctx.renderer.worldAt(p.vp, p.x, p.y),
+      ctx.renderer.rayDir(p.vp, p.x, p.y),
+    );
     if (!at) return undefined;
     if (p.shift) return { point: at, kind: "free", guides: [] };
     return snapOnPlane({

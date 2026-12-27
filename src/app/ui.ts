@@ -55,7 +55,20 @@ export type ViewRequest =
   /** The active view's camera, to save [VIEW-08]. */
   | { kind: "camera"; done: (camera: SavedView["camera"] | undefined) => void }
   /** Put a saved camera in the active view, or in the given one [VIEW-08]. */
-  | { kind: "restoreCamera"; camera: SavedView["camera"]; viewport?: number };
+  | { kind: "restoreCamera"; camera: SavedView["camera"]; viewport?: number }
+  /** Perspective on or off in the active view [VIEW-01]. */
+  | { kind: "perspective"; on: boolean }
+  /** The active perspective view's viewing distance: a value, or a step closer/farther. */
+  | { kind: "distance"; value?: number; step?: -1 | 1 };
+
+/** What the active viewport shows, for menus and actions. */
+export interface ActiveView {
+  kind: ViewName | "free";
+  /** Drawn in perspective (never a standard view). */
+  perspective: boolean;
+  /** Its perspective viewing distance, in model diameters. */
+  distance: number;
+}
 
 export function createEmitter<T>() {
   const listeners = new Set<(value: T) => void>();
@@ -100,6 +113,9 @@ export interface UiState {
   setJointType(t: JointTypeId): void;
   /** Requests to the active viewport (standard views, zoom). */
   viewRequests: Emitter<ViewRequest>;
+  /** The active viewport's view, kept by the drawing area. */
+  activeView: Accessor<ActiveView | undefined>;
+  setActiveView(v: ActiveView | undefined): void;
   /** Text for the status bar while a tool runs [UI-05]. */
   prompt: Accessor<string>;
   setPrompt(text: string): void;
@@ -136,13 +152,21 @@ export interface ContextMenuState {
   y: number;
   /** What was under the pointer; undefined for empty space. */
   target?: SelItem;
-  /** Items of its own instead of the part or empty-space actions (the view cube's menu). */
-  items?: ContextItem[];
+  /**
+   * Items of its own instead of the part or empty-space actions (the view cube's menu): its
+   * own entries, or registered actions by ID.
+   */
+  items?: (string | ContextItem)[];
 }
 
-/** A context-menu entry that isn't a registered action: a separator, heading or command. */
+/**
+ * A context-menu entry that isn't a registered action: a separator, heading or command; a
+ * command with `checked` is a toggle, or with `radio` too one of a set of choices.
+ */
 export type ContextItem =
-  "-" | { heading: string } | { label: string; shortcut?: string; run: () => void };
+  | "-"
+  | { heading: string }
+  | { label: string; shortcut?: string; checked?: boolean; radio?: boolean; run: () => void };
 
 export interface Notice {
   id: number;
@@ -209,6 +233,7 @@ export function createUiState(units: Units): UiState {
   const [pie, setPie] = createSignal<PieState | undefined>(undefined);
   const [cursor, setCursor] = createSignal<[number, number, number] | undefined>(undefined);
   const [isolated, setIsolated] = createSignal<ReadonlySet<InstId> | undefined>(undefined);
+  const [activeView, setActiveView] = createSignal<ActiveView | undefined>(undefined);
   let nextNotice = 1;
   const dismiss = (id: number) => setNotices((list) => list.filter((n) => n.id !== id));
   return {
@@ -239,6 +264,8 @@ export function createUiState(units: Units): UiState {
     shapeType,
     setShapeType: (t) => setShapeType(t),
     viewRequests: createEmitter<ViewRequest>(),
+    activeView,
+    setActiveView: (v) => setActiveView(() => v),
     prompt,
     setPrompt: (t) => setPrompt(t),
     pie,

@@ -38,7 +38,11 @@ export function mirrorTool(ctx: ToolContext): Tool {
     const hit = p.hit();
     const dir = ctx.renderer.basisOf(p.vp).dir;
     const plane = planeFrom(hit?.point ?? new Vector3(...m.ucsOrigin), dir.clone().negate());
-    const raw = rayOnPlane(plane, ctx.renderer.worldAt(p.vp, p.x, p.y), dir);
+    const raw = rayOnPlane(
+      plane,
+      ctx.renderer.worldAt(p.vp, p.x, p.y),
+      ctx.renderer.rayDir(p.vp, p.x, p.y),
+    );
     if (!raw || p.shift) return raw;
     if (candidates?.model !== m)
       candidates = { model: m, c: partCandidates(m, Object.keys(m.instances)) };

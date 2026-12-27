@@ -297,7 +297,14 @@ const modelObject = v.object({
     v.object({
       id,
       name: v.string(),
-      camera: v.object({ kind: viewKind, rotation: quat, center: vec3, unitsPerPx: positive }),
+      camera: v.object({
+        kind: viewKind,
+        rotation: quat,
+        center: vec3,
+        unitsPerPx: positive,
+        perspective: v.optional(v.boolean()),
+        distance: v.optional(positive),
+      }),
       visibility: v.record(id, v.boolean()),
       explode: nonNeg,
       xray: v.boolean(),

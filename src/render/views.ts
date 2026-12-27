@@ -1,5 +1,5 @@
 /**
- * View math for orthographic viewports [VIEW-01, VIEW-02, UI-06, UI-12]. Pure functions over
+ * View math for orthographic and perspective viewports [VIEW-01, VIEW-02, UI-06, UI-12]. Pure functions over
  * Three.js vectors, so they can be unit-tested without a GPU. See docs/design.md §10.1.
  *
  * World is right-handed, Z up. The model's front faces −Y (the viewer stands at −Y looking +Y).
@@ -171,4 +171,50 @@ export function fitFrame(box: Box3, b: Basis, width: number, height: number, mar
     Math.max((maxR - minR) / Math.max(1, width), (maxU - minU) / Math.max(1, height), 1e-6) *
     margin;
   return { center: box.getCenter(new Vector3()), unitsPerPx };
+}
+
+// ---- Perspective [VIEW-01] ---------------------------------------------------------------------
+
+/**
+ * Perspective viewing distance: the eye's distance from the view center, in model diameters
+ * (the visible model's bounding sphere). Closer means stronger perspective. The frame's
+ * `unitsPerPx` holds on the plane through the center, so changing the distance keeps that plane
+ * the same size on screen (a dolly zoom) and zooming keeps the eye where it is.
+ */
+export const VIEW_DISTANCES: readonly { label: string; value: number }[] = [
+  { label: "Close up", value: 1 },
+  { label: "At the bench", value: 2.5 },
+  { label: "Across the room", value: 5 },
+];
+export const DEFAULT_DISTANCE = 2.5;
+export const MIN_DISTANCE = 0.75;
+export const MAX_DISTANCE = 10;
+/** One `[` or `]` press: a factor of √2. */
+export const DISTANCE_STEP = Math.SQRT2;
+
+export function clampDistance(d: number): number {
+  return Math.min(MAX_DISTANCE, Math.max(MIN_DISTANCE, d));
+}
+
+/** The eye's distance from the view center in world units, for a model of `radius`. */
+export function eyeDistance(distance: number, radius: number): number {
+  return clampDistance(distance) * 2 * Math.max(radius, 1e-3);
+}
+
+/** Vertical field of view (degrees) that shows `halfHeight` units at `eye` units away. */
+export function fieldOfView(halfHeight: number, eye: number): number {
+  return (2 * Math.atan(halfHeight / Math.max(eye, 1e-9)) * 180) / Math.PI;
+}
+
+/**
+ * How much bigger than its center-plane size the box can look from `eye` units away: its
+ * nearest corner's depth toward the eye sets it. A perspective fit scales its frame by this.
+ */
+export function perspectiveFitScale(box: Box3, b: Basis, center: Vector3, eye: number): number {
+  let near = 0;
+  for (const x of [box.min.x, box.max.x])
+    for (const y of [box.min.y, box.max.y])
+      for (const z of [box.min.z, box.max.z])
+        near = Math.max(near, -new Vector3(x, y, z).sub(center).dot(b.dir));
+  return eye / Math.max(eye - near, eye * 0.25);
 }

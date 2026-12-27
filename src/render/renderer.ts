@@ -1,8 +1,9 @@
 /**
  * The viewport renderer [UI-06, UI-12, VIEW-01, VIEW-02, VIEW-04] (design §10.1): one WebGL
- * canvas drawing several scissored orthographic viewports, rendered on demand. Standard views
- * share one drafting frame, so panning or zooming one keeps the others aligned on their shared
- * axes; iso and orbited ("free") views keep their own frame and follow zoom-to-fit only.
+ * canvas drawing several scissored viewports, rendered on demand. Standard views are always
+ * orthographic and share one drafting frame, so panning or zooming one keeps the others aligned
+ * on their shared axes; iso and orbited ("free") views keep their own frame, follow zoom-to-fit
+ * only, and can be drawn in perspective from a chosen viewing distance (views.ts).
  *
  * Scene content is added by others: `world` holds the parts (scene sync, 1C.2) and `overlay`
  * holds handles and previews.
@@ -18,6 +19,7 @@ import {
   type Intersection,
   type Object3D,
   OrthographicCamera,
+  PerspectiveCamera,
   type Quaternion,
   Raycaster,
   Scene,
@@ -33,11 +35,17 @@ import { LAYOUT_VIEWS, type Layout, layoutRects, type Rect } from "./layout.ts";
 import {
   type Basis,
   basisToQuaternion,
+  clampDistance,
+  DEFAULT_DISTANCE,
+  DISTANCE_STEP,
+  eyeDistance,
   type Frame,
+  fieldOfView,
   fitFrame,
   isStandard,
   orbit,
   pan,
+  perspectiveFitScale,
   quaternionToBasis,
   type ViewKind,
   viewBasis,
@@ -54,7 +62,19 @@ export interface Viewport {
   /** Own frame, used by iso and free views. */
   own: Frame;
   q: Quaternion;
-  camera: OrthographicCamera;
+  /** Drawn in perspective; standard views ignore it and stay orthographic [VIEW-01]. */
+  perspective: boolean;
+  /** Perspective viewing distance, in model diameters (views.ts). */
+  distance: number;
+  /** The camera in use: `ortho`, or `persp` in a perspective view. */
+  camera: OrthographicCamera | PerspectiveCamera;
+  ortho: OrthographicCamera;
+  persp: PerspectiveCamera;
+}
+
+/** Whether a viewport is drawn in perspective: only iso and free views can be. */
+export function inPerspective(vp: Pick<Viewport, "kind" | "perspective">): boolean {
+  return vp.perspective && !isStandard(vp.kind);
 }
 
 export interface FrameStats {
@@ -180,15 +200,22 @@ export class Renderer {
   setLayout(layout: Layout, kinds?: ViewKind[]): void {
     this.layout = layout;
     const defaults = LAYOUT_VIEWS[layout];
+    const before = this.viewports;
     this.viewports = defaults.map((d, id) => {
       const kind = kinds?.[id] ?? d;
+      const ortho = new OrthographicCamera();
       return {
         id,
         kind,
         rect: { x: 0, y: 0, width: 1, height: 1 },
         own: { center: this.shared.center.clone(), unitsPerPx: this.shared.unitsPerPx },
         q: basisToQuaternion(viewBasis(kind === "free" ? "iso" : kind)),
-        camera: new OrthographicCamera(),
+        // A viewport keeps its projection through layout changes.
+        perspective: before[id]?.perspective ?? false,
+        distance: before[id]?.distance ?? DEFAULT_DISTANCE,
+        camera: ortho,
+        ortho,
+        persp: new PerspectiveCamera(),
       };
     });
     this.layoutRects();
@@ -238,6 +265,7 @@ export class Renderer {
       rotation: vp.q.toArray() as Quat,
       center: f.center.toArray() as Vec3,
       unitsPerPx: f.unitsPerPx,
+      ...(inPerspective(vp) ? { perspective: true, distance: vp.distance } : {}),
     };
   }
 
@@ -245,6 +273,8 @@ export class Renderer {
   restoreCamera(vp: Viewport, cam: SavedView["camera"]): void {
     vp.kind = cam.kind;
     vp.q.set(...cam.rotation);
+    vp.perspective = cam.perspective ?? false;
+    if (cam.distance !== undefined) vp.distance = clampDistance(cam.distance);
     const frame = {
       center: new Vector3(...cam.center),
       unitsPerPx: Math.min(MAX_UNITS_PER_PX, Math.max(MIN_UNITS_PER_PX, cam.unitsPerPx)),
@@ -307,6 +337,37 @@ export class Renderer {
   }
 
   /**
+   * Draw a viewport in perspective or orthographic [VIEW-01]. Perspective in a standard view
+   * switches it to iso first, since standard views are always orthographic.
+   */
+  setPerspective(vp: Viewport, on: boolean): void {
+    if (on && isStandard(vp.kind)) this.setView(vp, "iso");
+    vp.perspective = on;
+    this.viewsChanged();
+  }
+
+  /**
+   * Set the perspective viewing distance (model diameters). The plane through the view center
+   * keeps its size on screen, so only the amount of perspective changes.
+   */
+  setDistance(vp: Viewport, distance: number): void {
+    const next = clampDistance(distance);
+    if (next === vp.distance) return;
+    vp.distance = next;
+    this.viewsChanged();
+  }
+
+  /** One step closer (−1) or farther (+1) [INPUT-17]. */
+  stepDistance(vp: Viewport, step: -1 | 1): void {
+    this.setDistance(vp, vp.distance * DISTANCE_STEP ** step);
+  }
+
+  /** The eye's distance from the view center, in world units, in a perspective view. */
+  protected eyeOf(vp: Viewport): number {
+    return eyeDistance(vp.distance, this.boundingRadius());
+  }
+
+  /**
    * Screen room (px, each side) a viewport's fit leaves round the model for what's drawn
    * outside it: the dimensions, in a standard view. Set by the UI.
    */
@@ -322,7 +383,10 @@ export class Renderer {
       // shift up and left in all of them), but the model keeps most of the viewport.
       const w = Math.max(vp.rect.width * 0.65, vp.rect.width - 2 * pad);
       const h = Math.max(vp.rect.height * 0.65, vp.rect.height - 2 * pad);
-      const f = fitFrame(box, this.basisOf(vp), w, h);
+      const b = this.basisOf(vp);
+      const f = fitFrame(box, b, w, h);
+      // In perspective the near side looks bigger than the center plane the frame measures.
+      if (inPerspective(vp)) f.unitsPerPx *= perspectiveFitScale(box, b, f.center, this.eyeOf(vp));
       if (isStandard(vp.kind)) upp = Math.max(upp, f.unitsPerPx);
       else vp.own = f;
     }
@@ -352,6 +416,18 @@ export class Renderer {
   /** The world point under a canvas pixel, on the plane through the frame center. */
   worldAt(vp: Viewport, x: number, y: number): Vector3 {
     return worldAt(this.frameOf(vp), this.basisOf(vp), this.anchorIn(vp, x, y));
+  }
+
+  /**
+   * The direction of the view ray through a canvas pixel: the view direction, or in perspective
+   * from the eye through the point `worldAt` gives.
+   */
+  rayDir(vp: Viewport, x: number, y: number): Vector3 {
+    const b = this.basisOf(vp);
+    if (!inPerspective(vp)) return b.dir.clone();
+    const f = this.frameOf(vp);
+    const eye = f.center.clone().addScaledVector(b.dir, -this.eyeOf(vp));
+    return this.worldAt(vp, x, y).sub(eye).normalize();
   }
 
   /** Project a world point to canvas CSS pixels in a viewport. */
@@ -384,7 +460,14 @@ export class Renderer {
   /** The current view state, for tests and saved views. */
   viewState(): {
     shared: { center: number[]; unitsPerPx: number };
-    views: { kind: ViewKind; rect: Rect; q: number[]; unitsPerPx: number }[];
+    views: {
+      kind: ViewKind;
+      rect: Rect;
+      q: number[];
+      unitsPerPx: number;
+      perspective: boolean;
+      distance: number;
+    }[];
   } {
     return {
       shared: { center: this.shared.center.toArray(), unitsPerPx: this.shared.unitsPerPx },
@@ -393,6 +476,8 @@ export class Renderer {
         rect: { ...v.rect },
         q: v.q.toArray(),
         unitsPerPx: this.frameOf(v).unitsPerPx,
+        perspective: inPerspective(v),
+        distance: v.distance,
       })),
     };
   }
@@ -439,7 +524,25 @@ export class Renderer {
   updateCamera(vp: Viewport): void {
     const f = this.frameOf(vp);
     const b = this.basisOf(vp);
-    const cam = vp.camera;
+    if (inPerspective(vp)) {
+      // The eye stays put as the view zooms: zoom narrows the field of view instead.
+      const cam = vp.persp;
+      vp.camera = cam;
+      const eye = this.eyeOf(vp);
+      const radius = this.boundingRadius();
+      const reach = f.center.distanceTo(this.bounds().getCenter(new Vector3())) + radius;
+      cam.fov = fieldOfView((vp.rect.height / 2) * f.unitsPerPx, eye);
+      cam.aspect = vp.rect.width / Math.max(1, vp.rect.height);
+      cam.near = eye / 200;
+      cam.far = eye + 2 * reach + 10;
+      cam.position.copy(f.center).addScaledVector(b.dir, -eye);
+      cam.quaternion.copy(vp.q);
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld(true);
+      return;
+    }
+    const cam = vp.ortho;
+    vp.camera = cam;
     const halfW = (vp.rect.width / 2) * f.unitsPerPx;
     const halfH = (vp.rect.height / 2) * f.unitsPerPx;
     const distance = Math.max(1000, this.boundingRadius() * 10);

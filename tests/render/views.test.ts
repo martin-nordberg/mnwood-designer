@@ -2,11 +2,18 @@ import { describe, expect, test } from "bun:test";
 import { Box3, Quaternion, Vector3 } from "three";
 import {
   basisToQuaternion,
+  clampDistance,
+  eyeDistance,
+  fieldOfView,
   fitFrame,
+  MAX_DISTANCE,
+  MIN_DISTANCE,
   orbit,
   pan,
+  perspectiveFitScale,
   quaternionToBasis,
   STANDARD_VIEWS,
+  VIEW_DISTANCES,
   viewBasis,
   worldAt,
   zoomAt,
@@ -92,5 +99,31 @@ describe("fitFrame", () => {
     const f = fitFrame(box, viewBasis("front"), 400, 300, 1);
     expect(f.unitsPerPx).toBeCloseTo(0.1); // 40 wide over 400 px; 30 high over 300 px
     expect(close(f.center, new Vector3(20, 10, 15))).toBe(true);
+  });
+});
+
+describe("perspective [VIEW-01]", () => {
+  test("the eye stands a number of model diameters from the center, within limits", () => {
+    expect(eyeDistance(2.5, 10)).toBeCloseTo(50);
+    expect(eyeDistance(100, 10)).toBeCloseTo(MAX_DISTANCE * 20);
+    expect(clampDistance(0.1)).toBe(MIN_DISTANCE);
+    expect(VIEW_DISTANCES.map((d) => d.value)).toEqual([1, 2.5, 5]);
+  });
+
+  test("the field of view shows the center plane at the frame's scale", () => {
+    // 100 units tall at 100 away: atan(1/2) each side.
+    expect(fieldOfView(50, 100)).toBeCloseTo((2 * Math.atan(0.5) * 180) / Math.PI);
+    // Twice as far, half the angle (near enough when small).
+    expect(fieldOfView(1, 2000) * 2).toBeCloseTo(fieldOfView(1, 1000), 4);
+  });
+
+  test("a fit grows by how much nearer the box's near side is than the center", () => {
+    const box = new Box3(new Vector3(-10, -10, -10), new Vector3(10, 10, 10));
+    const b = viewBasis("front"); // looking +Y: the near side is y = −10
+    expect(perspectiveFitScale(box, b, new Vector3(), 40)).toBeCloseTo(40 / 30);
+    // From far away perspective barely matters.
+    expect(perspectiveFitScale(box, b, new Vector3(), 4000)).toBeCloseTo(1, 2);
+    // The eye inside the box doesn't blow the fit up past four times.
+    expect(perspectiveFitScale(box, b, new Vector3(), 5)).toBeCloseTo(4);
   });
 });

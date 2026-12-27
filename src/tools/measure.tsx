@@ -44,7 +44,11 @@ export function measureTool(ctx: ToolContext): Tool {
     // The plane facing the view through the first point (or the origin).
     const through = start() ?? new Vector3(...m.ucsOrigin);
     const plane = planeFrom(through, dir.clone().negate());
-    const at = rayOnPlane(plane, ctx.renderer.worldAt(p.vp, p.x, p.y), dir);
+    const at = rayOnPlane(
+      plane,
+      ctx.renderer.worldAt(p.vp, p.x, p.y),
+      ctx.renderer.rayDir(p.vp, p.x, p.y),
+    );
     if (!at) return undefined;
     if (p.shift) return { point: at, kind: "free", guides: [] };
     return snapOnPlane({

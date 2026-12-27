@@ -1,7 +1,7 @@
 /**
  * The drawing area [UI-06, UI-12, VIEW-01, VIEW-02]: one canvas with single, side-by-side or quad
- * viewports. Each viewport has a view picker; the active one (last pressed or hovered) takes the
- * standard-view buttons and keys. Parts are kept in step with the model by SceneSync; clicks
+ * viewports. Each viewport's view cube picks its view (right click: views, perspective, viewing
+ * distance, saved views); the active one (last pressed or hovered) takes the View menu and keys. Parts are kept in step with the model by SceneSync; clicks
  * select (cycling through stacked parts), hover highlights [SEL-10, SEL-20, DUP-10].
  */
 
@@ -24,15 +24,15 @@ import { selKey } from "../../app/selection.ts";
 import { SessionContext } from "../../app/session.ts";
 import type { ContextItem } from "../../app/ui.ts";
 import { attachNavigation, type NavHost } from "../../input/navigation.ts";
-import { PIE_ITEMS, pieSector } from "../../input/pie.ts";
+import { PIE_ITEMS, pieSector, pressureScale } from "../../input/pie.ts";
 import { explodeOffsets } from "../../model/explode.ts";
 import { modelBox, worldBox } from "../../model/transforms.ts";
 import { Highlights } from "../../render/highlight.ts";
 import { type PartHit, Picker } from "../../render/picking.ts";
 import { type Projection, sameProjection, snapshot } from "../../render/projection.ts";
-import { Renderer, type Viewport } from "../../render/renderer.ts";
+import { inPerspective, Renderer, type Viewport } from "../../render/renderer.ts";
 import { SceneSync } from "../../render/sceneSync.ts";
-import { isStandard, type ViewKind } from "../../render/views.ts";
+import { isStandard, VIEW_DISTANCES, type ViewKind } from "../../render/views.ts";
 import { choosePlane, rayOnPlane } from "../../tools/createMath.ts";
 import { ToolHost } from "../../tools/host.ts";
 import { toolFactories } from "../../tools/index.ts";
@@ -82,9 +82,15 @@ export function Viewports() {
   const session = useContext(SessionContext);
   const { store, prefs, ui, selection } = session;
   const actions = useContext(ActionsContext);
-  const [views, setViews] = createSignal<{ id: number; kind: ViewKind; rect: Viewport["rect"] }[]>(
-    [],
-  );
+  const [views, setViews] = createSignal<
+    {
+      id: number;
+      kind: ViewKind;
+      rect: Viewport["rect"];
+      perspective: boolean;
+      distance: number;
+    }[]
+  >([]);
   const [active, setActive] = createSignal(0);
   /** One projection per viewport, refreshed once per frame while cameras move (§10.6). */
   const [toolHost, setToolHost] = createSignal<ToolHost | undefined>(undefined, {
@@ -135,7 +141,15 @@ export function Viewports() {
     };
     r.setGrid(store.current().settings.units === "in" ? 96 : 2400, 96);
     const syncViews = (vps: readonly Viewport[]) =>
-      setViews(vps.map((v) => ({ id: v.id, kind: v.kind, rect: { ...v.rect } })));
+      setViews(
+        vps.map((v) => ({
+          id: v.id,
+          kind: v.kind,
+          rect: { ...v.rect },
+          perspective: inPerspective(v),
+          distance: v.distance,
+        })),
+      );
     const offViews = r.onViewsChange(syncViews);
     let projectionsStale = true;
     const offStale = r.onCameraChange(() => {
@@ -237,6 +251,11 @@ export function Viewports() {
       pan: (vp, dx, dy) => r.pan(vp, dx, dy),
       zoom: (vp, f, a) => r.zoom(vp, f, a),
       orbit: (vp, yaw, pitch) => r.orbit(vp, yaw, pitch, pivot()),
+      changeDistance: (vp, factor) => {
+        if (!inPerspective(vp)) return false;
+        r.setDistance(vp, vp.distance * factor);
+        return true;
+      },
       setView: (vp, kind) => r.setView(vp, kind),
       zoomToFit: () => r.zoomToFit(),
       renderContinuously: (ms) => r.renderContinuously(ms),
@@ -253,7 +272,7 @@ export function Viewports() {
           if (!vp) return ui.setCursor(undefined);
           const dir = r.basisOf(vp).dir;
           const plane = choosePlane(dir, isStandard(vp.kind), store.current().ucsOrigin);
-          const at = rayOnPlane(plane, r.worldAt(vp, p.x, p.y), dir);
+          const at = rayOnPlane(plane, r.worldAt(vp, p.x, p.y), r.rayDir(vp, p.x, p.y));
           ui.setCursor(at ? (at.toArray() as [number, number, number]) : undefined);
         },
         onHover: (hit, x, y, e) => {
@@ -304,7 +323,18 @@ export function Viewports() {
         onLeftCancel: () => tools.cancel(),
       },
       // Jitter follows the preferences live [INPUT-13].
-      { viewKeys: false, jitterPen: 4, jitterMouse: 2, jitter: jitterFor },
+      // Pressure makes the zoom and distance drags finer, when it's on [INPUT-20]; a pen hovering
+      // with a side switch down reports none.
+      {
+        viewKeys: false,
+        jitterPen: 4,
+        jitterMouse: 2,
+        jitter: jitterFor,
+        dragScale: (e) =>
+          e.pointerType === "pen" && e.pressure > 0 && prefs.current().pressureFine
+            ? pressureScale(e.pressure)
+            : 1,
+      },
     );
     const offRequests = ui.viewRequests.on((req) => {
       const vp = r.getViewports()[active()] ?? r.getViewports()[0];
@@ -316,6 +346,13 @@ export function Viewports() {
       else if (req.kind === "restoreCamera") {
         const target = req.viewport === undefined ? vp : r.getViewports()[req.viewport];
         if (target) r.restoreCamera(target, req.camera);
+      } else if (req.kind === "perspective") {
+        if (vp) r.setPerspective(vp, req.on);
+      } else if (req.kind === "distance") {
+        if (vp && inPerspective(vp)) {
+          if (req.value !== undefined) r.setDistance(vp, req.value);
+          else if (req.step) r.stepDistance(vp, req.step);
+        }
       } else if (req.kind === "fitSelection") {
         const ids = selection.instances();
         r.fitBox(visibleBox(ids.length ? ids : undefined));
@@ -476,6 +513,15 @@ export function Viewports() {
     },
   );
 
+  // The active view, for the View menu's perspective items.
+  createEffect(
+    () => views()[active()],
+    (v) =>
+      ui.setActiveView(
+        v ? { kind: v.kind, perspective: v.perspective, distance: v.distance } : undefined,
+      ),
+  );
+
   /** Switch viewport `id` to a standard view or iso, and make it the active one. */
   const pickView = (id: number, kind: Exclude<ViewKind, "free">) => {
     const vp = viewportServices()?.renderer.getViewports()[id];
@@ -486,12 +532,34 @@ export function Viewports() {
   /** The view cube's menu: every view and saved view, for its own viewport [VIEW-02, VIEW-08]. */
   const viewMenu = (id: number): ContextItem[] => {
     const saved = Object.values(store.model().savedViews);
+    const r = viewportServices()?.renderer;
+    const vp = r?.getViewports()[id];
+    const persp = !!vp && inPerspective(vp);
     return [
       ...PICKABLE.map((k) => ({
         label: VIEW_LABELS[k],
         shortcut: VIEW_KEYS[k],
         run: () => pickView(id, k),
       })),
+      "-",
+      {
+        label: "Perspective",
+        shortcut: "P",
+        checked: persp,
+        run: () => vp && r?.setPerspective(vp, !persp),
+      },
+      // Where the eye stands [VIEW-01, INPUT-17]; [ and ] step between.
+      ...(persp && vp
+        ? [
+            { heading: "Viewing distance" },
+            ...VIEW_DISTANCES.map((d) => ({
+              label: d.label,
+              checked: Math.abs(vp.distance - d.value) < 1e-6,
+              radio: true,
+              run: () => r?.setDistance(vp, d.value),
+            })),
+          ]
+        : []),
       ...(saved.length
         ? [
             { heading: "Saved views" },

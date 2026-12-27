@@ -114,7 +114,7 @@ Emmenwood Designer must be able to model each of these end to end, including joi
 These come from your additional notes and from Q-MISC-1. They take precedence when a requirement is ambiguous.
 
 - **DP-01** [M][A] **2-D feel first.** Most woodworking geometry is rectilinear. Creating and editing parts should feel like drafting in orthographic views, not like spinning a 3-D model around. 3-D orbiting is for checking and presentation, not required for ordinary edits.
-- **DP-02** [M][A] **Traditional orthographic views are always at hand**, for editing as well as output: one-click Front/Back/Left/Right/Top/Bottom buttons on the toolbar, an optional multi-viewport layout, and orthographic projection by default.
+- **DP-02** [M][A] **Traditional orthographic views are always at hand**, for editing as well as output: one-click Front/Back/Left/Right/Top/Bottom from each viewport's view cube and single keys (VIEW-02; the toolbar buttons first planned here were removed after v1.0.0 as duplicates), an optional multi-viewport layout, and orthographic projection by default.
 - **DP-03** [M][A] **Stock-first part creation.** The user picks a part shape and a standard stock thickness (or diameter) *before* drawing, then just click-drags the length and width in the plane of the screen. There's no "pull up the thickness" step.
 - **DP-04** [M][D] **Every edit is possible in an orthographic view.** Any operation (create, move, stretch, join, shape, dimension) must be possible without leaving a standard view.
 - **DP-05** [M][D] **Woodworker vocabulary.** Use L/W/T, stock thicknesses, real tool sizes and joint names rather than generic CAD terms.
@@ -245,7 +245,7 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 
 - **INPUT-01** [M][C] **Left click/drag**: select, create and edit parts. Normal focus behavior in non-drawing UI.
 - **INPUT-02** [M][A] **Middle-drag: pan.**
-- **INPUT-03** [M][A] **Ctrl + middle-drag: zoom.** Drag **up to zoom out, down to zoom in**.
+- **INPUT-03** [M][A] **Ctrl + middle-drag: zoom.** Drag **up to zoom out, down to zoom in**. **Ctrl+Shift + middle-drag** in a perspective view changes the viewing distance instead: up comes closer (stronger perspective), down goes farther (VIEW-01); in an orthographic view it zooms.
 - **INPUT-04** [M][A] **Alt + middle-drag: rotate (orbit).** The orbit center is the **selection's center** if something is selected, otherwise the **whole model's center**.
 - **INPUT-05** [M][A] **Scroll wheel** zooms as well (toward the cursor).
 - **INPUT-06** [M][C] **Right click**: context-sensitive menu.
@@ -262,10 +262,10 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 - **INPUT-14** [S][D] **Press-and-hold** with the pen tip opens the context menu.
 - **INPUT-15** [S][D] On-screen **view cube** with standard-view faces, usable with the pen tip alone.
 - **INPUT-16** [C][D] Hold-key temporary navigation (e.g. space + drag pans).
-- **INPUT-17** [S][A] **Express Keys**: ship a recommended shortcut map (e.g. Undo, Select, standard views, toggle dimensions, toggle opacity).
+- **INPUT-17** [S][A] **Express Keys**: ship a recommended shortcut map (e.g. Undo, Select, standard views, toggle dimensions, toggle opacity). The card also suggests **[** and **]** (closer / farther in a perspective view) for anyone who uses perspective often.
 - **INPUT-18** [W][A] Touch gestures.
 - **INPUT-19** [W][A] Eraser end deletes.
-- **INPUT-20** [S][A] **Pressure for fine control**: light pressure gives fine increments when dragging to stretch or move a part, and firm pressure gives normal increments.
+- **INPUT-20** [S][A] **Pressure for fine control**: light pressure gives fine increments when dragging to stretch or move a part, and firm pressure gives normal increments. The same applies to the zoom and viewing-distance drags (INPUT-03) when the pen tip touches; a pen hovering with the side switch down reports no pressure and drags at the normal rate.
 - **INPUT-21** [S][A] **Pie / marking menus**: radial menus for fast tool selection by flicking the pen.
 - **INPUT-22** [W][A] Pen-display (Cintiq) specific layout. The user has an Intuos (pen tablet).
 
@@ -286,14 +286,14 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 
 ## 8. Viewport and visualization (VIEW)
 
-- **VIEW-01** [M][A] **Orthographic projection is the default**, with a toggle to perspective.
+- **VIEW-01** [M][A] **Orthographic projection is the default**, with a toggle to perspective (View menu, the view cube's menu, or P). Only Iso and orbited views can be in perspective: the standard views stay orthographic, and Perspective in one turns it to Iso. A perspective view has a **viewing distance**, how far the eye stands from the model in model diameters: presets *Close up*, *At the bench* (the default) and *Across the room* in the view cube's menu; **[** and **]** step closer or farther; **Ctrl+Shift + middle-drag** sets it continuously (INPUT-03). Changing the distance keeps the model the same size on screen, so only the amount of perspective changes; zooming and zoom to fit leave the eye's distance alone, so the perspective doesn't change as you zoom. Saved views keep projection and distance (VIEW-08). Drawing sheets stay orthographic.
 - **VIEW-02** [M][A] **Standard views**: Front, Back, Left, Right, Top, Bottom, Isometric, picked per viewport from its view cube (VIEW-03), from the View menu, or by single-key shortcut (INPUT-09). Also **Zoom to fit** and **Zoom to selection**. Changing views animates briefly so you stay oriented. (Revised after v1.0.0: the toolbar's view buttons, and then each viewport's view drop-down, duplicated these and were removed. The cube's orientation tells an orbited view from Iso.)
-- **VIEW-03** [S][D] View cube showing orientation, where clicking a face selects that view. Right-clicking it (pen: press and hold; keyboard: Shift+F10 or the menu key on a face) opens a menu, styled as the viewport's context menu, of every standard view, Iso, and the saved views (VIEW-08), for that viewport. Every viewport shows its cube, whatever its size.
+- **VIEW-03** [S][D] View cube showing orientation, where clicking a face selects that view. Right-clicking it (pen: press and hold; keyboard: Shift+F10 or the menu key on a face) opens a menu, styled as the viewport's context menu, of every standard view, Iso, Perspective with its viewing distances (VIEW-01), and the saved views (VIEW-08), for that viewport. Every viewport shows its cube, whatever its size.
 - **VIEW-04** [M][D] A **ground grid** in model units, plus axis indicators at the UCS origin.
 - **VIEW-05** [M][C][A] **Opacity**, both model-wide (concept) and **per part** (overriding the model value).
 - **VIEW-06** [M][A] **Exploded view**: parts move apart along their joint axes, with an adjustable amount. *(Your top viewing priority.)*
 - **VIEW-07** [S][A] **X-ray / hidden-line** display (hidden edges dashed). *(Second priority.)*
-- **VIEW-08** [S][A] **Saved views**: named camera, visibility, explode and X-ray settings, reusable on drawing sheets.
+- **VIEW-08** [S][A] **Saved views**: named camera (with its projection and viewing distance), visibility, explode and X-ray settings, reusable on drawing sheets.
 - **VIEW-09** [C][A] Section planes (lower priority).
 - **VIEW-10** [S][D] **Isolate** and **hide/show** parts and assemblies.
 - **VIEW-11** [M][D] Visible part edges (outline rendering) so adjoining parts stay distinguishable.
@@ -307,6 +307,7 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 | Q-VIEW-1 Opacity | Model-wide and per part |
 | Q-VIEW-2 Priorities | Exploded view, then X-ray, plus saved views |
 | Q-VIEW-3 Default projection | Orthographic |
+| Perspective controls (after v1.0.0) | A viewing distance per view, with presets, [ and ], and Ctrl+Shift + middle-drag; zoom doesn't move the eye |
 
 ---
 
