@@ -399,3 +399,45 @@ test("a plane on a face follows the part; Section here and the badge open the to
   await iso(page).locator(".section-badge-label").click();
   expect(await toolNow(page)).toBe("section");
 });
+
+test("a saved view keeps its section; one saved without clears it [VIEW-08]", async ({ page }) => {
+  const id = await isoIndex(page);
+  const saveAs = async (name: string) => {
+    await page.getByRole("menuitem", { name: "View", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Saved views…" }).click();
+    const d = page.getByRole("dialog", { name: "Saved views" });
+    await d.getByRole("textbox", { name: "New view name" }).fill(name);
+    await d.getByRole("button", { name: "Save current view" }).click();
+    await expect(d.getByRole("textbox", { name: `Name of ${name}` })).toBeVisible();
+    await d.getByRole("button", { name: "Done" }).click();
+  };
+  const restore = async (name: string) => {
+    const menu = await cubeMenu(page);
+    await menu.getByRole("menuitem", { name, exact: true }).click();
+  };
+
+  // The iso view becomes the active one through its cube menu.
+  let menu = await cubeMenu(page);
+  await menu.getByRole("menuitem", { name: "Cut along Z" }).click();
+  menu = await cubeMenu(page);
+  await menu.getByRole("menuitemcheckbox", { name: /Show removed side/ }).click();
+  const cut = (await state(page)).views[id]?.section;
+  await saveAs("Cut");
+  const stored = await page.evaluate(() => {
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    const views = (window as any).__mnwd.session.store.current().savedViews;
+    return Object.values(views).map((v) => (v as { section?: unknown }).section);
+  });
+  expect(stored).toEqual([cut]);
+
+  await iso(page)
+    .locator(".section-badge")
+    .getByRole("button", { name: "Remove the section" })
+    .click();
+  await saveAs("Whole");
+  await restore("Cut");
+  await expect(iso(page).locator(".section-badge")).toBeVisible();
+  expect((await state(page)).views[id]?.section).toEqual(cut);
+  await restore("Whole");
+  await expect(iso(page).locator(".section-badge")).toHaveCount(0);
+});

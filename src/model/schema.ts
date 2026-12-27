@@ -308,6 +308,18 @@ const modelObject = v.object({
       visibility: v.record(id, v.boolean()),
       explode: nonNeg,
       xray: v.boolean(),
+      // Added after v1.0.0; views saved before have none [VIEW-09].
+      section: v.optional(
+        v.object({
+          normal: vec3,
+          point: vec3,
+          ref: v.optional(v.object({ instId: id, face, offset: num })),
+          on: v.boolean(),
+          scope: v.optional(v.array(id)),
+          ghost: v.boolean(),
+          detached: v.optional(v.boolean()),
+        }),
+      ),
     }),
   ),
   sheets: v.nullable(

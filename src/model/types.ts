@@ -398,6 +398,8 @@ export interface SavedView {
   visibility: Record<InstId, boolean>;
   explode: number;
   xray: boolean;
+  /** The view's section plane, if it had one [VIEW-09]. */
+  section?: SectionPlane;
 }
 
 /**

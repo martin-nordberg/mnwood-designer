@@ -696,7 +696,7 @@ export function Viewports() {
       ...(saved.length
         ? [
             { heading: "Saved views" },
-            // Its camera here, and its parts, explode and X-ray.
+            // Its camera and section here, and its parts, explode and X-ray.
             ...saved.map((s) => ({ label: s.name, run: () => restoreView(session, s.id, id) })),
           ]
         : []),

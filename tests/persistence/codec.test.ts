@@ -78,6 +78,40 @@ describe("decodeFile", () => {
     expect(views[flat]?.camera.perspective).toBeUndefined();
   });
 
+  test("keeps a saved view's section plane, and opens views saved without one", async () => {
+    const file = wrapFile(createEmptyModel({}));
+    const base: SavedView = {
+      id: "v1" as ViewId,
+      name: "Leg joint",
+      camera: { kind: "iso", rotation: [0, 0, 0, 1], center: [0, 0, 0], unitsPerPx: 0.1 },
+      visibility: {},
+      explode: 0,
+      xray: false,
+    };
+    const section: SavedView["section"] = {
+      normal: [0, -1, 0],
+      point: [1, 2, 3],
+      ref: { instId: "leg", face: "W-", offset: 0.375 },
+      on: true,
+      scope: ["leg"],
+      ghost: true,
+    };
+    const [cut, whole] = ["v1", "v2"];
+    file.model.savedViews[cut] = { ...base, section };
+    file.model.savedViews[whole] = { ...base, id: whole as ViewId };
+    const r = await decodeFile(utf8(JSON.stringify(file)));
+    expect(r.ok).toBe(true);
+    const views = r.ok ? r.file.model.savedViews : {};
+    expect(views[cut]?.section).toEqual(section);
+    expect(views[whole]?.section).toBeUndefined();
+    // A bad face name is refused, not silently dropped.
+    const bad = structuredClone(file);
+    (
+      bad.model.savedViews[cut] as unknown as { section: { ref: { face: string } } }
+    ).section.ref.face = "Q+";
+    expect((await decodeFile(utf8(JSON.stringify(bad)))).ok).toBe(false);
+  });
+
   test("refuses a file from a newer version with a clear message", async () => {
     const r = await decodeFile(
       utf8(JSON.stringify({ ...bench, formatVersion: 99, appVersion: "9.0.0" })),

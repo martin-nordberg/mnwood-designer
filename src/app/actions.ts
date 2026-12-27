@@ -170,7 +170,7 @@ const DEFS: Def[] = [
   {
     id: "view.saved",
     label: "Saved views…",
-    hint: "Save the view (direction, zoom, parts shown, explode, X-ray) to come back to, or draw on a sheet [VIEW-08]",
+    hint: "Save the view (direction, zoom, parts shown, explode, X-ray, section) to come back to, or draw on a sheet [VIEW-08]",
   },
   { id: "view.grain", label: "Grain arrows", shortcut: "G" },
   { id: "view.jointHighlight", label: "Highlight joints" },

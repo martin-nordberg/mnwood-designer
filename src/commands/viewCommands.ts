@@ -1,4 +1,4 @@
-/** Saved views [VIEW-08]: a named camera, the parts shown, the explode and X-ray. */
+/** Saved views [VIEW-08]: a named camera, the parts shown, the explode, X-ray and section. */
 
 import type { SavedView, ViewId } from "../model/types.ts";
 import { defineCommand } from "./command.ts";

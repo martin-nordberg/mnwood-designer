@@ -1,4 +1,7 @@
-/** Saving and restoring views [VIEW-08]: the active viewport's camera with the model's state. */
+/**
+ * Saving and restoring views [VIEW-08]: the active viewport's camera and section plane [VIEW-09]
+ * with the model's state.
+ */
 
 import { saveView, showViewParts } from "../commands/viewCommands.ts";
 import { newId } from "../model/ids.ts";
@@ -14,6 +17,7 @@ export function captureView(session: Session, name: string, id?: ViewId): SavedV
   const m = store.current();
   const visibility: Record<InstId, boolean> = {};
   for (const inst of Object.values(m.instances)) visibility[inst.id] = inst.visible;
+  const section = ui.activeView()?.section;
   return {
     id: id ?? (newId() as ViewId),
     name,
@@ -21,6 +25,7 @@ export function captureView(session: Session, name: string, id?: ViewId): SavedV
     visibility,
     explode: ui.explode(),
     xray: ui.xray(),
+    ...(section ? { section } : {}),
   };
 }
 
@@ -36,7 +41,10 @@ export function saveCurrentView(
   return r.ok ? { ok: true, id: view.id } : { ok: false, error: r.error };
 }
 
-/** Restore a saved view: its camera in the active (or given) viewport, its parts, explode, X-ray. */
+/**
+ * Restore a saved view: its camera and section in the active (or given) viewport, its parts,
+ * explode, X-ray. A view saved without a section clears the viewport's.
+ */
 export function restoreView(session: Session, id: ViewId, viewport?: number): boolean {
   const { store, ui } = session;
   const v = store.current().savedViews[id];
@@ -45,5 +53,10 @@ export function restoreView(session: Session, id: ViewId, viewport?: number): bo
   ui.setExplode(v.explode);
   ui.setXray(v.xray);
   ui.viewRequests.emit({ kind: "restoreCamera", camera: v.camera, viewport });
+  ui.viewRequests.emit({
+    kind: "section",
+    change: v.section ? { op: "set", section: v.section } : { op: "remove" },
+    viewport,
+  });
   return true;
 }

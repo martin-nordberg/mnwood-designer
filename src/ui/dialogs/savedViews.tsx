@@ -1,5 +1,5 @@
 /**
- * Saved views [VIEW-08]: save the active view (camera, parts shown, explode, X-ray) under a
+ * Saved views [VIEW-08]: save the active view (camera, parts shown, explode, X-ray, section) under a
  * name, show one again, update, rename or delete it. Sheets can draw from them.
  */
 
@@ -72,6 +72,7 @@ function SavedViewsForm(props: { session: Session }) {
                     v.camera.kind === "free" ? "Free" : v.camera.kind,
                     v.explode > 0 ? "exploded" : "",
                     v.xray ? "X-ray" : "",
+                    v.section?.on ? "section" : "",
                   ]
                     .filter(Boolean)
                     .join(", ")}
@@ -108,7 +109,8 @@ function SavedViewsForm(props: { session: Session }) {
 export function runSavedViewsDialog(session: Session): Promise<string> {
   return session.dialogs.ask({
     title: "Saved views",
-    message: "The active view: its direction and zoom, the parts shown, explode and X-ray.",
+    message:
+      "The active view: its direction and zoom, the parts shown, explode, X-ray and section plane.",
     body: () => <SavedViewsForm session={session} />,
     buttons: [{ label: "Done", value: "done", primary: true }],
     dismissValue: "done",
