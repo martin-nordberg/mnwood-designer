@@ -13,6 +13,7 @@ import { matrixToAffine, worldBox } from "../model/transforms.ts";
 import type { InstId, Model, Vec3 } from "../model/types.ts";
 import { type Candidates, partCandidates, snapOnPlane } from "../snapping/snap.ts";
 import { planeFrom, rayOnPlane } from "./createMath.ts";
+import { forView } from "./sectionSnap.ts";
 import type { Tool, ToolContext, ToolPointer } from "./tool.ts";
 
 export function duplicateTool(ctx: ToolContext): Tool {
@@ -47,7 +48,7 @@ export function duplicateTool(ctx: ToolContext): Tool {
       plane,
       pointer: { x: p.x, y: p.y },
       toScreen: (v) => ctx.renderer.toScreen(p.vp, v),
-      candidates,
+      candidates: forView(ctx, p.vp, candidates),
       unitsPerPx: ctx.renderer.frameOf(p.vp).unitsPerPx,
       step: m.settings.sliderStep,
       keepDepth: true,

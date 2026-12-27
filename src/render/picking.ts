@@ -1,7 +1,8 @@
 /**
  * Picking (design §10.4) [SEL-10, SEL-12, SEL-20, INPUT-11]: the part and face under a pixel from
  * a BVH ray cast and the triangle's tag; edges by screen distance to the feature-edge segments;
- * repeated clicks on one spot step through stacked parts.
+ * repeated clicks on one spot step through stacked parts. In a view with a section plane, what is
+ * cut away can't be picked, and a cut face picks its part [VIEW-09].
  */
 
 import { Mesh, Raycaster, Vector2, Vector3 } from "three";
@@ -12,6 +13,7 @@ import { AXES, bodySize, edgeName, faceOf } from "../model/transforms.ts";
 import type { EdgeName, FaceName, InstId, Model } from "../model/types.ts";
 import type { Renderer, Viewport } from "./renderer.ts";
 import type { SceneSync } from "./sceneSync.ts";
+import { isCutAway } from "./section.ts";
 
 Mesh.prototype.raycast = acceleratedRaycast;
 
@@ -47,6 +49,8 @@ export const EDGE_PICK_PX = 6;
 export class Picker {
   private last: { x: number; y: number; ids: InstId[]; index: number } | undefined;
   private readonly raycaster = new Raycaster();
+  /** The cut faces drawn in a viewport [VIEW-09]. */
+  caps?: (vpId: number) => Mesh[];
 
   constructor(
     private readonly renderer: Renderer,
@@ -70,10 +74,26 @@ export class Picker {
     const meshes = [...this.scene.objects.values()]
       .filter((o) => o.mesh.visible)
       .map((o) => o.mesh);
+    // A section: every hit along the ray, to skip those on the cut-away side.
+    const section = vp.section?.on ? vp.section : undefined;
+    const caps = section ? (this.caps?.(vp.id) ?? []) : [];
+    const ray = this.raycaster as Raycaster & { firstHitOnly?: boolean };
+    ray.firstHitOnly = !section;
+    const found = this.raycaster.intersectObjects([...meshes, ...caps], false);
+    ray.firstHitOnly = true;
     const out: PartHit[] = [];
-    for (const h of this.raycaster.intersectObjects(meshes, false)) {
+    for (const h of found.sort((a, b) => a.distance - b.distance)) {
       const instId = h.object.userData.instId as InstId | undefined;
       if (!instId || out.some((o) => o.instId === instId) || !h.face) continue;
+      if (h.object.userData.cap) {
+        // The cut face: its part, facing the viewer, no named face.
+        if (!this.scene.objects.get(instId)?.mesh.visible) continue;
+        const normal = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+        if (normal.dot(this.raycaster.ray.direction) > 0) normal.negate();
+        out.push({ instId, point: h.point.clone(), normal, tag: 0, vp, distance: h.distance });
+        continue;
+      }
+      if (isCutAway(section, instId, h.point, 1e-6)) continue;
       const obj = this.scene.objects.get(instId);
       const tag = obj?.tags?.[sourceTriangle(h.object as Mesh, h.faceIndex ?? 0)] ?? 0;
       const info = this.tagInfo(instId, tag);
@@ -147,9 +167,11 @@ export class Picker {
       const pos = obj?.edges.geometry.getAttribute("position");
       if (!obj || !pos) continue;
       const m = obj.mesh.matrixWorld;
+      const section = vp.section;
       for (let i = 0; i + 1 < pos.count; i += 2) {
         a.fromBufferAttribute(pos, i).applyMatrix4(m);
         b.fromBufferAttribute(pos, i + 1).applyMatrix4(m);
+        if (isCutAway(section, id, a) && isCutAway(section, id, b)) continue;
         const sa = this.renderer.toScreen(vp, a);
         const sb = this.renderer.toScreen(vp, b);
         const px = segmentDistance(x, y, sa, sb);

@@ -193,3 +193,66 @@ test("the View menu's Section on/off is enabled only with a section", async ({ p
   await item.click();
   await expect(iso(page).locator(".section-badge")).toHaveAttribute("data-section", "off");
 });
+
+test("cut faces fill the cut and pick their part; what's cut away can't be picked", async ({
+  page,
+}) => {
+  const id = await isoIndex(page);
+  const at = await topPoint(page);
+  const pickAt = (p: { x: number; y: number }) =>
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    page.evaluate(({ x, y }) => (window as any).__mnwd.picker.pick(x, y)?.instId ?? null, p);
+  const top = await pickAt(at);
+  expect(top).not.toBeNull();
+
+  const menu = await cubeMenu(page);
+  await menu.getByRole("menuitem", { name: "Cut along Z" }).click();
+  await page.waitForFunction(
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    (i) => (window as any).__mnwd.caps.meshes(i).length > 0,
+    id,
+  );
+  // The plane is at the table's mid-height: only the legs reach it.
+  interface CapInfo {
+    inst: string;
+    name: string;
+    z: number;
+    screen: { x: number; y: number };
+  }
+  const caps: CapInfo[] = await page.evaluate((i) => {
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    const { caps, renderer, session } = (window as any).__mnwd;
+    const vp = renderer.getViewports()[i];
+    const model = session.store.current();
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    return caps.meshes(i).map((m: any) => {
+      m.geometry.computeBoundingSphere();
+      const c = m.geometry.boundingSphere.center;
+      return {
+        inst: m.userData.instId as string,
+        name: model.instances[m.userData.instId].name as string,
+        z: c.z as number,
+        screen: renderer.toScreen(vp, c) as { x: number; y: number },
+      };
+    });
+  }, id);
+  expect(caps.length).toBe(4);
+  expect(caps.every((c) => /Leg/.test(c.name))).toBe(true);
+  const section = (await state(page)).views[id]?.section;
+  for (const c of caps) expect(c.z).toBeCloseTo(section?.point[2] ?? 0, 3);
+
+  // A cut face picks its leg; the top, cut away, can't be picked.
+  await frames(page);
+  const leg = caps[0];
+  if (!leg) throw new Error("no cap");
+  expect(await pickAt(leg.screen)).toBe(leg.inst);
+  expect(await pickAt(at)).not.toBe(top);
+
+  // Turned off, the caps go and the top can be picked again.
+  await page.keyboard.press("Shift+S");
+  await expect
+    // biome-ignore lint/suspicious/noExplicitAny: test hook
+    .poll(() => page.evaluate((i) => (window as any).__mnwd.caps.meshes(i).length, id))
+    .toBe(0);
+  expect(await pickAt(at)).toBe(top);
+});

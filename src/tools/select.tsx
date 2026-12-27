@@ -39,6 +39,7 @@ import {
   handleSet,
   layoutHandles,
 } from "./handles.ts";
+import { forView } from "./sectionSnap.ts";
 import type { Tool, ToolContext, ToolPointer } from "./tool.ts";
 
 const AXIS_COLORS = ["#e06c6c", "#7cc47c", "#6fa8dc"] as const;
@@ -105,6 +106,9 @@ export function selectTool(ctx: ToolContext): Tool {
         .filter((i) => i.visible && !moving.has(i.id) && (!iso || iso.has(i.id)))
         .map((i) => i.id);
       d.candidates = partCandidates(m, others);
+      // Not to what a section cuts away [VIEW-09].
+      const vp = ctx.renderer.getViewports()[d.vp];
+      if (vp) d.candidates = forView(ctx, vp, d.candidates);
     }
     const c = d.candidates;
     return (dir, moving, delta) => alignAlong(dir, moving, delta, c, SNAP_PX * d.unitsPerPx);

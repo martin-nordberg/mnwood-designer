@@ -34,6 +34,7 @@ import {
   rayOnPlane,
   toPlane,
 } from "./createMath.ts";
+import { forView } from "./sectionSnap.ts";
 import type { Tool, ToolContext, ToolPointer } from "./tool.ts";
 
 const KIND_LABEL = { board: "board", panel: "panel", cylinder: "dowel", solid: "tile" } as const;
@@ -108,7 +109,7 @@ export function createTool(ctx: ToolContext): Tool {
       plane: on,
       pointer: { x: p.x, y: p.y },
       toScreen: (v) => ctx.renderer.toScreen(p.vp, v),
-      candidates: candidatesNow(),
+      candidates: forView(ctx, p.vp, candidatesNow()),
       unitsPerPx: ctx.renderer.frameOf(p.vp).unitsPerPx,
       step: settings().sliderStep,
     });

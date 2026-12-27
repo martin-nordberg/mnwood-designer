@@ -18,9 +18,9 @@ import {
   Sphere,
   Vector3,
 } from "three";
+import { planeBasis } from "../geometry/sections.ts";
 import type { Vec3 } from "../model/types.ts";
 import type { Renderer, Viewport } from "./renderer.ts";
-import { planeBasis } from "./section.ts";
 
 const COLOR = new Color("#6fb3ff");
 

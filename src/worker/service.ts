@@ -16,6 +16,7 @@ import {
   noContributions,
 } from "../geometry/evaluate.ts";
 import type { Kernel } from "../geometry/kernel/interface.ts";
+import { type Cap, type CapRequest, SectionCutter } from "../geometry/sections.ts";
 import { explodeOffsets } from "../model/explode.ts";
 import { worldMatrix } from "../model/transforms.ts";
 import type { InstId, JointId, Model } from "../model/types.ts";
@@ -60,12 +61,14 @@ export class GeometryService {
   private readonly cache = new Map<string, EvaluatedPart>();
   private readonly sent = new Set<string>();
   private readonly collisions: CollisionChecker;
+  private readonly cutter: SectionCutter;
 
   constructor(
     private readonly kernel: Kernel,
     private readonly contributions: ContributionSource = noContributions,
   ) {
     this.collisions = new CollisionChecker(kernel);
+    this.cutter = new SectionCutter(kernel);
   }
 
   /** The evaluated part of an instance as the model stands (evaluating it if needed). */
@@ -102,6 +105,11 @@ export class GeometryService {
       parts.push({ mesh: p.part.mesh, edges: p.part.edges, matrix: m.elements });
     }
     return hiddenLines(parts, req.view, eps(model.settings.units) / 10);
+  }
+
+  /** The cut faces of a section plane through the given parts [VIEW-09] (design §10.8). */
+  sectionCaps(req: CapRequest): Cap[] {
+    return this.cutter.caps(this.requireModel(), req, (id) => this.partOf(id));
   }
 
   /** Overlapping pairs among `ids` (default: all) and everything else [COLL-01, COLL-10]. */

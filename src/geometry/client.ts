@@ -12,6 +12,7 @@ import type { InstId, JointId, Model } from "../model/types.ts";
 import type { ViewLines } from "../outputs/drawing/hlr.ts";
 import type { EvalResponse, ViewRequest } from "../worker/service.ts";
 import type { EvaluatedPart } from "./evaluate.ts";
+import type { Cap, CapRequest } from "./sections.ts";
 
 /** What the client needs from the worker (Comlink's Remote<…> of the worker API fits). */
 export interface GeometryApi {
@@ -21,6 +22,7 @@ export interface GeometryApi {
   forget(keys: string[]): Promise<void>;
   checkOverlaps(ids?: InstId[]): Promise<CheckResult>;
   viewLines(req: ViewRequest): Promise<ViewLines>;
+  sectionCaps(req: CapRequest): Promise<Cap[]>;
 }
 
 export interface InstanceGeometry {
@@ -42,6 +44,8 @@ export interface GeometryClient {
   checkOverlaps(ids?: InstId[]): Promise<CheckResult>;
   /** Drawing line work with hidden lines removed, as the model stands after every patch [OUT-02]. */
   viewLines(req: ViewRequest): Promise<ViewLines>;
+  /** A section plane's cut faces, as the model stands after every patch [VIEW-09]. */
+  sectionCaps(req: CapRequest): Promise<Cap[]>;
   dispose(): void;
 }
 
@@ -169,6 +173,11 @@ export function createGeometryClient(
     },
     viewLines: (req) => {
       const r = send(() => api.viewLines(req));
+      chain = r.catch(() => undefined);
+      return r;
+    },
+    sectionCaps: (req) => {
+      const r = send(() => api.sectionCaps(req));
       chain = r.catch(() => undefined);
       return r;
     },

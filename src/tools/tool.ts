@@ -10,6 +10,7 @@ import type { Highlights } from "../render/highlight.ts";
 import type { PartHit, Picker } from "../render/picking.ts";
 import type { Renderer, Viewport } from "../render/renderer.ts";
 import type { SceneSync } from "../render/sceneSync.ts";
+import type { SectionCaps } from "../render/sectionCaps.ts";
 import type { OverlayComponent } from "../ui/overlay/overlays.tsx";
 
 export interface ToolPointer {
@@ -61,6 +62,8 @@ export interface ToolContext {
   scene?: SceneSync;
   picker?: Picker;
   highlights?: Highlights;
+  /** The section planes' cut faces [VIEW-09]. */
+  caps?: SectionCaps;
 }
 
 export type ToolFactory = (ctx: ToolContext) => Tool;

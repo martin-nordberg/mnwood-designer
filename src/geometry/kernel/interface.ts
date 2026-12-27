@@ -55,6 +55,13 @@ export interface Kernel {
   /** Mark every triangle of `s` (call on primitives, before booleans). */
   tag(s: Solid, tag: Tag): Solid;
 
+  /**
+   * The cross-section of `s` with the plane z = 0: its outlines (counter-clockwise outside,
+   * clockwise holes) and a triangulation, three indices per triangle into the outlines' points
+   * taken in order.
+   */
+  slice(s: Solid): { polygons: Polygon2D[]; triangles: Uint32Array };
+
   volume(s: Solid): number;
   bounds(s: Solid): Bounds;
   /** True when the solid is a valid, closed manifold. */

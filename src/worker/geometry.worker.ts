@@ -10,6 +10,7 @@ import type { CheckResult } from "../collision/narrow.ts";
 import type { EvaluatedPart } from "../geometry/evaluate.ts";
 import type { Kernel } from "../geometry/kernel/interface.ts";
 import { createManifoldKernel } from "../geometry/kernel/manifold.ts";
+import type { Cap, CapRequest } from "../geometry/sections.ts";
 import { buildLegCorner, type SpikeResult } from "../geometry/spike/legCorner.ts";
 import { jointContributions } from "../joints/contributions.ts";
 import type { InstId, Model } from "../model/types.ts";
@@ -77,6 +78,12 @@ const api = {
   },
   async viewLines(req: ViewRequest): Promise<ViewLines> {
     return (await service()).viewLines(req);
+  },
+
+  async sectionCaps(req: CapRequest): Promise<Cap[]> {
+    const caps = (await service()).sectionCaps(req);
+    const buffers = caps.flatMap((c) => [c.positions.buffer, c.indices.buffer, c.outline.buffer]);
+    return Comlink.transfer(caps, buffers as ArrayBuffer[]);
   },
 
   async checkOverlaps(ids?: InstId[]): Promise<CheckResult> {

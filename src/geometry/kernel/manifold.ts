@@ -113,6 +113,21 @@ class ManifoldKernel implements Kernel {
     return asSolid(original);
   }
 
+  slice(s: Solid): { polygons: Polygon2D[]; triangles: Uint32Array } {
+    const cs = asManifold(s).slice(0);
+    try {
+      const polygons = cs.toPolygons().map((p) => p.map(([x, y]) => [x, y] as const));
+      if (!polygons.length) return { polygons, triangles: new Uint32Array() };
+      const tris = this.wasm.triangulate(
+        polygons.map((p) => p.map(([x, y]) => [x, y])),
+        -1,
+      );
+      return { polygons, triangles: new Uint32Array(tris.flat()) };
+    } finally {
+      cs.delete();
+    }
+  }
+
   volume(s: Solid): number {
     return asManifold(s).volume();
   }

@@ -19,6 +19,7 @@ import { faceWorld, type WorldPlane } from "../model/transforms.ts";
 import type { Vec3 } from "../model/types.ts";
 import { type Candidates, partCandidates, snapOnPlane } from "../snapping/snap.ts";
 import { planeFrom, rayOnPlane } from "./createMath.ts";
+import { forView } from "./sectionSnap.ts";
 import type { Tool, ToolContext, ToolPointer } from "./tool.ts";
 
 const AXES = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] } as const;
@@ -51,7 +52,7 @@ export function mirrorTool(ctx: ToolContext): Tool {
       plane,
       pointer: { x: p.x, y: p.y },
       toScreen: (v) => ctx.renderer.toScreen(p.vp, v),
-      candidates: candidates.c,
+      candidates: forView(ctx, p.vp, candidates.c),
       unitsPerPx: ctx.renderer.frameOf(p.vp).unitsPerPx,
       step: m.settings.sliderStep,
       keepDepth: true,

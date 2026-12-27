@@ -6,6 +6,8 @@
 import { Plane, Vector3 } from "three";
 import type { InstId, Model, SectionPlane, Vec3 } from "../model/types.ts";
 
+export { planeBasis } from "../geometry/sections.ts";
+
 export const AXIS_NAMES = ["X", "Y", "Z"] as const;
 
 const vec = (v: Vec3) => new Vector3(v[0], v[1], v[2]);
@@ -61,15 +63,6 @@ export function axisSection(axis: 0 | 1 | 2, center: Vec3, viewDir: Vec3): Secti
 /** The other side cut away; the plane stays where it is. */
 export function flipSection(s: SectionPlane): SectionPlane {
   return { ...s, normal: [-s.normal[0] + 0, -s.normal[1] + 0, -s.normal[2] + 0] };
-}
-
-/** Two unit vectors spanning the plane, with `normal` = u × v. */
-export function planeBasis(normal: Vec3): { u: Vector3; v: Vector3 } {
-  const n = vec(normal).normalize();
-  const helper = Math.abs(n.z) < 0.9 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0);
-  const u = new Vector3().crossVectors(helper, n).normalize();
-  const v = new Vector3().crossVectors(n, u).normalize();
-  return { u, v };
 }
 
 /** The axis a normal lies along, if it does. */

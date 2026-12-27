@@ -37,6 +37,7 @@ import { type Projection, sameProjection, snapshot } from "../../render/projecti
 import { inPerspective, Renderer, type Viewport } from "../../render/renderer.ts";
 import { SceneSync } from "../../render/sceneSync.ts";
 import { AXIS_NAMES, axisSection, flipSection, sectionLabel } from "../../render/section.ts";
+import { SectionCaps } from "../../render/sectionCaps.ts";
 import { SectionVisual } from "../../render/sectionVisual.ts";
 import { isStandard, VIEW_DISTANCES, type ViewKind } from "../../render/views.ts";
 import { choosePlane, rayOnPlane } from "../../tools/createMath.ts";
@@ -76,6 +77,8 @@ export interface ViewportServices {
   highlights?: Highlights;
   /** The translucent section plane, on request [VIEW-09]. */
   sectionVisual?: SectionVisual;
+  /** The section planes' cut faces [VIEW-09]. */
+  caps?: SectionCaps;
 }
 
 /** The live services, for tools and overlays (one drawing area per window). */
@@ -196,13 +199,22 @@ export function Viewports() {
       : undefined;
     if (highlights) r.overlay.add(highlights.group);
     const sectionVisual = new SectionVisual(r);
+    const caps =
+      scene && session.geometry
+        ? new SectionCaps(r, scene, session.geometry, () => ({
+            model: store.current(),
+            explode: ui.explode(),
+            xray: ui.xray(),
+          }))
+        : undefined;
+    if (picker && caps) picker.caps = (id) => caps.meshes(id);
     // Hidden-line dashes stay about the same size on screen as the views zoom.
     const offCamera = r.onCameraChange(() => {
       const vp = r.getViewports()[0];
       if (vp) scene?.setDashScale(r.frameOf(vp).unitsPerPx);
     });
 
-    const toolContext: ToolContext = { session, renderer: r, scene, picker, highlights };
+    const toolContext: ToolContext = { session, renderer: r, scene, picker, highlights, caps };
     const tools = new ToolHost({
       units: () => store.current().settings.units,
       factories: toolFactories(toolContext),
@@ -403,13 +415,14 @@ export function Viewports() {
       if (!vp.section) sectionVisual.show(vp.id, undefined);
     };
 
-    setViewportServices({ renderer: r, scene, picker, highlights, sectionVisual });
+    setViewportServices({ renderer: r, scene, picker, highlights, sectionVisual, caps });
     if (new URLSearchParams(location.search).has("e2e"))
       (window as unknown as { __mnwd: unknown }).__mnwd = {
         renderer: r,
         session,
         scene,
         picker,
+        caps,
         tools,
         /** A part's world box, rounded to 1/10000. */
         boxOf: (id: string) => {
@@ -432,6 +445,7 @@ export function Viewports() {
       setViewportServices(undefined);
       highlights?.dispose();
       sectionVisual.dispose();
+      caps?.dispose();
       scene?.dispose();
       r.dispose();
     };
@@ -459,6 +473,18 @@ export function Viewports() {
         textures: s.textures,
         explode: s.explode > 0 ? explodeOffsets(s.model, s.explode) : undefined,
       }),
+  );
+
+  // Cut faces follow the sections, the model, its evaluated parts and the explode [VIEW-09].
+  createEffect(
+    () => ({
+      caps: viewportServices()?.caps,
+      sections: views().map((v) => v.section),
+      model: store.model(),
+      evaluated: session.geometry?.instances(),
+      explode: ui.explode(),
+    }),
+    ({ caps }) => caps?.refresh(),
   );
 
   // Selection and hover display: tinted parts, outlined linked siblings, face overlays.

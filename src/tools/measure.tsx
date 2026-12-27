@@ -14,6 +14,7 @@ import { type Candidates, partCandidates, type SnapResult, snapOnPlane } from ".
 import { OverlayText } from "../ui/overlay/overlays.tsx";
 import { SnapMarker } from "../ui/overlay/SnapMarker.tsx";
 import { planeFrom, rayOnPlane } from "./createMath.ts";
+import { forView } from "./sectionSnap.ts";
 import type { Tool, ToolContext, ToolPointer } from "./tool.ts";
 
 export function measureTool(ctx: ToolContext): Tool {
@@ -56,7 +57,7 @@ export function measureTool(ctx: ToolContext): Tool {
       plane,
       pointer: { x: p.x, y: p.y },
       toScreen: (v) => ctx.renderer.toScreen(p.vp, v),
-      candidates: cache.c,
+      candidates: forView(ctx, p.vp, cache.c),
       unitsPerPx: ctx.renderer.frameOf(p.vp).unitsPerPx,
       step: 0,
       keepDepth: true,
