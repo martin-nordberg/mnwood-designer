@@ -190,12 +190,20 @@ export function Workbench() {
       const text = e.clipboardData?.getData("text/plain");
       if (actions.clipboard.paste(text || undefined, pasteShift)) e.preventDefault();
     };
+    // No browser menu outside text fields (and selected text): the views and the parts tree
+    // have their own, and elsewhere a right click does nothing [INPUT-06].
+    const onContextMenu = (e: MouseEvent) => {
+      if (isTyping(e.target) || window.getSelection()?.toString()) return;
+      e.preventDefault();
+    };
     window.addEventListener("keydown", onKey);
+    document.addEventListener("contextmenu", onContextMenu);
     document.addEventListener("copy", onCopy);
     document.addEventListener("cut", onCopy);
     document.addEventListener("paste", onPaste);
     return () => {
       window.removeEventListener("keydown", onKey);
+      document.removeEventListener("contextmenu", onContextMenu);
       document.removeEventListener("copy", onCopy);
       document.removeEventListener("cut", onCopy);
       document.removeEventListener("paste", onPaste);

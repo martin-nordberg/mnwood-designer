@@ -248,7 +248,14 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 - **INPUT-03** [M][A] **Ctrl + middle-drag: zoom.** Drag **up to zoom out, down to zoom in**. **Ctrl+Shift + middle-drag** in a perspective view changes the viewing distance instead: up comes closer (stronger perspective), down goes farther (VIEW-01); in an orthographic view it zooms.
 - **INPUT-04** [M][A] **Alt + middle-drag: rotate (orbit).** The orbit center is the **selection's center** if something is selected, otherwise the **whole model's center**.
 - **INPUT-05** [M][A] **Scroll wheel** zooms as well (toward the cursor).
-- **INPUT-06** [M][C] **Right click**: context-sensitive menu.
+- **INPUT-06** [M][C] **Right click**: context-sensitive menu, in the views (part or empty space), on the view cube (VIEW-03) and in the parts list. A row of the parts list that isn't selected becomes the selection first, and the menu acts on the whole selection:
+  - **Part**: Rename (F2), Zoom to selection, Cut, Copy, Duplicate, Delete, Hide or Show, Isolate, Lock, Group into assembly, Select linked copies and Make unique (linked copies only), Save to library.
+  - **Assembly**: Rename, Zoom to selection, Select parts, Hide or Show, Isolate, Lock, Ungroup, Copy, Duplicate, Delete, Save to library.
+  - **Joint**: Zoom to joint (its two parts), Select joined parts, Delete joint (the parts stay).
+  - **Shaping operation**: Select part, Delete (the part stays).
+  - **Empty space** in the list: Select all, Paste, Show all parts, Expand all, Collapse all.
+
+  Delete (the key or the menu) also removes joints and shaping operations picked in the parts list. Everywhere else (properties pane, menu bar, toolbar, status bar, problems drawer, dialogs) a right click does nothing, except that text fields, and selected text, keep the browser's own menu for cut, copy, paste and spelling. (Added after v1.0.0, when the browser's menu still showed over the side panes.)
 - **INPUT-07** [M][D] Suppress browser defaults in the viewport: middle-click autoscroll or paste, the context menu, and on Windows **the Alt key activating the browser menu** after an Alt + middle-drag.
 - **INPUT-08** [M][C] Keyboard-only accessibility isn't a priority. Common shortcuts are provided: Undo/Redo, Delete, Escape to cancel, number entry while drawing.
 - **INPUT-09** [M][A] Shortcuts **don't need to follow Solid Edge**, and binding presets aren't required. Standard views get **single-key shortcuts** while the viewport has focus (proposed: F front, B back, L left, R right, T top, U bottom (from "underside"), I iso, Z zoom to fit). These avoid clashing with Chrome's Ctrl shortcuts.
@@ -259,7 +266,7 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 - **INPUT-11** [M][D] **Hover feedback**: pre-highlight the face, edge or part under the pen before it touches.
 - **INPUT-12** [M][A] Documented **Intuos driver mapping**, matching the user's current setup: **lower side switch = right click** (context menu), **upper side switch = middle click** (pan, and zoom/orbit with Ctrl/Alt). The app works with any mapping that provides middle and right click.
 - **INPUT-13** [M][D] **Jitter tolerance**: a pen tap with a few pixels of movement registers as a click, not a drag. The threshold is configurable.
-- **INPUT-14** [S][D] **Press-and-hold** with the pen tip opens the context menu.
+- **INPUT-14** [S][D] **Press-and-hold** with the pen tip opens the context menu, in the views, on the view cube and in the parts list; the release that follows isn't a click.
 - **INPUT-15** [S][D] On-screen **view cube** with standard-view faces, usable with the pen tip alone.
 - **INPUT-16** [C][D] Hold-key temporary navigation (e.g. space + drag pans).
 - **INPUT-17** [S][A] **Express Keys**: ship a recommended shortcut map (e.g. Undo, Select, standard views, toggle dimensions, toggle opacity). The card also suggests **[** and **]** (closer / farther in a perspective view) for anyone who uses perspective often.

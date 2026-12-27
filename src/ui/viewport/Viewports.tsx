@@ -354,7 +354,7 @@ export function Viewports() {
           else if (req.step) r.stepDistance(vp, req.step);
         }
       } else if (req.kind === "fitSelection") {
-        const ids = selection.instances();
+        const ids = req.ids ?? selection.instances();
         r.fitBox(visibleBox(ids.length ? ids : undefined));
       }
     });

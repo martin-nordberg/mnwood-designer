@@ -603,7 +603,8 @@ Each viewport has an absolutely positioned `<svg>` rendered by Solid, holding th
 - The viewport handles **Pointer Events** only, with `setPointerCapture` on press.
 - Buttons are read from `event.buttons`: 1 = left (pen tip), 2 = right (lower switch), 4 = middle (upper switch) [INPUT-12]. `pointerType` and `pressure` are passed on to the tools.
 - **Jitter** [INPUT-13]: a press that moves less than the threshold (4 CSS px for a pen, 2 px for a mouse; adjustable in preferences) before release counts as a click.
-- **Press-and-hold** [INPUT-14]: a pen tip held for 600 ms without moving past the threshold opens the context menu.
+- **Press-and-hold** [INPUT-14]: a pen tip held for 600 ms without moving past the threshold opens the context menu (in the views, on the view cube and in the parts tree).
+- **No browser menu** [INPUT-06]: a document-level `contextmenu` listener in `Workbench` prevents the browser's menu everywhere except text fields and selected text. The canvas, the view cube and the parts tree open their own menus first.
 
 ### 11.2 Navigation controller (`input/navigation.ts`)
 
@@ -669,8 +670,8 @@ The shell is a CSS grid: menu bar / toolbar / [parts tree | viewports | properti
 | `MenuBar` | Custom drop-down menus with keyboard navigation | UI-02 |
 | `Toolbar` | Zoom to fit and layout, Create with stock drop-down, tool groups; 32 px or larger targets; tooltips | UI-03, UI-08, LIB-03 |
 | `Viewports`, `ViewCube` | The drawing area. Each viewport's cube shows its orientation and picks a view by face; right click (pen: hold) opens the views, Perspective with its viewing distances, and the saved views, in the context menu's look | UI-06, VIEW-01..03, VIEW-08 |
-| `ContextMenu` | Part or empty-space actions; or a list of its own (the view cube's), with headings and checked entries | INPUT-06, INPUT-14 |
-| `PartsTree` | Assemblies → instances → joints and shaping ops; drag to regroup; visibility, lock and isolate toggles; linked-copy badge "1 of 4" | UI-01, DUP-10, VIEW-10 |
+| `ContextMenu` | Part or empty-space actions; or a list of its own (the view cube's, the parts tree's): registered actions by ID mixed with its own commands, headings and checked entries | INPUT-06, INPUT-14 |
+| `PartsTree` | Assemblies → instances → joints and shaping ops; drag to regroup; visibility, lock and isolate toggles; linked-copy badge "1 of 4". Right click, or a pen held still (600 ms), opens a menu for the row's kind (part, assembly, joint, shaping op, or empty space), built from `data-item` attributes on the rows; it acts on the selection, or on the row alone when it wasn't selected | UI-01, DUP-10, VIEW-10, INPUT-06, INPUT-14 |
 | `PropertiesPane` | Switches on selection context: part / joint / shaping op / assembly / dimension / multi-selection / model | PROP-01..08 |
 | `Accordion` | Joint and shaping sections inside the part properties | PROP-01 |
 | `MeasureInput` | Text box + up/down arrows, slider below; preview and commit; ranges; quick picks | MEAS-01..10 |

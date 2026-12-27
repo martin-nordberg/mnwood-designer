@@ -3,16 +3,29 @@
  * order, each part with its label, joints and shaping ops. Click selects, Shift/Ctrl-click
  * toggles, double-click renames. Drag rows to regroup: onto an assembly's middle to put them in
  * it, above or below a row to put them beside it. Parts and assemblies have visibility, lock and
- * isolate toggles.
+ * isolate toggles. Right click (or a pen held still) opens a menu for the row, acting on the
+ * selection; a row not yet selected becomes the selection first [UI-01, INPUT-06, INPUT-14].
  */
 
 import { createMemo, createSignal, For, Show, useContext } from "solid-js";
+import { ActionsContext } from "../../app/context.ts";
 import type { SelItem } from "../../app/selection.ts";
 import { SessionContext } from "../../app/session.ts";
+import type { ContextItem } from "../../app/ui.ts";
 import { moveItems, updateAssembly } from "../../commands/assemblyCommands.ts";
 import { updateInstances } from "../../commands/partCommands.ts";
+import { HOLD_MS } from "../../input/pointer.ts";
 import { containerOf, instancesUnder, refKey, sameRef, treeOrder } from "../../model/assemblies.ts";
-import type { AsmId, Assembly, InstId, ItemRef, Joint, PartInstance } from "../../model/types.ts";
+import type {
+  AsmId,
+  Assembly,
+  InstId,
+  ItemRef,
+  Joint,
+  JointId,
+  PartInstance,
+  ShapingOpId,
+} from "../../model/types.ts";
 import { Icon } from "../icons.tsx";
 import { createPartLabels } from "../partLabels.ts";
 import { useEdit } from "../properties/fields.tsx";
@@ -20,7 +33,8 @@ import { JOINT_NAMES } from "../properties/labels.ts";
 import { shapingName } from "../properties/ShapingProperties.tsx";
 
 export function PartsTree() {
-  const { store, selection, ui } = useContext(SessionContext);
+  const { store, selection, ui, prefs } = useContext(SessionContext);
+  const actions = useContext(ActionsContext);
   const edit = useEdit();
   const m = () => store.model();
   const parts = createMemo(() => treeOrder(m()).flatMap((id) => m().instances[id] ?? []));
@@ -139,6 +153,200 @@ export function PartsTree() {
     return map;
   });
 
+  // ---- Context menu [UI-01, INPUT-06, INPUT-14] --------------------------------------------
+  /** The tree item a row element stands for, from its data attributes. */
+  const itemOf = (el: Element | null): SelItem | undefined => {
+    const row = el?.closest<HTMLElement>("[data-item]");
+    const d = row?.dataset;
+    if (!d) return undefined;
+    if (d.item === "inst" && d.id) return { kind: "inst", id: d.id as InstId };
+    if (d.item === "asm" && d.id) return { kind: "asm", id: d.id as AsmId };
+    if (d.item === "joint" && d.id) return { kind: "joint", id: d.id as JointId };
+    if (d.item === "shaping" && d.inst && d.op)
+      return { kind: "shaping", inst: d.inst as InstId, op: d.op as ShapingOpId };
+    return undefined;
+  };
+  /** Hide these parts, or show them when all are hidden. */
+  const visibility = (ids: InstId[]): ContextItem => {
+    const hidden = ids.length > 0 && ids.every((id) => !m().instances[id]?.visible);
+    return {
+      label: hidden ? "Show" : "Hide",
+      run: () => edit.run(updateInstances, { insts: ids, changes: { visible: hidden } }),
+    };
+  };
+  const selectInsts = (ids: InstId[]) =>
+    selection.set(ids.map((id) => ({ kind: "inst" as const, id })));
+  const deleteItem = (label: string): ContextItem => ({
+    label,
+    shortcut: "Delete",
+    run: () => actions.get("edit.delete").run(),
+  });
+  /**
+   * The menu for a right-clicked item; `items` is what it acts on: the selection, or the item
+   * alone when it wasn't selected (the new selection isn't readable until the next flush).
+   */
+  const menuFor = (item: SelItem | undefined, items: SelItem[]): (string | ContextItem)[] => {
+    const insts = [
+      ...new Set(
+        items.flatMap((s) =>
+          s.kind === "inst" ? [s.id] : s.kind === "asm" ? instancesUnder(m(), s) : [],
+        ),
+      ),
+    ];
+    if (item?.kind === "inst") {
+      const link = linkInfo().get(item.id);
+      return [
+        { label: "Rename", shortcut: "F2", run: () => setRenaming(item.id) },
+        "view.fitSelection",
+        "-",
+        "edit.cut",
+        "edit.copy",
+        "edit.duplicate",
+        "edit.delete",
+        "-",
+        visibility(insts),
+        "sel.isolate",
+        "sel.lock",
+        "-",
+        "sel.group",
+        ...(link
+          ? [
+              {
+                label: "Select linked copies",
+                run: () =>
+                  selectInsts(
+                    parts()
+                      .filter((p) => p.link?.groupId === link.groupId)
+                      .map((p) => p.id),
+                  ),
+              },
+              "sel.makeUnique",
+            ]
+          : []),
+        "sel.saveToLibrary",
+      ];
+    }
+    if (item?.kind === "asm")
+      return [
+        { label: "Rename", shortcut: "F2", run: () => setRenaming(item.id) },
+        "view.fitSelection",
+        { label: "Select parts", run: () => selectInsts(instancesUnder(m(), item)) },
+        "-",
+        visibility(insts),
+        "sel.isolate",
+        "sel.lock",
+        "-",
+        "sel.ungroup",
+        "edit.copy",
+        "edit.duplicate",
+        "edit.delete",
+        "sel.saveToLibrary",
+      ];
+    if (item?.kind === "joint") {
+      const joints = items.flatMap((s) => (s.kind === "joint" ? [s.id] : []));
+      const partsOf = () =>
+        [
+          ...new Set(
+            joints.flatMap((id) => {
+              const j = m().joints[id];
+              return j ? [j.host.inst, j.guest.inst] : [];
+            }),
+          ),
+        ] as InstId[];
+      return [
+        {
+          label: joints.length > 1 ? "Zoom to joints" : "Zoom to joint",
+          run: () => ui.viewRequests.emit({ kind: "fitSelection", ids: partsOf() }),
+        },
+        { label: "Select joined parts", run: () => selectInsts(partsOf()) },
+        "-",
+        deleteItem(joints.length > 1 ? "Delete joints" : "Delete joint"),
+      ];
+    }
+    if (item?.kind === "shaping")
+      return [
+        { label: "Select part", run: () => selectInsts([item.inst]) },
+        "-",
+        deleteItem("Delete"),
+      ];
+    return [
+      "edit.selectAll",
+      "edit.paste",
+      "view.showAll",
+      "-",
+      {
+        label: "Expand all",
+        run: () => {
+          setExpanded(new Set(parts().map((p) => p.id)));
+          setClosed(new Set<AsmId>());
+        },
+      },
+      {
+        label: "Collapse all",
+        run: () => {
+          setExpanded(new Set<InstId>());
+          setClosed(new Set(Object.keys(m().assemblies) as AsmId[]));
+        },
+      },
+    ];
+  };
+  const openMenu = (el: Element | null, x: number, y: number) => {
+    const item = itemOf(el);
+    // A row not yet selected becomes the selection, as in the views.
+    const items = item && !selection.has(item) ? [item] : selection.items();
+    if (item && !selection.has(item)) selection.set([item]);
+    ui.openContextMenu({ x, y, items: menuFor(item, items) });
+  };
+  /** A pen held still on the tree opens the menu; its release then isn't a click [INPUT-14]. */
+  let hold: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | undefined;
+  let held = false;
+  const stopHold = () => {
+    if (hold) clearTimeout(hold.timer);
+    hold = undefined;
+  };
+  const menuProps = {
+    onContextMenu: (e: MouseEvent) => {
+      if ((e.target as HTMLElement).closest("input, textarea")) return; // the field's own menu
+      e.preventDefault();
+      openMenu(e.target as Element, e.clientX, e.clientY);
+    },
+    onPointerDown: (e: PointerEvent) => {
+      held = false;
+      stopHold();
+      if (e.pointerType !== "pen" || e.button !== 0) return;
+      const target = e.target as Element;
+      const { clientX: x, clientY: y } = e;
+      hold = {
+        x,
+        y,
+        timer: setTimeout(() => {
+          hold = undefined;
+          held = true;
+          openMenu(target, x, y);
+        }, HOLD_MS),
+      };
+    },
+    onPointerMove: (e: PointerEvent) => {
+      if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > prefs.current().jitter.pen)
+        stopHold();
+    },
+    onPointerUp: stopHold,
+    onPointerCancel: stopHold,
+    onDragStart: stopHold,
+    // The release after a hold isn't a click on the row: caught before the row sees it.
+    ref: (el: HTMLElement) =>
+      el.addEventListener(
+        "click",
+        (e) => {
+          if (!held) return;
+          held = false;
+          e.stopPropagation();
+          e.preventDefault();
+        },
+        true,
+      ),
+  };
+
   const Row = (props: { part: PartInstance }) => {
     const p = () => props.part;
     const def = () => m().definitions[p().defId];
@@ -154,6 +362,8 @@ export function PartsTree() {
       <li>
         <div
           {...dragProps(ref)}
+          data-item="inst"
+          data-id={p().id}
           class={[
             "tree-row",
             { selected: selected(), sibling: sibling(), hidden: hidden(), locked: p().locked },
@@ -277,6 +487,8 @@ export function PartsTree() {
                 <li>
                   <button
                     type="button"
+                    data-item="joint"
+                    data-id={j.id}
                     class={[
                       "tree-row",
                       "tree-child",
@@ -298,6 +510,9 @@ export function PartsTree() {
                 <li>
                   <button
                     type="button"
+                    data-item="shaping"
+                    data-inst={p().id}
+                    data-op={op.id}
                     class={[
                       "tree-row",
                       "tree-child",
@@ -354,6 +569,8 @@ export function PartsTree() {
       <li>
         <div
           {...dragProps(ref)}
+          data-item="asm"
+          data-id={a().id}
           class={[
             "tree-row",
             "tree-asm",
@@ -479,7 +696,7 @@ export function PartsTree() {
   );
 
   return (
-    <div class="parts-tree">
+    <div class="parts-tree" {...menuProps}>
       <div class="tree-head">
         <span>Parts</span>
         <span class="tree-count">{parts().length}</span>

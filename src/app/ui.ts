@@ -49,7 +49,8 @@ export interface CreateSpec {
 export type ViewRequest =
   | { kind: "view"; view: ViewName }
   | { kind: "fit" }
-  | { kind: "fitSelection" }
+  /** Frame the selection, or the given parts. */
+  | { kind: "fitSelection"; ids?: InstId[] }
   /** The active view as a PNG [OUT-21]. */
   | { kind: "capture"; done: (png: Promise<Blob>) => void }
   /** The active view's camera, to save [VIEW-08]. */

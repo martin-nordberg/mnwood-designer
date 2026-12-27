@@ -7,16 +7,17 @@ import { type Accessor, createSignal } from "solid-js";
 import { createAssembly, dissolveAssembly } from "../commands/assemblyCommands.ts";
 import { deleteParts } from "../commands/clipboardCommands.ts";
 import { restoreDims } from "../commands/dimCommands.ts";
+import { removeJoints } from "../commands/jointCommands.ts";
 import { makeUnique } from "../commands/linkCommands.ts";
 import { setSettings, setUcsOrigin } from "../commands/modelCommands.ts";
-import { createPart, updateInstances } from "../commands/partCommands.ts";
+import { createPart, removeShaping, updateInstances } from "../commands/partCommands.ts";
 import { defaultBentLam } from "../geometry/parts/bentLam.ts";
 import { defaultProfile } from "../geometry/parts/profile.ts";
 import { defaultTurned } from "../geometry/parts/turned.ts";
 import { parentAsm } from "../model/assemblies.ts";
 import { newId } from "../model/ids.ts";
 import { modelBox } from "../model/transforms.ts";
-import type { CreatableKind, ItemRef, Quat, Vec3 } from "../model/types.ts";
+import type { CreatableKind, DefId, ItemRef, Quat, ShapingOpId, Vec3 } from "../model/types.ts";
 import { sheetsOf } from "../outputs/sheets/layout.ts";
 import { createClipboard, type PartsClipboard } from "./clipboard.ts";
 import type { Session } from "./session.ts";
@@ -676,8 +677,43 @@ export function createActions(session: Session): ActionRegistry {
     });
   const selected = () => session.selection.instances();
   const hasSelection = () => selected().length > 0;
+  /** Selected joints and shaping ops (from the parts tree), each shaping op once per definition. */
+  const selectedFeatures = () => {
+    const m = store.model();
+    const items = session.selection.items();
+    const joints = items.flatMap((s) => (s.kind === "joint" ? [s.id] : []));
+    const ops = new Map<string, { def: DefId; op: ShapingOpId }>();
+    for (const s of items) {
+      const def = s.kind === "shaping" ? m.instances[s.inst]?.defId : undefined;
+      if (s.kind === "shaping" && def) ops.set(`${def}:${s.op}`, { def, op: s.op });
+    }
+    return { joints, shaping: [...ops.values()] };
+  };
+  /** Delete selected joints and shaping ops (keeping their parts) as one undo step. */
+  const deleteFeatures = () => {
+    const { joints, shaping } = selectedFeatures();
+    if (!joints.length && !shaping.length) return;
+    const n = joints.length + shaping.length;
+    const label = !shaping.length
+      ? joints.length === 1
+        ? "Delete joint"
+        : `Delete ${joints.length} joints`
+      : `Delete ${n} item${n === 1 ? "" : "s"}`;
+    const r = store.group(
+      label,
+      (dispatch) =>
+        (!joints.length || dispatch(removeJoints, { joints }).ok) &&
+        shaping.every((s) => dispatch(removeShaping, s).ok),
+    );
+    if (!r.ok) ui.notify(r.error, "error");
+    else
+      session.selection.set(
+        session.selection.items().filter((s) => s.kind !== "joint" && s.kind !== "shaping"),
+      );
+  };
   /** Delete: a linked copy asks "this one or all of them" [DUP-07.3]. */
   const deleteSelection = async () => {
+    deleteFeatures();
     const m = store.current();
     const ids = selected();
     if (!ids.length) return clipboard.remove();
@@ -878,7 +914,14 @@ export function createActions(session: Session): ActionRegistry {
   const someSelected = () => session.selection.instances().length > 0;
   registry.bind("edit.copy", { run: () => clipboard.copy(), enabled: someSelected });
   registry.bind("edit.cut", { run: () => clipboard.cut(), enabled: someSelected });
-  registry.bind("edit.delete", { run: () => void deleteSelection(), enabled: someSelected });
+  // Parts, and joints and shaping ops picked in the parts tree [UI-01].
+  registry.bind("edit.delete", {
+    run: () => void deleteSelection(),
+    enabled: () => {
+      const f = selectedFeatures();
+      return someSelected() || f.joints.length > 0 || f.shaping.length > 0;
+    },
+  });
   registry.bind("sel.makeUnique", {
     run: () => {
       for (const id of selected()) {
