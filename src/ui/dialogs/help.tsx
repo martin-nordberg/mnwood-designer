@@ -40,7 +40,12 @@ const PEN_ROWS: [string, string][] = [
 ];
 
 /** The shortcut and pen reference [LIB-03]: the keys from the commands, then the pen. */
-export function referenceSections(): { title: string; rows: [string, string][] }[] {
+export function referenceSections(): {
+  title: string;
+  rows: [string, string][];
+  /** Long keys: the section takes the dialog's full width. */
+  wide?: boolean;
+}[] {
   const keyed = new Map<string, [string, string][]>();
   for (const r of shortcutList()) {
     const rows = keyed.get(r.group) ?? [];
@@ -54,7 +59,10 @@ export function referenceSections(): { title: string; rows: [string, string][] }
   // A menu not named above still shows, under its own name.
   for (const [group, rows] of keyed)
     if (!(group in GROUP_TITLES)) sections.push({ title: group, rows });
-  return [...sections.filter((s) => s.rows.length), { title: "Pen and mouse", rows: PEN_ROWS }];
+  return [
+    ...sections.filter((s) => s.rows.length),
+    { title: "Pen and mouse", rows: PEN_ROWS, wide: true },
+  ];
 }
 
 /**
@@ -129,7 +137,7 @@ export function ShortcutReference() {
     <div class="help-grid">
       <For each={referenceSections()}>
         {(s) => (
-          <section>
+          <section class={{ wide: !!s.wide }}>
             <h3>{s.title}</h3>
             <table>
               <tbody>

@@ -152,6 +152,9 @@
   gap: 0.5rem 1.5rem;
   font-size: 0.85rem;
 }
+.help-grid section.wide {
+  grid-column: 1 / -1;
+}
 .help-grid h3 {
   margin: 0.4rem 0 0.25rem;
   font-size: 0.85rem;
@@ -171,6 +174,12 @@ kbd {
   background: var(--c-navy-900);
   font-family: inherit;
   font-size: 0.8rem;
+}
+/* A long key wraps within its cell, so the explanation keeps its room. */
+.help-grid th kbd {
+  display: inline-block;
+  max-width: 18rem;
+  white-space: normal;
 }
 
 .toasts {

@@ -303,7 +303,9 @@ export function shortcutList(): { group: string; keys: string; label: string }[]
   for (const d of DEFS) {
     if (!d.shortcut) continue;
     const group = d.id.split(".")[0] ?? "";
-    const label = d.hint && d.id.startsWith("view.") ? d.hint : d.label;
+    // A view's hint says more than its name; the requirement ID it ends with is not for the reader.
+    const label =
+      d.hint && d.id.startsWith("view.") ? d.hint.replace(/\s*\[[A-Z]+-\d+\]$/, "") : d.label;
     const same = rows.find((r) => r.group === group && r.label === label);
     if (same) same.keys += ` or ${d.shortcut}`;
     else rows.push({ group, keys: d.shortcut, label });
