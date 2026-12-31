@@ -766,7 +766,6 @@ export function Viewports() {
               {(proj) => (
                 <ViewCube
                   proj={proj()}
-                  jitter={jitterFor}
                   onPick={(kind) => pickView(v.id, kind)}
                   onMenu={(x, y) => {
                     setActive(v.id);

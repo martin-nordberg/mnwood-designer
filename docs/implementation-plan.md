@@ -301,6 +301,7 @@ Changes since v1.0.0, released by time (§1):
 | next | Section plane, part 4 (5A.4): saved views keep the section (optional in the file format, no version bump); restoring a view saved without one clears the viewport's | VIEW-08, VIEW-09 |
 | next | Perspective for Iso and Orbit views: toggle (P, View menu, view cube), viewing distance (presets in the view cube's menu, `[` / `]`, Ctrl+Shift + middle-drag), pen pressure for fine zoom and distance drags, saved with saved views | VIEW-01, VIEW-03, VIEW-08, INPUT-03, INPUT-17, INPUT-20 |
 | next | Pan and zoom with the middle button while drawing or dragging, Ctrl switching between them; no orbit then | INPUT-23 |
+| next | Press-and-hold no longer opens a context menu, anywhere | INPUT-14 (withdrawn) |
 
 The perspective toggle was part of VIEW-01 (an **M** requirement) but was missing at v1.0.0; the
 audit in §8.1 counted orthographic-by-default only.

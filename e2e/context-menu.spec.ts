@@ -41,42 +41,43 @@ test("right-click on a part selects it and offers part actions; Hide hides it [I
   await expect(page.getByRole("button", { name: "Hide Shelf" })).toBeVisible();
 });
 
-test("a pen held still opens the context menu; Escape closes it [INPUT-14]", async ({ page }) => {
+test("a pen held still never opens a menu: in a view, on the view cube or in the parts list", async ({
+  page,
+}) => {
   await page.goto("/?demo=table&e2e");
-  const p = await frontPoint(page, [10, 0, 25]);
-  await page.evaluate(({ x, y }) => {
-    const canvas = document.querySelector(".viewport-canvas") as HTMLCanvasElement;
-    const init = {
-      clientX: x,
-      clientY: y,
-      pointerType: "pen",
-      pointerId: 7,
-      button: 0,
-      buttons: 1,
-      bubbles: true,
-      pressure: 0.5,
-    };
-    canvas.dispatchEvent(new PointerEvent("pointerdown", init));
-  }, p);
   const menu = page.getByRole("menu", { name: "Context menu" });
-  await expect(menu).toBeVisible();
-  await expect(
-    page.locator(".shell-right").getByRole("combobox", { name: "Part name" }),
-  ).toHaveValue("Front apron");
-  await page.evaluate(({ x, y }) => {
-    const canvas = document.querySelector(".viewport-canvas") as HTMLCanvasElement;
-    canvas.dispatchEvent(
-      new PointerEvent("pointerup", {
-        clientX: x,
-        clientY: y,
+  const cdp = await page.context().newCDPSession(page);
+  const hold = async (p: { x: number; y: number }) => {
+    const send = (type: "mouseMoved" | "mousePressed" | "mouseReleased", buttons: number) =>
+      cdp.send("Input.dispatchMouseEvent", {
+        type,
+        ...p,
+        button: "left",
+        buttons,
+        clickCount: 1,
         pointerType: "pen",
-        pointerId: 7,
-        button: 0,
-        bubbles: true,
-      }),
-    );
-  }, p);
-  await expect(menu).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(menu).toHaveCount(0);
+        force: 0.5,
+      });
+    await send("mouseMoved", 0);
+    await send("mousePressed", 1);
+    await page.waitForTimeout(900); // it used to open after 600 ms
+    await expect(menu).toHaveCount(0);
+    await send("mouseReleased", 0);
+    await expect(menu).toHaveCount(0);
+  };
+  const middle = async (selector: string) => {
+    const b = await page.locator(selector).first().boundingBox();
+    if (!b) throw new Error(`no ${selector}`);
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  };
+  const name = page.locator(".shell-right").getByRole("combobox", { name: "Part name" });
+  // However slow, each is a plain click.
+  await hold(await frontPoint(page, [10, 0, 25]));
+  await expect(name).toHaveValue("Front apron");
+  await hold(
+    await middle('.parts-tree .tree-row[data-item="inst"]:has([title="Shelf"]) .tree-name'),
+  );
+  await expect(name).toHaveValue("Shelf");
+  await hold(await middle('.viewport-frame[data-view="iso"] .view-cube-face[data-face="front"]'));
+  await expect(page.locator('.viewport-frame[data-view="iso"]')).toHaveCount(0);
 });

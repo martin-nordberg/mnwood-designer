@@ -39,7 +39,7 @@ test("the view cube shows the orientation; clicking a face picks that view [VIEW
   await expect(frame).toHaveAttribute("data-view", "right");
 });
 
-test("right-click the view cube: every view, in the context menu's look; keyboard and pen too [VIEW-02]", async ({
+test("right-click the view cube: every view, in the context menu's look; keyboard too [VIEW-02]", async ({
   page,
 }) => {
   await page.goto("/?e2e&demo=table");
@@ -83,28 +83,6 @@ test("right-click the view cube: every view, in the context menu's look; keyboar
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(frames.nth(0)).toHaveAttribute("data-view", "back");
-  // A pen held still on the cube opens the menu, and its release picks nothing.
-  const face = frames.nth(1).locator(".view-cube-face").first();
-  const kind = await frames.nth(1).getAttribute("data-view");
-  await face.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    const opts = {
-      bubbles: true,
-      pointerType: "pen",
-      button: 0,
-      clientX: r.left + r.width / 2,
-      clientY: r.top + r.height / 2,
-    };
-    el.dispatchEvent(new PointerEvent("pointerdown", opts));
-    (window as unknown as { __release: () => void }).__release = () => {
-      el.dispatchEvent(new PointerEvent("pointerup", opts));
-      el.dispatchEvent(new MouseEvent("click", opts));
-    };
-  });
-  await expect(menu).toBeVisible({ timeout: 2000 });
-  await page.evaluate(() => (window as unknown as { __release: () => void }).__release());
-  await expect(menu).toBeVisible();
-  await expect(frames.nth(1)).toHaveAttribute("data-view", kind ?? "");
 });
 
 test("save the view as a PNG at twice the view's size [OUT-21]", async ({ page }) => {

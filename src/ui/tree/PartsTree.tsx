@@ -3,8 +3,8 @@
  * order, each part with its label, joints and shaping ops. Click selects, Shift/Ctrl-click
  * toggles, double-click renames. Drag rows to regroup: onto an assembly's middle to put them in
  * it, above or below a row to put them beside it. Parts and assemblies have visibility, lock and
- * isolate toggles. Right click (or a pen held still) opens a menu for the row, acting on the
- * selection; a row not yet selected becomes the selection first [UI-01, INPUT-06, INPUT-14].
+ * isolate toggles. Right click opens a menu for the row, acting on the selection; a row not yet
+ * selected becomes the selection first [UI-01, INPUT-06].
  */
 
 import { createMemo, createSignal, For, Show, useContext } from "solid-js";
@@ -14,7 +14,6 @@ import { SessionContext } from "../../app/session.ts";
 import type { ContextItem } from "../../app/ui.ts";
 import { moveItems, updateAssembly } from "../../commands/assemblyCommands.ts";
 import { updateInstances } from "../../commands/partCommands.ts";
-import { HOLD_MS } from "../../input/pointer.ts";
 import { containerOf, instancesUnder, refKey, sameRef, treeOrder } from "../../model/assemblies.ts";
 import type {
   AsmId,
@@ -33,7 +32,7 @@ import { JOINT_NAMES } from "../properties/labels.ts";
 import { shapingName } from "../properties/ShapingProperties.tsx";
 
 export function PartsTree() {
-  const { store, selection, ui, prefs } = useContext(SessionContext);
+  const { store, selection, ui } = useContext(SessionContext);
   const actions = useContext(ActionsContext);
   const edit = useEdit();
   const m = () => store.model();
@@ -153,7 +152,7 @@ export function PartsTree() {
     return map;
   });
 
-  // ---- Context menu [UI-01, INPUT-06, INPUT-14] --------------------------------------------
+  // ---- Context menu [UI-01, INPUT-06] --------------------------------------------
   /** The tree item a row element stands for, from its data attributes. */
   const itemOf = (el: Element | null): SelItem | undefined => {
     const row = el?.closest<HTMLElement>("[data-item]");
@@ -297,54 +296,12 @@ export function PartsTree() {
     if (item && !selection.has(item)) selection.set([item]);
     ui.openContextMenu({ x, y, items: menuFor(item, items) });
   };
-  /** A pen held still on the tree opens the menu; its release then isn't a click [INPUT-14]. */
-  let hold: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | undefined;
-  let held = false;
-  const stopHold = () => {
-    if (hold) clearTimeout(hold.timer);
-    hold = undefined;
-  };
   const menuProps = {
     onContextMenu: (e: MouseEvent) => {
       if ((e.target as HTMLElement).closest("input, textarea")) return; // the field's own menu
       e.preventDefault();
       openMenu(e.target as Element, e.clientX, e.clientY);
     },
-    onPointerDown: (e: PointerEvent) => {
-      held = false;
-      stopHold();
-      if (e.pointerType !== "pen" || e.button !== 0) return;
-      const target = e.target as Element;
-      const { clientX: x, clientY: y } = e;
-      hold = {
-        x,
-        y,
-        timer: setTimeout(() => {
-          hold = undefined;
-          held = true;
-          openMenu(target, x, y);
-        }, HOLD_MS),
-      };
-    },
-    onPointerMove: (e: PointerEvent) => {
-      if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > prefs.current().jitter.pen)
-        stopHold();
-    },
-    onPointerUp: stopHold,
-    onPointerCancel: stopHold,
-    onDragStart: stopHold,
-    // The release after a hold isn't a click on the row: caught before the row sees it.
-    ref: (el: HTMLElement) =>
-      el.addEventListener(
-        "click",
-        (e) => {
-          if (!held) return;
-          held = false;
-          e.stopPropagation();
-          e.preventDefault();
-        },
-        true,
-      ),
   };
 
   const Row = (props: { part: PartInstance }) => {

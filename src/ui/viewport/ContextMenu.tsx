@@ -1,4 +1,4 @@
-/** The viewport context menu [INPUT-06, INPUT-14]: right click, or press and hold with the pen. */
+/** The viewport context menu [INPUT-06]: right click. */
 
 import { For, Match, onSettled, Show, Switch, useContext } from "solid-js";
 import { SessionContext } from "../../app/session.ts";

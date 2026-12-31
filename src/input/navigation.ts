@@ -56,7 +56,7 @@ export interface NavigationCallbacks<H> {
   onLeftDown?(x: number, y: number, e: PointerEvent): void;
   /** Movement while pressed, after the jitter threshold (every event, not per frame). */
   onLeftDrag?(x: number, y: number, e: PointerEvent): void;
-  /** Left button released; click = it never passed the jitter threshold (and wasn't a hold). */
+  /** Left button released; click = it never passed the jitter threshold. */
   onLeftUp?(x: number, y: number, e: PointerEvent, click: boolean): void;
   /** The browser took the pointer away mid-press. */
   onLeftCancel?(): void;
@@ -121,17 +121,8 @@ export function attachNavigation<H>(
         anchor: { x: number; y: number };
       }
     | undefined;
-  const local0 = (x: number, y: number) => {
-    const r = canvas.getBoundingClientRect();
-    return { x: x - r.left, y: y - r.top };
-  };
-  // A pen tip held still opens the context menu [INPUT-14].
   const presses = createPressTracker({
     jitter: opts.jitter ?? ((type) => (type === "pen" ? opts.jitterPen : opts.jitterMouse)),
-    onHold: (cx, cy) => {
-      const p = local0(cx, cy);
-      callbacks.onContextMenu?.(host.pick?.(p.x, p.y), p.x, p.y);
-    },
   });
   // The left press in progress. While one is, the middle button only pans or zooms, in the
   // press's viewport, and the press carries on [INPUT-23]. `last` is its latest event.
@@ -201,15 +192,14 @@ export function attachNavigation<H>(
 
   /** The middle button went down during a left press [INPUT-23]. */
   const startDuringPress = (e: PointerEvent) => {
-    if (!left || presses.current()?.held) return;
-    presses.drag(); // not a click any more, nor a press-and-hold
+    if (!left) return;
+    presses.drag(); // not a click any more
     startGesture(e.ctrlKey ? "zoom" : "pan", left.vp, e);
   };
 
   /** Tell the tool where the pointer is now, after a move or a change of view. */
   const dragLeft = (e: { clientX: number; clientY: number }, from: PointerEvent) => {
-    const press = presses.current();
-    if (!press?.moved || press.held) return;
+    if (!presses.current()?.moved) return;
     const p = local(e);
     callbacks.onLeftDrag?.(p.x, p.y, from);
   };
@@ -219,7 +209,7 @@ export function attachNavigation<H>(
     const press = presses.up(e);
     if (!press) return;
     const p = local(e);
-    const click = !press.moved && !press.held;
+    const click = !press.moved;
     callbacks.onLeftUp?.(p.x, p.y, e, click);
     if (click && (host.setSelected || callbacks.onSelect)) {
       const hit = host.pick?.(p.x, p.y);
@@ -375,6 +365,7 @@ export function attachNavigation<H>(
 
   const onContextMenu = (e: MouseEvent) => {
     e.preventDefault(); // our own menu instead of the browser's [INPUT-06, INPUT-07]
+    if (left) return; // no menu while the pen tip is down
     const p = local(e);
     // Mid-press (Linux): wait for the release, which may turn out to be a pie.
     if (right) {

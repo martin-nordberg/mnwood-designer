@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
-// The parts tree's context menu, and no browser menu outside text fields [UI-01, INPUT-06,
-// INPUT-14].
+// The parts tree's context menu, and no browser menu outside text fields [UI-01,
+// INPUT-06].
 
 test.use({ viewport: { width: 1400, height: 900 } });
 
@@ -110,32 +110,6 @@ test("empty space: expand and collapse every row", async ({ page }) => {
     .getByRole("menuitem", { name: /^Collapse all/ })
     .click();
   await expect(tree(page).locator('[data-item="joint"]')).toHaveCount(0);
-});
-
-test("a pen held still on a row opens the menu, and its release doesn't click", async ({
-  page,
-}) => {
-  const row = tree(page).locator('[data-item="inst"]').nth(1);
-  const b = await row.locator(".tree-name").boundingBox();
-  if (!b) throw new Error("no row");
-  const cdp = await page.context().newCDPSession(page);
-  const send = (type: "mouseMoved" | "mousePressed" | "mouseReleased", buttons: number) =>
-    cdp.send("Input.dispatchMouseEvent", {
-      type,
-      x: b.x + 20,
-      y: b.y + b.height / 2,
-      button: "left",
-      buttons,
-      clickCount: 1,
-      pointerType: "pen",
-      force: 0.5,
-    });
-  await send("mouseMoved", 0);
-  await send("mousePressed", 1);
-  await expect(menu(page)).toBeVisible();
-  await send("mouseReleased", 0);
-  await expect(menu(page)).toBeVisible();
-  await expect(row).toHaveClass(/selected/);
 });
 
 test("no browser menu outside text fields; text fields keep theirs", async ({ page }) => {
