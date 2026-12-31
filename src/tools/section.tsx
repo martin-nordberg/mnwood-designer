@@ -49,10 +49,9 @@ interface Arrow {
 
 interface Drag {
   start: SectionPlane;
-  /** Pointer position (viewport px) at the press. */
-  from: P2;
-  last: P2;
-  /** The path along the arrow so far, in px, scaled by pressure. */
+  /** The pointer's last position, in the world: the view can pan and zoom meanwhile [INPUT-23]. */
+  last: Vector3;
+  /** The path along the arrow so far, in world units, scaled by pressure. */
   along: number;
   moved: boolean;
 }
@@ -244,8 +243,12 @@ export function sectionTool(ctx: ToolContext): Tool {
       const vp = target();
       const s = vp?.section;
       if (!vp || !s || !onArrow(p)) return;
-      const at = { x: p.x - p.vp.rect.x, y: p.y - p.vp.rect.y };
-      drag = { start: s, from: at, last: at, along: 0, moved: false };
+      drag = {
+        start: s,
+        last: ctx.renderer.worldAt(vp, p.x, p.y),
+        along: 0,
+        moved: false,
+      };
       setDragging(true);
       preview(undefined);
     },
@@ -253,13 +256,17 @@ export function sectionTool(ctx: ToolContext): Tool {
       const vp = target();
       const a = arrow();
       if (!drag || !vp || !a) return;
-      const at = { x: p.x - p.vp.rect.x, y: p.y - p.vp.rect.y };
+      const at = ctx.renderer.worldAt(vp, p.x, p.y);
+      const path = at.clone().sub(drag.last);
+      const { right, up } = ctx.renderer.basisOf(vp);
+      const upp = ctx.renderer.frameOf(vp).unitsPerPx;
+      const px = (path.dot(right) * a.unit.x - path.dot(up) * a.unit.y) / upp;
       const k =
         p.pointerType === "pen" && prefs.current().pressureFine ? pressureScale(p.pressure) : 1;
-      drag.along += ((at.x - drag.last.x) * a.unit.x + (at.y - drag.last.y) * a.unit.y) * k;
+      drag.along += (px * k) / a.pxPerUnit;
       drag.last = at;
       drag.moved = true;
-      const raw = drag.along / a.pxPerUnit;
+      const raw = drag.along;
       const t = p.shift ? raw : snapped(drag.start, raw, a.pxPerUnit);
       setSection(vp, moveAlong(store.current(), drag.start, t, offsets()));
     },

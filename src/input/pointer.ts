@@ -26,6 +26,8 @@ export interface Press {
 export interface PressTracker {
   down(e: PointerEvent): Press;
   move(e: PointerEvent): Press | undefined;
+  /** Make the press a drag wherever the pointer is (the view moved under it); no hold. */
+  drag(): void;
   /** The finished press, or undefined when none was in progress. */
   up(e: PointerEvent): Press | undefined;
   cancel(): void;
@@ -62,6 +64,10 @@ export function createPressTracker(options: PressOptions): PressTracker {
         stopHold();
       }
       return press;
+    },
+    drag() {
+      stopHold();
+      if (press) press.moved = true;
     },
     up() {
       stopHold();

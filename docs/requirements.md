@@ -275,6 +275,7 @@ These come from your additional notes and from Q-MISC-1. They take precedence wh
 - **INPUT-20** [S][A] **Pressure for fine control**: light pressure gives fine increments when dragging to stretch or move a part, and firm pressure gives normal increments. The same applies to the zoom and viewing-distance drags (INPUT-03) when the pen tip touches; a pen hovering with the side switch down reports no pressure and drags at the normal rate.
 - **INPUT-21** [S][A] **Pie / marking menus**: radial menus for fast tool selection by flicking the pen.
 - **INPUT-22** [W][A] Pen-display (Cintiq) specific layout. The user has an Intuos (pen tablet).
+- **INPUT-23** [M][A] **Pan and zoom while drawing**: pressing the middle button during a left (pen tip) drag in a view, such as drawing a board, dragging a handle or a selection box, pans the view, or zooms it while Ctrl is down, and the drag carries on. Ctrl can be pressed or released at any time to switch between the two without lifting the pen. **Orbit is off** during a drag (Alt is ignored), and so is the viewing-distance drag.
 
 ### Decisions: input
 

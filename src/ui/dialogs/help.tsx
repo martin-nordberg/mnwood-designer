@@ -29,6 +29,7 @@ const PEN_ROWS: [string, string][] = [
   ["Ctrl + upper switch: drag", "Zoom (up = out, down = in)"],
   ["Ctrl+Shift + upper switch: drag", "Perspective view: closer (up) or farther (down)"],
   ["Alt + upper switch: drag", "Orbit"],
+  ["Upper switch while drawing or dragging", "Pan; with Ctrl, zoom (switch at any time)"],
   ["Wheel", "Zoom toward the cursor"],
   ["Lower switch, right button, or press and hold", "Context menu (views, view cube, parts list)"],
   ["Lower switch: drag, flick toward a tool, release", "Pie menu of tools"],

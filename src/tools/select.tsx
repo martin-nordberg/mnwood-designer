@@ -6,6 +6,7 @@
  */
 
 import { createMemo, createSignal, For, Show } from "solid-js";
+import type { Vector3 } from "three";
 import {
   type MovingSet,
   maxMove,
@@ -50,7 +51,12 @@ interface HandleDrag {
   glyph: Glyph;
   set: HandleSet;
   vp: number;
+  /**
+   * The press, in viewport pixels and in the world. The drag is measured in the pixels of the
+   * view as it was then, so the view can pan and zoom meanwhile [INPUT-23].
+   */
   start: P2;
+  startWorld: Vector3;
   last: P2;
   /** Where the drag has got to: the pointer's path, scaled down under light pressure [INPUT-20]. */
   at: P2;
@@ -73,7 +79,8 @@ interface BoxState {
 export function selectTool(ctx: ToolContext): Tool {
   const { selection, prefs, store, ui } = ctx.session;
   const [box, setBox] = createSignal<BoxState | undefined>(undefined, { ownedWrite: true });
-  let press: { x: number; y: number; vpId: number; origin: P2 } | undefined;
+  /** A press on no handle: where a box would start, in the world, so it stays put [INPUT-23]. */
+  let press: { vpId: number; world: Vector3 } | undefined;
   let drag: HandleDrag | undefined;
   const [dragging, setDragging] = createSignal(false, { ownedWrite: true });
   const [hovered, setHovered] = createSignal<string | undefined>(undefined, { ownedWrite: true });
@@ -111,7 +118,10 @@ export function selectTool(ctx: ToolContext): Tool {
       if (vp) d.candidates = forView(ctx, vp, d.candidates);
     }
     const c = d.candidates;
-    return (dir, moving, delta) => alignAlong(dir, moving, delta, c, SNAP_PX * d.unitsPerPx);
+    // The snap radius is in pixels of the view as zoomed now.
+    const now = ctx.renderer.getViewports()[d.vp];
+    const unitsPerPx = now ? ctx.renderer.frameOf(now).unitsPerPx : d.unitsPerPx;
+    return (dir, moving, delta) => alignAlong(dir, moving, delta, c, SNAP_PX * unitsPerPx);
   };
 
   /** Collision prevention for this drag [COLL-02, COLL-05, COLL-06]; built once per drag. */
@@ -206,6 +216,7 @@ export function selectTool(ctx: ToolContext): Tool {
           set: g.set,
           vp: p.vp.id,
           start: g.local,
+          startWorld: ctx.renderer.worldAt(p.vp, p.x, p.y),
           last: g.local,
           at: g.local,
           angle: 0,
@@ -216,13 +227,18 @@ export function selectTool(ctx: ToolContext): Tool {
         setDragging(true);
         return;
       }
-      press = { x: p.x, y: p.y, vpId: p.vp.id, origin: { x: p.vp.rect.x, y: p.vp.rect.y } };
+      press = { vpId: p.vp.id, world: ctx.renderer.worldAt(p.vp, p.x, p.y) };
     },
     onDrag(p) {
       if (drag) {
         const vp = ctx.renderer.getViewports()[drag.vp];
         if (!vp) return;
-        const real = { x: p.x - vp.rect.x, y: p.y - vp.rect.y };
+        const path = ctx.renderer.worldAt(vp, p.x, p.y).sub(drag.startWorld);
+        const { right, up } = ctx.renderer.basisOf(vp);
+        const real = {
+          x: drag.start.x + path.dot(right) / drag.unitsPerPx,
+          y: drag.start.y - path.dot(up) / drag.unitsPerPx,
+        };
         const k =
           p.pointerType === "pen" && prefs.current().pressureFine ? pressureScale(p.pressure) : 1;
         if (drag.glyph.kind === "rotate") {
@@ -259,8 +275,14 @@ export function selectTool(ctx: ToolContext): Tool {
         return;
       }
       if (!press) return;
-      const start = { x: press.x - press.origin.x, y: press.y - press.origin.y };
-      setBox({ vp: press.vpId, start, end: { x: p.x - press.origin.x, y: p.y - press.origin.y } });
+      const vp = ctx.renderer.getViewports()[press.vpId];
+      if (!vp) return;
+      const s = ctx.renderer.toScreen(vp, press.world);
+      setBox({
+        vp: press.vpId,
+        start: { x: s.x - vp.rect.x, y: s.y - vp.rect.y },
+        end: { x: p.x - vp.rect.x, y: p.y - vp.rect.y },
+      });
     },
     onUp(p, click) {
       if (drag) return endDrag(!click);

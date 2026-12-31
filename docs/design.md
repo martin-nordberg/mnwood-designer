@@ -648,10 +648,13 @@ interface SectionPlane {
 | Ctrl + middle-drag | Zoom about the press point: drag up = zoom out, down = zoom in | INPUT-03 |
 | Ctrl+Shift + middle-drag | Perspective view: viewing distance, drag up = closer (stronger perspective). Orthographic view: zoom | INPUT-03, VIEW-01 |
 | Alt + middle-drag | Orbit around the selection's center, or the model's center if nothing is selected | INPUT-04 |
+| Middle button during a left drag | Pan, or zoom while Ctrl is down; no orbit | INPUT-23 |
 | Wheel | Zoom toward the cursor | INPUT-05 |
 | Right click | Context menu | INPUT-06 |
 
 **Pen pressure** [INPUT-20]: with the preference on, the zoom and distance drags are scaled by `pressureScale(pressure)` (a quarter at a light touch up to all of it pressed firmly), as handle drags are. A pen hovering with a side switch down reports pressure 0 and drags at the normal rate.
+
+**Navigating during a drag** [INPUT-23]: while one button is down, the browser reports another going down or up as a `pointermove`, so the controller follows `event.buttons`. (A driver that sends the side switch as a separate mouse gives a real `pointerdown`, handled the same way.) The view that moves is the one the drag started in. Each step of the pan or zoom, and of the wheel, is followed by a drag event at the pointer, so the tool keeps up. Tools therefore keep a drag's start in world coordinates, never in screen pixels.
 
 **Browser defaults suppressed** [INPUT-07]: `mousedown` with button 1 (middle) → `preventDefault`, which stops autoscroll and paste. `contextmenu` → `preventDefault`. An Alt `keydown`/`keyup` that is part of a navigation gesture → `preventDefault`, which keeps Chrome's menu from taking focus on Windows. This needs testing in the installed PWA window (see plan task 0.6).
 
